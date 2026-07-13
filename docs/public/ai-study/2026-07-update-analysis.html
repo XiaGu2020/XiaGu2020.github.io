@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>2026-07 教材差距分析 & 重规划 | 老李 AI 转型</title>
+<style>
+:root{
+  --bg:#f8fafc;--card:#ffffff;--card2:#f1f5f9;--line:#e2e8f0;
+  --txt:#1e293b;--muted:#64748b;--hint:#94a3b8;
+  --blue:#2563eb;--teal:#059669;--amber:#d97706;--purple:#7c3aed;
+  --red:#dc2626;--orange:#ea580c;--green:#16a34a;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--txt);font:14px/1.65 -apple-system,"PingFang SC","Helvetica Neue",sans-serif}
+.wrap{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+.side{background:var(--card);border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+.side h1{font-size:13px;color:var(--blue);font-weight:700;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.side a{display:block;color:var(--muted);font-size:12px;padding:5px 8px;border-radius:5px;text-decoration:none;margin:1px 0}
+.side a:hover{background:var(--card2);color:var(--txt)}
+.side .grp{font-size:10px;color:var(--hint);margin:14px 0 4px;text-transform:uppercase;letter-spacing:1px;font-weight:600}
+main{padding:32px 44px;max-width:1000px}
+h1.t{font-size:26px;margin-bottom:6px;color:var(--txt)}
+.lead{color:var(--muted);font-size:13.5px;margin:8px 0 18px;max-width:780px;line-height:1.8}
+h2{font-size:17px;margin:32px 0 12px;color:var(--blue);padding-bottom:8px;border-bottom:2px solid var(--blue)}
+h3{font-size:14.5px;margin:20px 0 8px;color:var(--amber);font-weight:600}
+h4{font-size:13.5px;margin:12px 0 6px;color:var(--purple);font-weight:600}
+p{margin:6px 0;line-height:1.75}
+ol,ul{margin:6px 0 6px 22px;line-height:1.8}
+li{margin:3px 0}
+b{font-weight:600}
+
+/* 卡片系统 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:12px 0;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.card-red{border-left:4px solid var(--red)}
+.card-green{border-left:4px solid var(--green)}
+.card-amber{border-left:4px solid var(--amber)}
+.card-blue{border-left:4px solid var(--blue)}
+.card-purple{border-left:4px solid var(--purple)}
+
+/* 状态标签 */
+.tag{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;margin:0 3px}
+.tag-red{background:#fee2e2;color:#991b1b}
+.tag-amber{background:#fef3c7;color:#92400e}
+.tag-green{background:#d1fae5;color:#065f46}
+.tag-blue{background:#dbeafe;color:#1e40af}
+.tag-purple{background:#ede9fe;color:#5b21b6}
+.tag-gray{background:#f1f5f9;color:#475569}
+
+/* 差距表 */
+table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--card2);color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafbfc}
+td code{background:var(--card2);padding:1px 5px;border-radius:4px;font-size:11.5px;color:var(--orange);font-family:ui-monospace,monospace}
+
+/* 进度条 */
+.progress{background:var(--card2);border-radius:6px;height:8px;margin:6px 0}
+.progress-fill{height:8px;border-radius:6px;transition:width .3s}
+.fill-red{background:linear-gradient(90deg,#ef4444,#dc2626)}
+.fill-amber{background:linear-gradient(90deg,#f59e0b,#d97706)}
+.fill-green{background:linear-gradient(90deg,#10b981,#059669)}
+.fill-blue{background:linear-gradient(90deg,#3b82f6,#2563eb)}
+
+/* Phase 块 */
+.phase-block{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.phase-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.phase-card h4{font-size:13px;color:var(--txt);margin:0 0 8px}
+.phase-card .score{font-size:24px;font-weight:700;margin:4px 0}
+.score-red{color:var(--red)}
+.score-amber{color:var(--amber)}
+.score-green{color:var(--green)}
+.score-blue{color:var(--blue)}
+
+/* 新知识点卡 */
+.new-item{background:linear-gradient(135deg,#eff6ff,#f8faff);border:1px solid #bfdbfe;border-radius:8px;padding:12px 14px;margin:8px 0}
+.new-item .label{font-size:10px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+.new-item h5{font-size:13.5px;font-weight:600;color:var(--txt);margin:2px 0}
+.new-item p{font-size:12.5px;color:var(--muted);margin:4px 0 0}
+
+/* 红线警告 */
+.danger{background:#fff1f2;border:1px solid #fecaca;border-radius:8px;padding:12px 14px;margin:10px 0}
+.danger .icon{font-size:16px;margin-right:6px}
+
+/* 时间线 */
+.timeline{margin:14px 0}
+.tl-item{display:flex;gap:16px;margin:8px 0;align-items:flex-start}
+.tl-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:5px}
+.tl-dot-red{background:var(--red)}
+.tl-dot-amber{background:var(--amber)}
+.tl-dot-green{background:var(--green)}
+.tl-dot-blue{background:var(--blue)}
+.tl-content{flex:1;font-size:13px;line-height:1.7}
+
+/* 2col layout */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+
+/* stat */
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;text-align:center}
+.stat .n{font-size:26px;font-weight:700;color:var(--blue)}
+.stat .l{font-size:11px;color:var(--muted);margin-top:2px}
+
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--hint);font-size:12px;line-height:1.9}
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside class="side">
+  <h1>📊 2026-07 教材分析</h1>
+  <div class="grp">核心结论</div>
+  <a href="#verdict">总体评分</a>
+  <a href="#newtech">2026 新技术全景</a>
+  <a href="#interview">大厂面试情报</a>
+  <div class="grp">逐 Phase 差距</div>
+  <a href="#p0">Phase 0 Python+LLM</a>
+  <a href="#p1">Phase 1 Transformer</a>
+  <a href="#p2">Phase 2 RAG 深水区</a>
+  <a href="#p3">Phase 3 Agent 稳定性</a>
+  <a href="#p4">Phase 4 推理优化</a>
+  <a href="#p5">Phase 5 系统设计</a>
+  <div class="grp">重规划</div>
+  <a href="#replan">新增章节清单</a>
+  <a href="#schedule">调整后排期</a>
+  <a href="#priority">优先级矩阵</a>
+</aside>
+
+<main>
+<h1 class="t">🔍 21 周 AI 转型教材 · 2026-07 差距分析 & 重规划</h1>
+<p class="lead">
+  距离教材撰写（2026-06-13）已过去 1 个月。本次综合分析：① 2026-07 大厂最新面经（字节/腾讯/阿里/快手/MiniMax 27+65 道真题）② 6 月以来新发布的 AI 技术（GPT-6 / Claude Sonnet 4.5 / A2A v1.0 / LangGraph 生产就绪 / SGLang 新框架）③ 当前 6 份教材内容 → 给出每份教材的<b>缺口评分 + 具体补充清单 + 调整后学习排期</b>。
+</p>
+
+<!-- 总体评分 -->
+<h2 id="verdict">📋 总体评分概览</h2>
+<div class="stat-grid">
+  <div class="stat"><div class="n" style="color:#d97706">82</div><div class="l">原教材综合得分（满100）</div></div>
+  <div class="stat"><div class="n" style="color:#dc2626">6</div><div class="l">新增重要技术方向</div></div>
+  <div class="stat"><div class="n" style="color:#059669">18</div><div class="l">需要补充的知识点</div></div>
+  <div class="stat"><div class="n" style="color:#2563eb">3</div><div class="l">需要版本更新的模型/框架</div></div>
+</div>
+
+<div class="card card-green">
+  <b>✅ 总体判断：教材主干正确，无颠覆性过时</b><br>
+  Phase 0-5 的核心技术原理（Transformer / RAG / Agent / 推理优化 / 系统设计）仍然准确有效，这些是 1-2 年内不会变的基础。真正的缺口集中在：<b>① 2025-Q4 到 2026-Q2 新出现的协议和框架（A2A、LangGraph 新版本、SGLang）② 新考点（GRPO、Claude Sonnet 4.5 Computer Use、Context Engineering 升维）③ 面试考纲从「知道什么」转向「踩过什么坑」</b>。
+</div>
+
+<!-- 2026 新技术 -->
+<h2 id="newtech">🚀 2026-07 新技术全景（教材撰写后新出的）</h2>
+
+<h3>① 模型层：版本迭代</h3>
+<div class="two-col">
+  <div class="new-item">
+    <div class="label">2026-04 正式发布</div>
+    <h5>GPT-6（代号 Spud）</h5>
+    <p>5-6T 参数 MoE 架构、激活仅 10%、2M Token 上下文、Symphony 原生多模态、性能比 GPT-5 提升 40%。面试必说：双系统推理（System-1 快思考 + System-2 慢思考）</p>
+  </div>
+  <div class="new-item">
+    <div class="label">2026-06 发布</div>
+    <h5>Claude Sonnet 4.5</h5>
+    <p>SWE-bench 77.2%（全球第一编程模型）、Computer Use 大幅提升（OSWorld 61.4%）、ClaudeAgentSDK 开放、1M Token 上下文、连续 30h 自主工作能力。</p>
+  </div>
+  <div class="new-item">
+    <div class="label">2026-05 I/O 大会</div>
+    <h5>Gemini 2.5 Pro / Ultra</h5>
+    <p>2M Token 上下文（目前最长）、原生多模态全面升级、思维链增强、GSM8K 92.4%。Ultra 版 $250/月企业计划。</p>
+  </div>
+  <div class="new-item">
+    <div class="label">2026-03 发布</div>
+    <h5>DeepSeek V4（国内最强开源）</h5>
+    <p>成本仅 GPT-6 的 1/30、中文能力顶尖、MoE 架构延续、本地部署友好。面试必会：DeepSeek V3 到 V4 的 MLA 优化和 MoE 细粒度专家策略。</p>
+  </div>
+</div>
+
+<h3>② 协议层：A2A + MCP 双协议体系</h3>
+<div class="card card-red">
+  <b>🔴 这是 Phase 3 教材最大缺口！</b>2026-05-20 A2A v1.0 正式发布（A2A = Agent-to-Agent），已有 150+ 组织支持（含 Microsoft、AWS、Salesforce）。面试考纲已明确：<b>「MCP 是 Agent 到工具（垂直），A2A 是 Agent 到 Agent（水平）」</b>——两者缺一不可。
+  <br><br>
+  <b>A2A 核心：AgentCard（/.well-known/agent.json）</b>—— 每个 Agent 发布名片，声明能力、认证方式（OAuth 2.0）、任务接口。外部 Agent 通过 HTTP + JSON-RPC 2.0 + SSE 委托任务。<br>
+  <b>MCP + A2A 组合口诀：</b>「MCP 是数据/工具层的 SQL，A2A 是 Agent 服务间的 HTTP」
+</div>
+
+<h3>③ 框架层：格局收敛 + 新选手</h3>
+<table>
+  <tr><th>框架</th><th>地位（2026-07）</th><th>面试相关度</th><th>原教材现状</th></tr>
+  <tr><td><b>LangGraph</b></td><td>✅ 生产就绪度最高（月下载 3450万，反超 CrewAI），字节/阿里核心采用</td><td><span class="tag tag-red">必考</span></td><td>已有，需补新特性</td></tr>
+  <tr><td><b>Claude Agent SDK</b></td><td>✅ Anthropic 开放底层基础设施，8 个内置工具，MCP 生态最成熟</td><td><span class="tag tag-red">高频</span></td><td>❌ 未提及</td></tr>
+  <tr><td><b>OpenAI Agents SDK</b></td><td>✅ 轻量、Handoff 机制、语音 Agent 强</td><td><span class="tag tag-amber">中频</span></td><td>❌ 未提及</td></tr>
+  <tr><td><b>Google ADK 2.0</b></td><td>✅ 图编排、5 语言支持、模型无关</td><td><span class="tag tag-amber">中频</span></td><td>❌ 未提及</td></tr>
+  <tr><td><b>CrewAI</b></td><td>⚠️ Fortune 500 采用率高，但 A2A 支持不稳定</td><td><span class="tag tag-gray">中频</span></td><td>✅ 已提及</td></tr>
+  <tr><td><b>AutoGen</b></td><td>🔄 已转维护模式 → 升级为 Microsoft Agent Framework</td><td><span class="tag tag-gray">次要</span></td><td>⚠️ 需更新</td></tr>
+  <tr><td><b>SGLang</b></td><td>✅ 面试新考点：「SGLang 对比 vLLM 在推理延迟上的优势」</td><td><span class="tag tag-red">新考点</span></td><td>❌ 未提及</td></tr>
+</table>
+
+<h3>④ 推理优化层：SGLang + Prefix Cache</h3>
+<div class="danger">
+  <span class="icon">⚠️</span> <b>字节2026春招已明考「SGLang 对比 vLLM」</b>。SGLang 使用 Radix Tree 做 Prefix Cache（共享前缀的多请求命中率更高，ChatGPT-like 场景 90%+ hit rate），延迟优于 PagedAttention。Phase 4 需要补充这个对比。
+</div>
+
+<h3>⑤ 训练对齐层：GRPO 成为必考题</h3>
+<div class="danger">
+  <span class="icon">⚠️</span> <b>字节面试已直接考「GRPO vs PPO 区别」「正负样本不对称设计」「GRPO 超参调优」</b>。Phase 1 提到了 GRPO 概念，但没有 vs PPO 的对比。是 Phase 1 + Phase 5（系统演进部分）需要补充的高频考点。
+</div>
+
+<!-- 大厂面试情报 -->
+<h2 id="interview">🎯 大厂面试情报汇总（2026-05 ~ 07）</h2>
+
+<h3>字节跳动 AI 工程岗 高频题（已确认）</h3>
+<div class="card card-blue">
+  <ol style="columns:2;gap:24px">
+    <li>GRPO 对比 PPO 改进点 + 不对称权重设计</li>
+    <li>KV Cache 空间复杂度公式背诵</li>
+    <li>vLLM PagedAttention 原理 + 收益代价</li>
+    <li><b>SGLang 对比 vLLM 在推理延迟上的优势</b>（新题）</li>
+    <li>RAG 长文档切片粒度 / 父子分块取舍</li>
+    <li>Multi-Query RAG + Self-RAG 动态检索</li>
+    <li>多 Agent 协作模式（角色化/对话式/分层）</li>
+    <li><b>MCP 与 A2A 的区别和组合方式</b>（新题）</li>
+    <li>Agent 死循环防控 + 工具失败降级</li>
+    <li>Context Engineering：Select/Compress/Order</li>
+    <li>LangGraph 状态图 vs ReAct 链的取舍</li>
+    <li>RAG 评估：Ragas 指标 + LLM-as-Judge</li>
+  </ol>
+</div>
+
+<h3>腾讯/阿里/快手/MiniMax 高频差异题</h3>
+<table>
+  <tr><th>公司</th><th>侧重点</th><th>特色题（原教材未覆盖）</th></tr>
+  <tr><td>腾讯</td><td>Agent 记忆机制 + 上下文压缩</td><td><b>长上下文压缩（KV Budget、SlimPajama）</b></td></tr>
+  <tr><td>阿里</td><td>多 Agent 协作 + GraphRAG</td><td><b>GraphRAG 知识图谱增强检索</b></td></tr>
+  <tr><td>快手</td><td>RAG 评估 + Rerank 有效性验证</td><td>Rerank 指标评估（NDCG@K、MRR）</td></tr>
+  <tr><td>MiniMax</td><td>幻觉规避 + 长序列建模</td><td><b>幻觉的分类（事实/推理/格式/指令违背）</b></td></tr>
+  <tr><td>蚂蚁</td><td>分布式 Agent 状态 + 安全审计</td><td><b>Agent 记忆 CRUD + 隐私边界设计</b></td></tr>
+</table>
+
+<div class="card card-amber">
+  <b>⚡ 2026 面试风格变化：</b>「你知不知道 Agent 是什么」→ 「你能不能设计一个不崩的 Agent 系统」。MCP 协议理解 + Skill 封装工程化落地能力，已从加分项变为<b>硬性筛选条件</b>（字节 2026 春招 JD 原文）。项目经验必须能讲清：<b>技术选型决策过程 + 踩过的坑 + 量化指标</b>，不能只谈概念。
+</div>
+
+<!-- Phase 0 -->
+<h2 id="p0">Phase 0 · Python+LLM 速通（W1-W3）</h2>
+<div class="two-col">
+  <div>
+    <p><b>覆盖度：</b><span class="tag tag-green">✓ 85%</span></p>
+    <div class="progress"><div class="progress-fill fill-green" style="width:85%"></div></div>
+    <p style="color:var(--muted);font-size:12px;margin-top:4px">Python 环境 / OpenAI API / mini-RAG / Function Calling / JSON Mode 均正确</p>
+  </div>
+  <div>
+    <p><b>面试命中率：</b><span class="tag tag-green">★★★★</span></p>
+    <p style="color:var(--muted);font-size:12px">这是基础铺垫层，不直接出面试题，但决定你能否写出可运行的 demo</p>
+  </div>
+</div>
+<h4>需要补充（优先级 低）</h4>
+<ul>
+  <li>补充 <code>async/await</code> 异步 OpenAI 调用——大厂 Agent 服务必用，面试会问「如何处理 LLM 流式响应的并发场景」</li>
+  <li>补充 <code>Pydantic v2</code> 结构化输出（<code>.model_validate()</code>）——LangChain 已全面迁移 Pydantic v2，旧代码会报错</li>
+  <li>补充 <b>Ollama 本地部署 Qwen3</b>（直接用老李已有的 Qwen3Guard-4B 环境，增加代码连通性）</li>
+</ul>
+
+<!-- Phase 1 -->
+<h2 id="p1">Phase 1 · Transformer 全貌（W4-W6）</h2>
+<div class="two-col">
+  <div>
+    <p><b>覆盖度：</b><span class="tag tag-amber">⚠️ 78%</span></p>
+    <div class="progress"><div class="progress-fill fill-amber" style="width:78%"></div></div>
+  </div>
+  <div>
+    <p><b>面试命中率：</b><span class="tag tag-amber">★★★</span></p>
+    <p style="color:var(--muted);font-size:12px">Transformer 基础题在大厂仍是筛选线，但 GRPO 已经从「了解」升级为「必背」</p>
+  </div>
+</div>
+<h4>缺口 1：GRPO 细节（🔴 高频必补）</h4>
+<div class="danger">
+  <b>字节已直接考「GRPO 和 PPO 的核心区别」「正负样本不对称权重」「GRPO 超参调优」</b>。教材目前只提了 GRPO 是 DeepSeek 用来训 R1 的方法，但没有 vs PPO 的对比表和关键公式。
+  <br><b>需补：</b> GRPO = Group Relative Policy Optimization，去掉了 PPO 的 Critic 网络，直接用组内相对奖励作为 baseline；正样本权重 > 负样本（不对称），防止惩罚项过强导致模式崩塌；调优关键超参：KL 散度系数 β、组大小 G（通常 8-16）、奖励裁剪 ε。
+</div>
+<h4>缺口 2：幻觉的四类分类（🟡 中频）</h4>
+<ul>
+  <li><b>事实幻觉</b>（Factual）：知识截止后的事实，或训练数据错误</li>
+  <li><b>推理幻觉</b>（Reasoning）：逻辑链断裂，多步推导出错</li>
+  <li><b>格式幻觉</b>（Format）：要 JSON 给了 markdown，要数字给了文字</li>
+  <li><b>指令违背幻觉</b>（Instruction-following）：忽略 System Prompt 约束</li>
+  <li>MiniMax 直接考这个分类，能回答 4 类 + 各自缓解方案 = P8 答法</li>
+</ul>
+<h4>缺口 3：MoE 补充（2026-06-13 已补，验证 OK）</h4>
+<div class="card card-green">✅ MoE 已补 11.5 节（GPT-6 5-6T MoE、负载均衡、EP 并行、DeepSeek V4 沿用策略），更新 GPT-6 数据即可对齐最新发布。</div>
+
+<!-- Phase 2 -->
+<h2 id="p2">Phase 2 · RAG 深水区（W7-W10）</h2>
+<div class="two-col">
+  <div>
+    <p><b>覆盖度：</b><span class="tag tag-green">✓ 88%</span></p>
+    <div class="progress"><div class="progress-fill fill-green" style="width:88%"></div></div>
+  </div>
+  <div>
+    <p><b>面试命中率：</b><span class="tag tag-green">★★★★★</span></p>
+    <p style="color:var(--muted);font-size:12px">RAG 仍是最高频考点，教材核心内容（切块/Rerank/RRF/LITM）完全命中</p>
+  </div>
+</div>
+<h4>缺口 1：GraphRAG（🔴 阿里高频必补）</h4>
+<div class="danger">
+  阿里面试已直接考 GraphRAG，而教材 RAG 章节没有这部分。<br>
+  <b>GraphRAG = 知识图谱 + RAG：</b> 把文档中的实体和关系抽取成三元组（Subject→Relation→Object），构建图索引，检索时先图谱遍历再向量检索，多跳推理（「李白的诗风与杜甫有何相似？」）能力远强于纯向量。<br>
+  微软 GraphRAG 开源框架（graphrag）是目前最常用实现。面试答法：「当问题需要多跳推理或实体关系时，纯向量 RAG 召回率低，Graph + Vector 混合检索能提升 15-30%」
+</div>
+<h4>缺口 2：Rerank 评估指标（快手高频）</h4>
+<ul>
+  <li><b>NDCG@K</b>（Normalized Discounted Cumulative Gain）：衡量排序质量，理想排序 = 1.0</li>
+  <li><b>MRR</b>（Mean Reciprocal Rank）：第一个相关文档排在第几位的倒数均值</li>
+  <li><b>Hit@K</b>：Top-K 中是否包含正确答案（最简单但最常用）</li>
+  <li>快手直接问「如何评估 Rerank 的有效性」，能给出这三个指标 + A/B 实验方案 = P8 答法</li>
+</ul>
+<h4>缺口 3：父子分块策略（字节/阿里高频）</h4>
+<ul>
+  <li><b>Parent-Child Chunking</b>：大块（512-1024 token）做父节点负责召回，小块（128-256 token）做子节点负责精准定位，检索返回父块，最终拼接子块，兼顾召回率和精度。</li>
+  <li>教材目前只讲了 6 种切块方法，缺少父子分块的代码实现。</li>
+</ul>
+
+<!-- Phase 3 -->
+<h2 id="p3">Phase 3 · Agent 稳定性（W11-W14）</h2>
+<div class="two-col">
+  <div>
+    <p><b>覆盖度：</b><span class="tag tag-amber">⚠️ 75%</span></p>
+    <div class="progress"><div class="progress-fill fill-amber" style="width:75%"></div></div>
+  </div>
+  <div>
+    <p><b>面试命中率：</b><span class="tag tag-amber">★★★</span></p>
+    <p style="color:var(--muted);font-size:12px">ReAct/死循环/记忆设计 命中，但 A2A 协议、框架对比 是 2026 新增考点</p>
+  </div>
+</div>
+<div class="danger">
+  <b>🔴 最大缺口：A2A 协议 + 框架格局</b><br>
+  2026-05-20 A2A v1.0 正式发布，字节/腾讯已把「MCP 与 A2A 的区别」列为硬性考点。教材完全没有 A2A，需补一整节。
+</div>
+<h4>缺口 1：A2A 协议（🔴 必补整节）</h4>
+<ul>
+  <li>A2A 定义：Agent 之间水平通信协议（ vs MCP 是 Agent 到工具垂直协议）</li>
+  <li>AgentCard：<code>/.well-known/agent.json</code>，声明 Agent 能力/认证/输入输出格式</li>
+  <li>通信方式：HTTP + JSON-RPC 2.0 + SSE（任务执行过程流式返回）</li>
+  <li>安全：OAuth 2.0 / OIDC / API 密钥，opaque agent 模型保护内部实现</li>
+  <li>与 MCP 的组合：<b>MCP 管工具，A2A 管 Agent 协作</b>，完整生产系统两者都需要</li>
+  <li>落地路线：先 MCP 工具接入 → AgentCard 发布 → A2A 通信接入 → LangGraph 编排层</li>
+</ul>
+<h4>缺口 2：框架格局更新（2026 年已收敛）</h4>
+<ul>
+  <li><b>LangGraph</b> 生产就绪度第一（月下载 3450 万），企业采用率反超 CrewAI</li>
+  <li><b>Claude Agent SDK</b>（新）：Anthropic 开放，8 内置工具，MCP 生态最成熟，面试必讲</li>
+  <li><b>AutoGen</b>：已转维护模式 → Microsoft Agent Framework，教材需更新</li>
+  <li>口诀：「字节 LangGraph、阿里 CrewAI、Anthropic Claude Agent SDK、OpenAI Agents SDK」</li>
+</ul>
+<h4>缺口 3：Computer Use + 长周期 Agent</h4>
+<ul>
+  <li>Claude Sonnet 4.5 Computer Use（OSWorld 61.4%）+ 30h 连续工作——这是 2026 Autonomous Agent 的新考点</li>
+  <li>面试场景题：「你们的 Agent 需要连续工作 8h 完成代码审查，怎么设计？」（Context 压缩 + Checkpoint + Memory 持久化）</li>
+</ul>
+
+<!-- Phase 4 -->
+<h2 id="p4">Phase 4 · 推理优化（W15-W18）</h2>
+<div class="two-col">
+  <div>
+    <p><b>覆盖度：</b><span class="tag tag-green">✓ 87%</span></p>
+    <div class="progress"><div class="progress-fill fill-green" style="width:87%"></div></div>
+  </div>
+  <div>
+    <p><b>面试命中率：</b><span class="tag tag-green">★★★★★</span></p>
+    <p style="color:var(--muted);font-size:12px">KV Cache / PagedAttention / FlashAttention / 量化全部命中字节考题</p>
+  </div>
+</div>
+<h4>缺口 1：SGLang vs vLLM（🔴 字节已明考）</h4>
+<div class="danger">
+  字节已明确考「SGLang 相比 vLLM 的 PagedAttention 在推理延迟上有哪些优势」。教材完全没有 SGLang。<br>
+  <b>需补：</b> SGLang 使用 <b>Radix Tree</b>（基数树）做 Prefix Cache，多个共享前缀的请求（如同一个 System Prompt）可以复用同一份 KV Cache 的前缀部分，命中率远高于 vLLM 的 prefix caching（page-level hash）。适合 ChatGPT-like 场景（所有请求共享长 System Prompt），命中率可达 90%+，显著降低 TTFT。
+</div>
+<h4>缺口 2：MLA Absorb Trick（面试加分项）</h4>
+<ul>
+  <li>教材提到了 MLA，但没讲 <b>Absorb Trick</b>：推理时把解压矩阵吸收进 Q 投影矩阵，直接用 latent 算 attention，既省 cache 又不增加 FLOPs</li>
+  <li>面试问「MLA 和 GQA 区别」时，说出 Absorb Trick = P9 答法</li>
+</ul>
+<h4>缺口 3：Prefix Cache（面试高频延伸）</h4>
+<ul>
+  <li>vLLM 的 prefix caching：<code>hash(prompt prefix)</code> 索引 cache page，命中则跳过 prefill</li>
+  <li>ChatGPT 服务 prefix cache hit rate 可达 90%，显著节省 prefill 成本</li>
+  <li>这是「如何优化审核系统中大量相同 System Prompt 调用成本」的直接解法</li>
+</ul>
+
+<!-- Phase 5 -->
+<h2 id="p5">Phase 5 · 系统设计（W19-W21）</h2>
+<div class="two-col">
+  <div>
+    <p><b>覆盖度：</b><span class="tag tag-green">✓ 86%</span></p>
+    <div class="progress"><div class="progress-fill fill-green" style="width:86%"></div></div>
+  </div>
+  <div>
+    <p><b>面试命中率：</b><span class="tag tag-green">★★★★</span></p>
+    <p style="color:var(--muted);font-size:12px">百万级 RAG / Model Gateway / 多模态审核全景 是系统设计压轴题的核心</p>
+  </div>
+</div>
+<h4>缺口 1：A2A + MCP 混合架构系统设计（🔴 必补）</h4>
+<ul>
+  <li>Phase 5 的 Agent 平台化章节需要补充 <b>MCP + A2A 两层架构图</b>：MCP 管工具（垂直），A2A 管 Agent 协作（水平）</li>
+  <li>系统设计题：「设计一个跨部门内容审核 Multi-Agent 平台，如何保证不同 Agent 的工具隔离和协作通信？」→ 答案：MCP 工具隔离 + A2A 跨 Agent 任务委托 + LangGraph 编排</li>
+</ul>
+<h4>缺口 2：GPT-6 / Claude Sonnet 4.5 成本模型更新</h4>
+<ul>
+  <li>FinOps 章节引用了旧的成本数据，需更新为 2026-07 价格（如 Gemini 2.5 Pro $1.88/1M input 已成本最优）</li>
+  <li>补充「模型路由 FinOps 决策树」：简单任务 → Gemini Flash ($0.07)，复杂推理 → Claude Opus 4.6，国内场景 → DeepSeek V4 / Qwen Plus</li>
+</ul>
+
+<!-- 重规划 -->
+<h2 id="replan">📝 新增知识点清单（按优先级）</h2>
+
+<h3>🔴 P0 优先（面试必考，立即补）</h3>
+<table>
+  <tr><th>知识点</th><th>对应教材</th><th>篇幅估算</th><th>补法</th></tr>
+  <tr><td><b>A2A 协议完整节</b>（AgentCard / JSON-RPC / OAuth / MCP+A2A 组合）</td><td>Phase 3</td><td>1 章约 80 行</td><td>新增 ch12.5</td></tr>
+  <tr><td><b>SGLang vs vLLM</b>（Radix Tree Prefix Cache / TTFT 对比）</td><td>Phase 4</td><td>0.5 章约 50 行</td><td>扩充 ch10</td></tr>
+  <tr><td><b>GraphRAG</b>（三元组抽取 / 图索引 / 多跳检索 / 微软开源框架）</td><td>Phase 2</td><td>1 章约 80 行</td><td>新增 ch12.5</td></tr>
+  <tr><td><b>GRPO vs PPO 详解</b>（去 Critic / 组内相对奖励 / 不对称权重 / 超参）</td><td>Phase 1</td><td>0.5 章约 50 行</td><td>扩充 ch14</td></tr>
+</table>
+
+<h3>🟡 P1 优先（面试高频，本周补）</h3>
+<table>
+  <tr><th>知识点</th><th>对应教材</th><th>篇幅估算</th></tr>
+  <tr><td>Claude Agent SDK + OpenAI Agents SDK 对比（框架格局更新）</td><td>Phase 3</td><td>0.5 章</td></tr>
+  <tr><td>MLA Absorb Trick（推理时矩阵吸收）</td><td>Phase 4</td><td>0.5 章</td></tr>
+  <tr><td>幻觉四类分类 + 各类缓解方案</td><td>Phase 1</td><td>0.5 章</td></tr>
+  <tr><td>父子分块策略（Parent-Child Chunking）代码实现</td><td>Phase 2</td><td>0.5 章</td></tr>
+  <tr><td>Rerank 评估指标（NDCG@K / MRR / Hit@K）</td><td>Phase 2</td><td>0.3 章</td></tr>
+  <tr><td>A2A + MCP 混合架构系统设计（审核场景落地）</td><td>Phase 5</td><td>0.5 章</td></tr>
+</table>
+
+<h3>🟢 P2（有时间则补，加分项）</h3>
+<table>
+  <tr><th>知识点</th><th>说明</th></tr>
+  <tr><td>GPT-6 双系统推理框架（System-1/System-2）</td><td>更新 Phase 1 MoE 节的模型版本数据</td></tr>
+  <tr><td>Prefix Cache（vLLM）+ hit rate 优化</td><td>Phase 4 KV Cache 章节补充</td></tr>
+  <tr><td>Async OpenAI 调用 + Pydantic v2</td><td>Phase 0 工程实践更新</td></tr>
+  <tr><td>FinOps 成本表格更新（2026-07 价格）</td><td>Phase 5 FinOps 章节</td></tr>
+  <tr><td>AutoGen → Microsoft Agent Framework 更名说明</td><td>Phase 3 框架对比表</td></tr>
+</table>
+
+<!-- 调整后排期 -->
+<h2 id="schedule">📅 调整后学习排期（2026-07-13 起）</h2>
+
+<div class="card card-blue">
+  <b>背景：</b>老李 2026-06-15 已经起跑，按 21 周排期现在应该在 <b>W4（Transformer）</b>左右。<br>
+  新增知识点不单独加周次，而是融入对应 Phase 的学习周，以「学原教材 → 对照差距清单补充」方式滚动推进。
+</div>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-dot tl-dot-green"></div>
+    <div class="tl-content"><b>W1-W3（已过）Phase 0</b> · Python+LLM 速通 ✅ 已完成基础，在 W4 回头补：async 调用 + Pydantic v2 + Ollama 本地 Qwen3</div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-dot tl-dot-amber"></div>
+    <div class="tl-content"><b>W4-W6 Phase 1</b> · Transformer 全貌 → <span class="tag tag-red">补：GRPO vs PPO 对比表 + 幻觉四类分类 + GPT-6 MoE 数据更新</span></div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-dot tl-dot-blue"></div>
+    <div class="tl-content"><b>W7-W10 Phase 2</b> · RAG 深水区 → <span class="tag tag-red">补：GraphRAG 完整节 + 父子分块代码 + Rerank 指标</span></div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-dot tl-dot-blue"></div>
+    <div class="tl-content"><b>W11-W14 Phase 3</b> · Agent 稳定性 → <span class="tag tag-red">补：A2A 协议完整节 + 框架格局更新（Claude Agent SDK） + Computer Use 场景</span></div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-dot tl-dot-blue"></div>
+    <div class="tl-content"><b>W15-W18 Phase 4</b> · 推理优化 → <span class="tag tag-red">补：SGLang vs vLLM + MLA Absorb Trick + Prefix Cache hit rate</span></div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-dot tl-dot-blue"></div>
+    <div class="tl-content"><b>W19-W21 Phase 5</b> · 系统设计 → <span class="tag tag-amber">补：A2A+MCP 混合架构设计 + FinOps 成本表格 2026-07 更新</span></div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-dot tl-dot-green"></div>
+    <div class="tl-content"><b>W21+（缓冲）</b>：冲刺模拟面试 + 项目简历包装（审核 Agent 实战 = 老李最强差异化武器）</div>
+  </div>
+</div>
+
+<!-- 优先级矩阵 -->
+<h2 id="priority">⚡ 优先级矩阵（面试命中率 × 学习成本）</h2>
+<table>
+  <tr><th>知识点</th><th>面试命中率</th><th>学习难度</th><th>在原教材</th><th>建议</th></tr>
+  <tr><td><b>A2A 协议</b></td><td>🔴 极高（已进 JD 硬性要求）</td><td>低（协议概念为主）</td><td>❌ 缺失</td><td><span class="tag tag-red">立即补</span></td></tr>
+  <tr><td><b>GraphRAG</b></td><td>🔴 极高（阿里高频）</td><td>中（需理解图索引）</td><td>❌ 缺失</td><td><span class="tag tag-red">立即补</span></td></tr>
+  <tr><td><b>SGLang vs vLLM</b></td><td>🔴 极高（字节明考）</td><td>低（原理可套 RAG Tree）</td><td>❌ 缺失</td><td><span class="tag tag-red">立即补</span></td></tr>
+  <tr><td><b>GRPO vs PPO</b></td><td>🔴 极高（字节必问）</td><td>中</td><td>⚠️ 不足</td><td><span class="tag tag-red">立即补</span></td></tr>
+  <tr><td>幻觉四类分类</td><td>🟡 高（MiniMax/腾讯）</td><td>低</td><td>⚠️ 不足</td><td><span class="tag tag-amber">本周补</span></td></tr>
+  <tr><td>父子分块</td><td>🟡 高（字节/阿里）</td><td>低</td><td>⚠️ 不足</td><td><span class="tag tag-amber">本周补</span></td></tr>
+  <tr><td>MLA Absorb Trick</td><td>🟡 高（字节加分题）</td><td>高（需理解矩阵吸收）</td><td>⚠️ 不足</td><td><span class="tag tag-amber">下周补</span></td></tr>
+  <tr><td>Claude Agent SDK</td><td>🟡 高（框架格局）</td><td>低</td><td>❌ 缺失</td><td><span class="tag tag-amber">下周补</span></td></tr>
+  <tr><td>Rerank 评估指标</td><td>🟡 中（快手高频）</td><td>低</td><td>⚠️ 不足</td><td><span class="tag tag-gray">学 Phase 2 时补</span></td></tr>
+  <tr><td>Prefix Cache hit rate</td><td>🟢 中（加分项）</td><td>低</td><td>⚠️ 不足</td><td><span class="tag tag-gray">学 Phase 4 时补</span></td></tr>
+  <tr><td>FinOps 价格更新</td><td>🟢 低（支撑论据）</td><td>极低</td><td>⚠️ 过时</td><td><span class="tag tag-gray">学 Phase 5 时顺手改</span></td></tr>
+</table>
+
+<div class="card card-green" style="margin-top:24px">
+  <h3 style="color:#059669;margin:0 0 8px">✅ 老李核心优势：审核业务 × AI 工程 = 差异化</h3>
+  <p>面试考的不只是知识，更是「你真的做过吗」。老李的审核业务背景是<b>没有几个应聘者能复刻的差异化资产</b>：</p>
+  <ul style="margin-top:8px">
+    <li>现成的「亿级章节数据 + 几千万人工审核记录 + 几十万敏感词」= 真实场景 RAG / Agent 项目素材</li>
+    <li>「入审率 35% → 15%」「采纳率 35% → 60%」= 可量化的业务指标，面试时直接说</li>
+    <li>多模态审核（漫剧图文）= 2026 年多模态 AI 应用的前沿场景</li>
+    <li><b>建议：把审核 Agent 做成一个简历项目，用 LangGraph + MCP + A2A 三层架构，就是字节想要的那种人</b></li>
+  </ul>
+</div>
+
+<div class="footer">
+  分析日期：2026-07-13 · 数据来源：字节/腾讯/阿里/快手/MiniMax 2026-05~07 面经 + 官方 JD + 技术博客<br>
+  关联教材：<a href="phase2-rag-handbook.html">Phase 2</a> · <a href="phase3-agent-handbook.html">Phase 3</a> · <a href="phase4-inference-handbook.html">Phase 4</a> · <a href="phase5-system-design-handbook.html">Phase 5</a> · <a href="index.html">学习中心</a>
+</div>
+</main>
+</div>
+</body>
+</html>
