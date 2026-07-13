@@ -809,10 +809,102 @@ KV Cache 内存 = 2·L·H·d_h·n·dtype·B<br>
 <tr><td>TTC</td><td>Test-Time Compute，推理时计算</td></tr>
 </table>
 
+<!-- ============ 2026-07 补充：GRPO vs PPO ============ -->
+<div class="chap"><div class="num">+</div><div class="ttl">14.5 GRPO vs PPO —— 推理模型训练必背（2026-07 补充）</div></div>
+<p>字节 2026 已直考「GRPO 和 PPO 的核心区别」「正负样本不对称设计原因」「GRPO 超参调优」，DeepSeek-R1 / Qwen3 / Claude Sonnet 4.5 均用 GRPO 或其变体做强化学习训练。</p>
+
+<h3>14.5.1 一句话区别</h3>
+<p>PPO 需要一个额外的 <b>Critic（评论网络）</b> 来估计状态价值 V(s)，GRPO（<em>Group Relative Policy Optimization</em>）<b>去掉了 Critic</b>，用「<b>组内相对奖励</b>」直接当 baseline——同一个 prompt 采样 G 条回答，用组内平均奖励归一化，完全省去 Critic 的参数和计算。</p>
+
+<h3>14.5.2 对比表（面试必备）</h3>
+<table>
+<tr><th>维度</th><th>PPO</th><th>GRPO</th></tr>
+<tr><td>Critic 网络</td><td>需要额外 Critic 模型（同规模）</td><td><b>无 Critic</b>，节省约 50% 显存</td></tr>
+<tr><td>Baseline 来源</td><td>Critic 估计的状态价值 V(s)</td><td><b>组内 G 条回答的平均奖励</b></td></tr>
+<tr><td>方差控制</td><td>Critic 拟合 → 方差低但训练慢</td><td>组内归一化 → 方差略高但简洁</td></tr>
+<tr><td>显存占用</td><td>Actor + Critic + Ref + Reward × 4 份</td><td><b>Actor + Ref + Reward × 3 份</b></td></tr>
+<tr><td>实现复杂度</td><td>高（需同步训练 Critic）</td><td>低（去掉 Critic 训练循环）</td></tr>
+<tr><td>代表模型</td><td>InstructGPT、早期 RLHF</td><td><b>DeepSeek-R1 / Qwen3 / 数学推理模型</b></td></tr>
+</table>
+
+<h3>14.5.3 GRPO 训练流程（伪代码）</h3>
+<pre><code><span class="kw">for</span> prompt <span class="kw">in</span> training_prompts:
+    <span class="cmt"># Step 1: 采样 G 条回答（组大小，通常 G=8~16）</span>
+    outputs = policy.sample(prompt, n=G)     <span class="cmt"># [o1, o2, ..., oG]</span>
+
+    <span class="cmt"># Step 2: 打分（规则奖励 or 奖励模型）</span>
+    rewards = [reward_fn(prompt, o) <span class="kw">for</span> o <span class="kw">in</span> outputs]  <span class="cmt"># [r1...rG]</span>
+
+    <span class="cmt"># Step 3: 组内归一化（核心！代替 Critic）</span>
+    mean_r = sum(rewards) / G
+    std_r  = std(rewards) + <span class="num">1e-8</span>
+    adv    = [(r - mean_r) / std_r <span class="kw">for</span> r <span class="kw">in</span> rewards]
+
+    <span class="cmt"># Step 4: 不对称权重（正样本权重 > 负样本，防模式崩塌）</span>
+    weights = [<span class="num">1.5</span> <span class="kw">if</span> a > <span class="num">0</span> <span class="kw">else</span> <span class="num">1.0</span> <span class="kw">for</span> a <span class="kw">in</span> adv]
+
+    <span class="cmt"># Step 5: PPO-clip 梯度更新 + KL 约束</span>
+    loss = -mean(clip(ratio, 1-ε, 1+ε) * adv * weights) \
+           + β * kl_divergence(policy, ref_policy)
+    loss.backward(); optimizer.step()
+</code></pre>
+
+<h3>14.5.4 关键超参 + 调优口诀</h3>
+<table>
+<tr><th>超参</th><th>含义</th><th>典型值</th><th>调优方向</th></tr>
+<tr><td><code>G</code> 组大小</td><td>每个 prompt 采样几条回答</td><td>8-16</td><td>小 G 方差大；大 G 显存压力大，8 是常用折中</td></tr>
+<tr><td><code>β</code> KL 系数</td><td>与 Ref 模型的 KL 惩罚强度</td><td>0.01-0.1</td><td>过大 → 模型不敢探索；过小 → 偏离 Ref 太多</td></tr>
+<tr><td><code>ε</code> 裁剪</td><td>PPO-clip 裁剪范围</td><td>0.1-0.2</td><td>和 PPO 一致，0.2 是默认</td></tr>
+<tr><td>正负不对称比</td><td>正样本权重 / 负样本权重</td><td>1.5 / 1.0</td><td>负样本过强 → 模式崩塌（模型只会给短答案）</td></tr>
+</table>
+<div class="warn"><b>为什么正负样本不对称？</b> 如果对奖励高和低的输出施加等强度更新，负样本的惩罚梯度会主导训练，模型倾向于输出「安全的短回答」（不踩雷但也不有用）——即模式崩塌。正样本权重更大，鼓励模型「往好处走」而不是「躲避惩罚」。</div>
+
+<h3>14.5.5 面试三段位答法</h3>
+<div class="lvl">
+<div class="row"><span class="tag kw" style="background:rgba(110,118,129,.3);color:#aaa;display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;flex-shrink:0;margin-top:2px">P7</span> 「GRPO 去掉了 PPO 的 Critic，用组内平均奖励当 baseline，省显存。DeepSeek-R1 用的就是 GRPO。」</div>
+<div class="row"><span class="tag kw" style="background:rgba(239,159,39,.18);color:#f0bf7e;display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;flex-shrink:0;margin-top:2px">P8</span> 「核心区别在 Critic：PPO 需要额外训练一个同规模 Critic 网络估计 V(s)，GRPO 去掉 Critic，同一个 prompt 采样 G=8 条回答，组内均值归一化当 baseline，节省约 50% 显存。训练更稳：加了正负不对称权重（正 1.5x、负 1.0x）防止惩罚梯度主导导致模式崩塌。关键超参是 β（KL 惩罚，控制偏离 Ref 程度）和 G（组大小，越大方差越低但显存更贵）。」</div>
+<div class="row"><span class="tag kw" style="background:rgba(127,119,221,.22);color:#b5aef0;display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600;flex-shrink:0;margin-top:2px">P9</span> 「GRPO 是「用采样方差换 Critic 计算」的工程 trade-off，在推理/数学场景有结构化奖励（正确/错误）时效果很好，但奖励信号稀疏时收敛慢——所以 DeepSeek-R1 先用 SFT 暖启动，再加 GRPO。审核场景可以类比：用规则奖励（是否误判/漏判）+ 质检样本奖励，做小规模 GRPO 微调，把采纳率从 35% 往 60% 推。但要注意：奖励函数设计错了比超参调不好更致命。」</div>
+</div>
+
+<!-- ============ 2026-07 补充：幻觉四类分类 ============ -->
+<div class="chap"><div class="num">+</div><div class="ttl">14.6 幻觉的四类分类 + 缓解方案（2026-07 补充）</div></div>
+<p>MiniMax / 腾讯高频考「大模型幻觉的分类和缓解方案」，能讲出 4 类并各给缓解方案 = P8 答法。</p>
+
+<h3>14.6.1 四类幻觉（必背）</h3>
+<table>
+<tr><th>类型</th><th>定义</th><th>典型例子</th><th>根因</th></tr>
+<tr><td><b>事实幻觉</b><br>Factual</td><td>捏造或引用错误的事实</td><td>「量子力学由爱因斯坦建立」</td><td>训练数据错误 / 知识截止 / 过度泛化</td></tr>
+<tr><td><b>推理幻觉</b><br>Reasoning</td><td>逻辑链断裂，多步推导出错</td><td>数学计算错误、逻辑跳跃</td><td>Transformer 对精确计算先天弱、CoT 不够深</td></tr>
+<tr><td><b>格式幻觉</b><br>Format</td><td>输出格式不符合要求</td><td>要 JSON 给了 Markdown；要列表给了散文</td><td>System Prompt 不够严格、没有输出约束</td></tr>
+<tr><td><b>指令违背幻觉</b><br>Instruction-following</td><td>忽略或违反指令约束</td><td>「不要提竞品」但仍然提到了</td><td>RLHF 对齐不足 / 长上下文指令遗忘</td></tr>
+</table>
+
+<h3>14.6.2 各类缓解方案</h3>
+<table>
+<tr><th>幻觉类型</th><th>主要缓解手段</th><th>工程落地方式</th></tr>
+<tr><td>事实幻觉</td><td>RAG 接地（Grounding）+ 引用校验 + 知识库更新</td><td>强制引用 chunk_id + LLM 验证 quote 是否在原文中</td></tr>
+<tr><td>推理幻觉</td><td>CoT / 思维链 + Tool-use（计算器/代码执行）+ Self-Consistency 投票</td><td>数学题调 Python 解释器执行；3 路采样取一致答案</td></tr>
+<tr><td>格式幻觉</td><td>Structured Output（JSON Mode / Instructor / Pydantic）+ 后处理校验</td><td><code>response_format={"type":"json_object"}</code> + schema 验证</td></tr>
+<tr><td>指令违背幻觉</td><td>重复关键约束 + System Prompt 置前 + 强化学习对齐（DPO/GRPO）</td><td>在 User 末尾再复读核心约束；Constitutional AI 自查</td></tr>
+</table>
+
+<h3>14.6.3 审核场景的幻觉风险</h3>
+<div class="warn">
+审核系统是<b>高幻觉风险场景</b>：① LLM 可能对边界内容「自信地误判」（事实幻觉）；② 要求输出 JSON 格式判决却输出散文（格式幻觉）；③ System Prompt 说「高置信才标违规」但 LLM 无视阈值（指令违背）。<br><br>
+<b>三层防线</b>：Schema 校验（格式幻觉）→ 置信度低于 0.7 转人工（事实幻觉）→ Reflection 自查 System Prompt 约束（指令违背）→ Golden Set 定期评估全链路幻觉率。
+</div>
+
+<h3>14.6.4 面试三段位答法</h3>
+<div class="lvl">
+<div class="row"><span class="tag kw" style="background:rgba(110,118,129,.3);color:#aaa;display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600">P7</span> 「幻觉就是模型输出错误信息，加 RAG 接地或 CoT 可以缓解。」</div>
+<div class="row"><span class="tag kw" style="background:rgba(239,159,39,.18);color:#f0bf7e;display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600">P8</span> 「幻觉分四类：事实（捏造信息）→ RAG 接地 + 引用校验；推理（逻辑跳跃）→ CoT + Tool-use；格式（输出不符合约束）→ Structured Output + schema 校验；指令违背（无视 System Prompt）→ 重复约束 + Constitutional AI 自查。不同类型根因不同，要分类缓解而不是一刀切。」</div>
+<div class="row"><span class="tag kw" style="background:rgba(127,119,221,.22);color:#b5aef0;display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600">P9</span> 「幻觉是系统性问题，不只是模型问题。工程层要建三道防线：① 输出层：schema 强制约束，格式幻觉零容忍；② 置信层：不确定时转人工（置信度 < 0.7），不让模型自己「硬猜」；③ 数据飞轮：把幻觉案例加进 SFT 负样本 + Golden Set，持续降低幻觉率。最终目标是可量化——我们的幻觉率从 X% 降到 Y%，比「我们做了 RAG」更有说服力。」</div>
+</div>
+
 <div class="footer">
-本教材是 Phase 1 的全部内容。学完按 W6 自查清单（≥15 道八股能自答）确认 ✓ 后即可进入 Phase 2（RAG）。<br>
+本教材是 Phase 1 的全部内容（含 2026-07 补充：GRPO vs PPO + 幻觉四类）。学完按 W6 自查清单（≥15 道八股能自答）确认 ✓ 后即可进入 Phase 2（RAG）。<br>
 配套排期：<code>outputs/ai-2026-schedule-21weeks.html</code> · 配套 Phase 0：<code>outputs/phase0-python-llm-handbook.html</code><br>
-WorkBuddy · 2026-06-13
+WorkBuddy · 2026-06-13 · 更新 2026-07-13
 </div>
 
 </main>

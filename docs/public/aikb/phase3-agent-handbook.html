@@ -1191,8 +1191,132 @@ P8 答法心法:同一题先答能跑通的工程方案,再加 trade-off + 数�
 P9 答法心法:把技术问题升维成组织流程/治理范式/数据资产。
 </div>
 
+<!-- ============ A2A 补充节（2026-07-13 更新，面试硬性要求） ============ -->
+<div class="chap"><span class="num">+</span><span class="ttl">12.5 A2A 协议 —— Multi-Agent 时代的 HTTP（2026-07 新增）</span></div>
+
+<h3>12.5.1 为什么要有 A2A？</h3>
+<p>MCP 解决了「Agent 如何调用工具」，但当你有 10 个 Agent 需要互相协作时，每个 Agent 都硬编码调用其他 Agent 的接口 = 意大利面架构。A2A（Agent-to-Agent Protocol）定义了 Agent 之间的<b>标准水平通信协议</b>，让任何 Agent 都能通过标准方式发现、认证、委托任务给另一个 Agent。</p>
+
+<div class="warn">
+<b>面试口诀（必背）：</b><br>
+<code>MCP = Agent ↔ Tool（垂直，工具层）</code><br>
+<code>A2A = Agent ↔ Agent（水平，协作层）</code><br>
+就像「MCP 是 SQL（访问数据），A2A 是 HTTP（服务通信）」——完整生产系统两者都需要，问你两者区别时，先画这张图。
+</div>
+
+<h3>12.5.2 A2A 三大核心概念</h3>
+<ol>
+<li><b>AgentCard（名片）</b>：每个 Agent 在 <code>/.well-known/agent.json</code> 发布一张 JSON-LD 格式名片，声明：我能做什么 / 接受什么输入 / 返回什么输出 / 如何认证。类比：Agent 世界的 DNS + OpenAPI Schema。</li>
+<li><b>三阶段生命周期</b>：<code>发现（读 AgentCard）→ 认证（OAuth 2.0 / OIDC / API Key）→ 任务执行（JSON-RPC 2.0 + SSE 流式返回）</code></li>
+<li><b>Opaque Agent 模型</b>：远程 Agent 的内部工具、记忆、推理逻辑不暴露给调用方。你只知道它能做什么，不知道它怎么做——保护实现细节。</li>
+</ol>
+
+<h3>12.5.3 A2A 完整代码骨架</h3>
+<pre><code><span class="cmt"># ===== 发布一个 Agent Card（服务端）=====</span>
+<span class="cmt"># GET /.well-known/agent.json</span>
+agent_card = {
+    <span class="str">"name"</span>: <span class="str">"AuditAgent"</span>,
+    <span class="str">"description"</span>: <span class="str">"内容审核 Agent，输入章节文本，输出违规分类和建议"</span>,
+    <span class="str">"url"</span>: <span class="str">"https://audit.example.com/a2a"</span>,
+    <span class="str">"version"</span>: <span class="str">"1.0"</span>,
+    <span class="str">"capabilities"</span>: {
+        <span class="str">"inputModes"</span>: [<span class="str">"text"</span>, <span class="str">"multimodal"</span>],
+        <span class="str">"outputModes"</span>: [<span class="str">"text"</span>, <span class="str">"structured"</span>],
+        <span class="str">"streaming"</span>: <span class="kw">True</span>,
+    },
+    <span class="str">"authentication"</span>: {<span class="str">"schemes"</span>: [<span class="str">"oauth2"</span>]},
+}
+
+<span class="cmt"># ===== 调用另一个 Agent（客户端）=====</span>
+<span class="kw">import</span> httpx, json
+
+<span class="kw">class</span> <span class="fn">A2AClient</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, base_url: str):
+        self.base_url = base_url
+        self.card = self._discover()       <span class="cmt"># 1. 发现</span>
+
+    <span class="kw">def</span> <span class="fn">_discover</span>(self):
+        r = httpx.get(<span class="fn">f</span><span class="str">"{self.base_url}/.well-known/agent.json"</span>)
+        <span class="kw">return</span> r.json()
+
+    <span class="kw">def</span> <span class="fn">send_task</span>(self, task: dict, token: str):
+        <span class="cmt"># 2. 认证 + 3. 任务执行（JSON-RPC 2.0）</span>
+        payload = {
+            <span class="str">"jsonrpc"</span>: <span class="str">"2.0"</span>, <span class="str">"method"</span>: <span class="str">"tasks/send"</span>,
+            <span class="str">"id"</span>: <span class="str">"req-001"</span>, <span class="str">"params"</span>: task
+        }
+        headers = {<span class="str">"Authorization"</span>: <span class="fn">f</span><span class="str">"Bearer {token}"</span>}
+        <span class="kw">with</span> httpx.stream(<span class="str">"POST"</span>, <span class="fn">f</span><span class="str">"{self.base_url}/a2a"</span>,
+                          json=payload, headers=headers) <span class="kw">as</span> r:
+            <span class="kw">for</span> line <span class="kw">in</span> r.iter_lines():  <span class="cmt"># SSE 流式返回</span>
+                <span class="kw">if</span> line.startswith(<span class="str">"data:"</span>):
+                    <span class="kw">yield</span> json.loads(line[<span class="num">5</span>:])
+
+<span class="cmt"># ===== 使用 =====</span>
+audit_agent = A2AClient(<span class="str">"https://audit.example.com"</span>)
+<span class="kw">for</span> chunk <span class="kw">in</span> audit_agent.send_task(
+    {<span class="str">"text"</span>: <span class="str">"章节内容..."</span>, <span class="str">"scene"</span>: <span class="str">"short_drama"</span>},
+    token=<span class="str">"eyJhbG..."</span>
+):
+    <span class="fn">print</span>(chunk)
+</code></pre>
+
+<h3>12.5.4 MCP + A2A 混合架构（审核系统落地）</h3>
+<pre><code class="ascii">┌─────────────────── 编排层（LangGraph）──────────────────────┐
+│                                                              │
+│   ┌──────────────┐  A2A任务委托  ┌──────────────────────┐   │
+│   │ 预审 Agent   │ ───────────► │ 违规分级 Agent       │   │
+│   │（判断入审）  │              │（涉黄/涉政/违禁品）   │   │
+│   └──────┬───────┘              └──────────┬───────────┘   │
+│          │ MCP（调工具）                    │ MCP（调工具） │
+│          ▼                                  ▼               │
+│   ┌──────────────┐              ┌──────────────────────┐   │
+│   │ MCP Server   │              │ MCP Server           │   │
+│   │ - 敏感词DB   │              │ - LLM审核API         │   │
+│   │ - 规则引擎   │              │ - 历史判例库         │   │
+│   │ - 白名单缓存 │              │ - 人工队列接口       │   │
+│   └──────────────┘              └──────────────────────┘   │
+└─────────────────────────────────────────────────────────────┘
+</code></pre>
+
+<p><b>设计原则：</b></p>
+<ul>
+<li>Agent 之间只用 A2A——哪怕同机器，也走协议，确保未来拆分部署零改动</li>
+<li>Agent 调工具只用 MCP——所有外部依赖（敏感词DB/LLM API/队列）都通过 MCP Server 抽象</li>
+<li>MCP Server 可复用——「敏感词DB查询」的 MCP Server 可以被预审/违规分级/报表 Agent 共用</li>
+</ul>
+
+<h3>12.5.5 框架对 A2A 的支持现状（2026-07）</h3>
+<table>
+<tr><th>框架</th><th>A2A 支持</th><th>MCP 支持</th><th>建议</th></tr>
+<tr><td>LangGraph</td><td>✅ 原生，langgraph-serve 暴露 AgentCard</td><td>✅ @tool 自动生成 Schema</td><td>生产首选</td></tr>
+<tr><td>Claude Agent SDK</td><td>✅ 支持</td><td>✅ 生态最成熟</td><td>Anthropic 模型场景首选</td></tr>
+<tr><td>OpenAI Agents SDK</td><td>✅ 支持</td><td>✅</td><td>GPT-6 场景</td></tr>
+<tr><td>CrewAI</td><td>⚠️ 实验性</td><td>✅</td><td>不建议 A2A 生产</td></tr>
+<tr><td>AutoGen</td><td>✅（已升级为 MS Agent Framework）</td><td>✅</td><td>微软企业场景</td></tr>
+</table>
+
+<h3>12.5.6 面试三段位答法</h3>
+<div class="lvl">
+<div class="row"><span class="tag p7">P7</span>「MCP 是工具协议，A2A 是 Agent 之间通信的协议，A2A 用 AgentCard 自动发现能力。」</div>
+<div class="row"><span class="tag p8">P8</span>「MCP 垂直，A2A 水平，两者互补。MCP 让 Agent 访问工具（DB/API），A2A 让 Agent 委托任务给其他 Agent。AgentCard 是关键——像 DNS+OpenAPI Schema，发布在 /.well-known/agent.json。认证走 OAuth 2.0，通信走 JSON-RPC 2.0 + SSE。审核系统里，预审 Agent 和违规分级 Agent 用 A2A 通信，各自通过 MCP 调自己的工具，LangGraph 做顶层编排。」</div>
+<div class="row"><span class="tag p9">P9</span>「A2A 的本质是「Agent 微服务化」——就像 HTTP 让所有网站互联，A2A 让所有 Agent 互联。组织视角：审核业务有 10+ 子场景（漫剧/文章/图片/评论），用 A2A 可以把每个场景做成独立 Agent 服务，按需组合编排，而不是一个大 Agent 包揽一切。这样每个 Agent 可以独立迭代模型、独立调参、独立灰度。MCP + A2A 是 2026 年生产级 Multi-Agent 系统的标配架构，未来 60%+ 企业级 AI 应用会采用这个组合（IDC 预测）。」</div>
+</div>
+
+<div class="warn"><b>易踩坑：</b>① 混淆 MCP 和 A2A 的层次——MCP 是「工具访问」，A2A 是「Agent 协作」，不能互换；② AgentCard 发布后要维护版本，能力变化时同步更新，否则其他 Agent 调用时参数对不上；③ A2A 跨组织通信安全性必须考虑——不要默认完全信任，OAuth scope 要最小权限原则。</div>
+
+<!-- 同步更新 Phase 3 框架格局说明 -->
+<div class="chap"><span class="num">+</span><span class="ttl">12.6 2026-07 框架格局更新</span></div>
+<p>距 Phase 3 编写（2026-06）又有新变化，补充三项：</p>
+<ol>
+<li><b>LangGraph 反超 CrewAI</b>：月下载量 3450 万（CrewAI 约 2700 万），字节/阿里核心生产采用。优势：图编排 + 内置 Checkpoint（支持「时间旅行」调试）+ LangSmith 可观测性。</li>
+<li><b>Claude Agent SDK（新）</b>：Anthropic 开放了构建 Claude Code 的底层基础设施，8 个内置工具（文件读写/代码执行/Bash/浏览器/MCP 连接），MCP 生态目前最成熟。限制：只能用 Claude 模型。面试时如果用 Claude 系模型构建 Agent，这是首选框架。</li>
+<li><b>AutoGen 更名</b>：微软将 AutoGen 转入维护模式，核心功能升级为 <b>Microsoft Agent Framework</b>，支持 A2A，面向企业级 Azure 部署。</li>
+</ol>
+<div class="info"><b>面试口诀（框架选型）：</b>「模型无关 + 复杂状态图 → LangGraph；Anthropic Claude 技术栈 → Claude Agent SDK；角色扮演多 Agent 快速原型 → CrewAI；微软 Azure 企业 → MS Agent Framework。」</div>
+
 <div class="footer">
-Phase 3 Agent 教材 完结 · 共 12 章 + 25 题 + 速查表 · 老李 AI 工程转型路径
+Phase 3 Agent 教材 完结（含 2026-07 更新）· 12 章 + A2A补充节 + 框架更新节 + 25 题 + 速查表 · 老李 AI 工程转型路径
 </div>
 
 </main>

@@ -903,9 +903,201 @@ result = evaluate(ds, metrics=[faithfulness, answer_relevancy, context_precision
 </table>
 </div>
 
+<!-- ======== 2026-07 补充：父子分块 ======== -->
+<div class="chap"><div class="num">+</div><div class="ttl">12.5 父子分块策略（Parent-Child Chunking）—— 字节/阿里高频（2026-07）</div></div>
+<p>面试已直接考「RAG 的父子分块策略如何设计，chunk 大小和不同文档格式如何取舍」，纯向量切块 6 法没有这块，需要补充。</p>
+
+<h3>12.5.1 为什么需要父子分块？</h3>
+<p>纯向量检索有两难：<b>大块</b>语义完整但检索精度低（一个 1000-token 块里只有 50 token 相关）；<b>小块</b>精准但上下文断裂（答案可能跨块）。父子分块同时解决这两个问题：</p>
+<ul>
+<li><b>父块（Parent Chunk）</b>：512-1024 token，负责保存<b>完整语境</b>，最终拼入 LLM 上下文</li>
+<li><b>子块（Child Chunk）</b>：64-128 token，负责精准向量<b>检索</b>，颗粒度细</li>
+<li><b>工作流</b>：用子块向量检索 → 命中子块 → 返回对应父块 → 父块送入 LLM</li>
+</ul>
+
+<h3>12.5.2 代码实现（LangChain 父子分块）</h3>
+<pre><code><span class="kw">from</span> langchain.text_splitter <span class="kw">import</span> RecursiveCharacterTextSplitter
+<span class="kw">from</span> langchain.storage <span class="kw">import</span> InMemoryStore
+<span class="kw">from</span> langchain.retrievers <span class="kw">import</span> ParentDocumentRetriever
+<span class="kw">from</span> langchain_community.vectorstores <span class="kw">import</span> Chroma
+<span class="kw">from</span> langchain_openai <span class="kw">import</span> OpenAIEmbeddings
+
+<span class="cmt"># 父块：大块，提供上下文</span>
+parent_splitter = RecursiveCharacterTextSplitter(chunk_size=<span class="num">1024</span>, chunk_overlap=<span class="num">50</span>)
+<span class="cmt"># 子块：小块，精准检索</span>
+child_splitter  = RecursiveCharacterTextSplitter(chunk_size=<span class="num">128</span>,  chunk_overlap=<span class="num">20</span>)
+
+<span class="cmt"># 向量库只存子块的 embedding</span>
+vectorstore = Chroma(embedding_function=OpenAIEmbeddings())
+<span class="cmt"># 文档存储保存父块原文</span>
+store = InMemoryStore()
+
+retriever = ParentDocumentRetriever(
+    vectorstore=vectorstore,
+    docstore=store,
+    child_splitter=child_splitter,
+    parent_splitter=parent_splitter,
+)
+
+<span class="cmt"># 索引（存子块 embedding，父块全文）</span>
+retriever.add_documents(docs)
+
+<span class="cmt"># 检索：用子块命中 → 自动返回父块</span>
+results = retriever.invoke(<span class="str">"审核涉黄内容的判断标准是什么？"</span>)
+<span class="cmt"># results 是父块，包含完整上下文</span>
+</code></pre>
+
+<h3>12.5.3 取舍参数选择（面试必备表）</h3>
+<table>
+<tr><th>场景</th><th>父块大小</th><th>子块大小</th><th>理由</th></tr>
+<tr><td>审核规则文档（结构化强）</td><td>512 token（一条规则）</td><td>64-128 token（关键词级）</td><td>规则边界清晰，小块精准匹配</td></tr>
+<tr><td>小说/长文本（叙事连贯）</td><td>1024 token（一节）</td><td>256 token（段落级）</td><td>叙事需要上下文，子块不能太小</td></tr>
+<tr><td>技术文档/FAQ</td><td>每个 FAQ 条目为父块</td><td>128 token</td><td>问答边界天然存在，直接按条切</td></tr>
+<tr><td>表格/结构化数据</td><td>整个表格为父块</td><td>每行为子块</td><td>表格语义要整体理解，行级匹配</td></tr>
+</table>
+<div class="warn"><b>易踩坑：</b>① 父子块 overlap 要分别设置，父块 overlap 通常比子块更大；② 子块太小（&lt;64 token）会导致语义破碎，检索反而更差；③ 父块 id 必须正确存储，否则子块命中后找不到对应父块（LangChain 的 ParentDocumentRetriever 自动处理这个）。</div>
+
+<h3>12.5.4 面试三段位答法</h3>
+<div class="tip"><b>P7：</b>「父子分块是大块存上下文，小块做检索，命中小块后返回大块给 LLM，兼顾精度和上下文完整性。」<br><br>
+<b>P8：</b>「核心思路是拆分检索单元和上下文单元：子块（64-128 token）颗粒细、向量精准；父块（512-1024 token）语义完整、不丢上下文。检索时用子块匹配，但返回父块给 LLM，两全其美。参数选择看文档类型：审核规则 → 父 512 子 64；小说长文 → 父 1024 子 256。」<br><br>
+<b>P9：</b>「父子分块是「检索粒度」和「生成粒度」解耦的思路，还可以扩展到三层（句子→段落→章节），层层回溯直到上下文够用。更深层的优化是动态父块：根据 LLM 上下文预算动态决定父块大小，而不是固定 1024。这在多轮检索场景（Multi-hop RAG）里能节省 30-40% token 成本。」</div>
+
+<!-- ======== 2026-07 补充：GraphRAG ======== -->
+<div class="chap"><div class="num">+</div><div class="ttl">12.6 GraphRAG —— 知识图谱增强检索（2026-07 补充）</div></div>
+<p>阿里面试已直接考 GraphRAG。当问题需要「多跳推理」（A 和 B 的关系 + B 和 C 的关系 → 推 A 和 C 的关系）时，纯向量 RAG 召回率不足，GraphRAG 用知识图谱补充这个能力。</p>
+
+<h3>12.6.1 核心思路</h3>
+<p>GraphRAG 分两步：</p>
+<ol>
+<li><b>建图（离线）</b>：用 LLM 从文档中抽取 <code>(Subject, Relation, Object)</code> 三元组，构建知识图谱</li>
+<li><b>检索（在线）</b>：查询先走图谱（关系遍历），再走向量（语义检索），最后合并结果送 LLM</li>
+</ol>
+<pre><code class="ascii">纯向量 RAG 的盲区：
+Q: "李白的诗风和杜甫有何相似？"
+向量检索到了「李白豪放」的块 + 「杜甫沉郁」的块
+但关系「两人同代 + 互有唱和」= 向量无法召回
+
+GraphRAG 的解法：
+图谱节点：李白 ←→ 杜甫（同时代 / 互有诗作 / 相互影响）
+图谱遍历：李白 → 相关人物 → 杜甫 → 诗风对比
++ 向量检索：两人诗风描述块
+= 合并输出，多跳推理成功
+</code></pre>
+
+<h3>12.6.2 微软 GraphRAG 工作流（代码骨架）</h3>
+<pre><code><span class="cmt"># pip install graphrag</span>
+<span class="cmt"># 初始化 GraphRAG 项目</span>
+<span class="cmt"># graphrag init --root ./graphrag_project</span>
+<span class="cmt"># graphrag index --root ./graphrag_project  (建图，用 LLM 抽取三元组)</span>
+
+<span class="kw">from</span> graphrag.query.context_builder.entity_extraction <span class="kw">import</span> EntityVectorStoreKey
+<span class="kw">from</span> graphrag.query.llm.oai.chat_openai <span class="kw">import</span> ChatOpenAI
+<span class="kw">from</span> graphrag.query.structured_search.global_search.community_context <span class="kw">import</span> GlobalCommunityContext
+<span class="kw">from</span> graphrag.query.structured_search.global_search.search <span class="kw">import</span> GlobalSearch
+
+<span class="cmt"># 两种检索模式：</span>
+<span class="cmt"># Global Search: 跨整个图谱做社区摘要聚合，适合宏观问题</span>
+<span class="cmt"># Local Search: 从实体出发做局部图谱遍历，适合具体关系查询</span>
+
+<span class="cmt"># ---- 简化版自定义 GraphRAG（不依赖 graphrag 包）----</span>
+<span class="kw">from</span> openai <span class="kw">import</span> OpenAI
+client = OpenAI()
+
+<span class="kw">def</span> <span class="fn">extract_triplets</span>(text: str) -> list[dict]:
+    <span class="str">"""用 LLM 抽取 (subject, relation, object) 三元组"""</span>
+    resp = client.chat.completions.create(
+        model=<span class="str">"gpt-4o-mini"</span>,
+        messages=[{<span class="str">"role"</span>:<span class="str">"user"</span>, <span class="str">"content"</span>:
+            <span class="fn">f</span><span class="str">"从以下文本抽取三元组，格式 JSON 数组 [{{'s':'','r':'','o':''}}]:\n{text}"</span>}],
+        response_format={<span class="str">"type"</span>: <span class="str">"json_object"</span>}
+    )
+    <span class="kw">import</span> json
+    <span class="kw">return</span> json.loads(resp.choices[<span class="num">0</span>].message.content).get(<span class="str">"triplets"</span>, [])
+
+<span class="kw">def</span> <span class="fn">graph_search</span>(graph: dict, entity: str, depth: int=<span class="num">2</span>) -> list[str]:
+    <span class="str">"""从实体出发 BFS 遍历图谱，返回相关三元组"""</span>
+    visited, queue, results = {entity}, [entity], []
+    <span class="kw">for</span> _ <span class="kw">in</span> range(depth):
+        next_q = []
+        <span class="kw">for</span> node <span class="kw">in</span> queue:
+            <span class="kw">for</span> triplet <span class="kw">in</span> graph.get(node, []):
+                results.append(triplet)
+                <span class="kw">if</span> triplet[<span class="str">"o"</span>] <span class="kw">not in</span> visited:
+                    visited.add(triplet[<span class="str">"o"</span>]); next_q.append(triplet[<span class="str">"o"</span>])
+        queue = next_q
+    <span class="kw">return</span> results
+</code></pre>
+
+<h3>12.6.3 GraphRAG vs 纯向量 RAG 对比</h3>
+<table>
+<tr><th>维度</th><th>纯向量 RAG</th><th>GraphRAG</th></tr>
+<tr><td>检索方式</td><td>语义相似度（ANN）</td><td>图谱遍历 + 语义相似度</td></tr>
+<tr><td>多跳推理</td><td>❌ 弱（需要手动拼接）</td><td>✅ 强（图谱自然支持）</td></tr>
+<tr><td>实体关系</td><td>隐式（依赖 embedding 捕获）</td><td>显式（三元组明确存储）</td></tr>
+<tr><td>召回提升（复杂关系问题）</td><td>基线</td><td>+15-30%（微软论文数据）</td></tr>
+<tr><td>索引成本</td><td>低（只做 embedding）</td><td>高（需 LLM 抽取三元组）</td></tr>
+<tr><td>适用场景</td><td>单跳 QA、文档摘要</td><td>多跳推理、知识密集型问答</td></tr>
+</table>
+
+<h3>12.6.4 审核场景的 GraphRAG 应用</h3>
+<div class="tip"><b>老李审核业务场景：</b>「敏感词 X」→「属于类别 涉政」→「对应处置规则 屏蔽」→「对应审核员 需二次复核」——这是典型的多跳关系，传统向量 RAG 每次只能单点命中，GraphRAG 可以一次遍历整个规则链。<br><br>
+落地方案：<b>审核规则知识图谱</b> = 敏感词节点 + 类别节点 + 处置规则节点 + 审核流程节点，用 GraphRAG 实现「给一个词，自动找到完整处置链路」。</div>
+
+<h3>12.6.5 面试三段位答法</h3>
+<div class="tip"><b>P7：</b>「GraphRAG 是把文档里的实体和关系抽取成知识图谱，然后结合向量检索，能处理多跳推理。」<br><br>
+<b>P8：</b>「GraphRAG 解决纯向量 RAG 的多跳盲区：先离线用 LLM 抽取三元组建图，在线检索时先图谱遍历（从实体出发 BFS 深度 2-3 跳），再向量检索，合并送 LLM。微软开源的 graphrag 框架支持 Global Search（宏观问题）和 Local Search（具体关系）。召回提升约 15-30%，但索引成本高（需要 LLM 建图），适合知识密集、多跳关系的场景。」<br><br>
+<b>P9：</b>「GraphRAG 的本质是把隐式知识变显式。纯向量 RAG 的知识存在 embedding 里，不可解释、不可更新；GraphRAG 的三元组可以精确更新（如新出了一条审核规则，直接加节点，不用重建全量 embedding）。成本取舍：对于审核规则这种结构化强、关系重要的场景值得建图；对于泛化文档问答场景纯向量够用。」</div>
+
+<!-- ======== 2026-07 补充：Rerank 评估指标 ======== -->
+<div class="chap"><div class="num">+</div><div class="ttl">12.7 Rerank 评估指标 —— NDCG@K / MRR / Hit@K（2026-07 补充）</div></div>
+<p>快手直接考「如何评估 Rerank 的有效性，常用哪些指标」，原教材只讲了 Rerank 的原理，补充评估维度。</p>
+
+<h3>12.7.1 三大指标</h3>
+<table>
+<tr><th>指标</th><th>公式</th><th>含义</th><th>适用场景</th></tr>
+<tr><td><b>Hit@K</b></td><td>正确答案是否在 Top-K 中</td><td>最简单，只看有没有</td><td>快速评估基准召回率</td></tr>
+<tr><td><b>MRR@K</b><br>(Mean Reciprocal Rank)</td><td>∑ 1/rank_i / N</td><td>第一个相关文档排在第几的倒数均值，越高越好</td><td>只有一个正确答案的场景</td></tr>
+<tr><td><b>NDCG@K</b><br>(Normalized Discounted<br>Cumulative Gain)</td><td>DCG@K / IDCG@K</td><td>考虑相关度等级（不只是对/错），位置越靠前贡献越大，越高越好</td><td>有相关度分级（强相关/弱相关）的场景</td></tr>
+</table>
+
+<h3>12.7.2 计算举例</h3>
+<pre><code><span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="kw">def</span> <span class="fn">hit_at_k</span>(relevant_docs, retrieved_docs, k):
+    <span class="kw">return</span> <span class="num">1</span> <span class="kw">if</span> <span class="fn">any</span>(d <span class="kw">in</span> relevant_docs <span class="kw">for</span> d <span class="kw">in</span> retrieved_docs[:k]) <span class="kw">else</span> <span class="num">0</span>
+
+<span class="kw">def</span> <span class="fn">mrr_at_k</span>(relevant_docs, retrieved_docs, k):
+    <span class="kw">for</span> i, doc <span class="kw">in</span> <span class="fn">enumerate</span>(retrieved_docs[:k], <span class="num">1</span>):
+        <span class="kw">if</span> doc <span class="kw">in</span> relevant_docs:
+            <span class="kw">return</span> <span class="num">1.0</span> / i
+    <span class="kw">return</span> <span class="num">0.0</span>
+
+<span class="kw">def</span> <span class="fn">ndcg_at_k</span>(relevance_scores: list[float], k: int):
+    <span class="str">"""relevance_scores[i] = 第 i 位文档的相关度（0/1/2）"""</span>
+    dcg  = <span class="fn">sum</span>(r / np.log2(i+<span class="num">2</span>) <span class="kw">for</span> i, r <span class="kw">in</span> <span class="fn">enumerate</span>(relevance_scores[:k]))
+    idcg = <span class="fn">sum</span>(r / np.log2(i+<span class="num">2</span>) <span class="kw">for</span> i, r <span class="kw">in</span> <span class="fn">enumerate</span>(<span class="fn">sorted</span>(relevance_scores, reverse=<span class="kw">True</span>)[:k]))
+    <span class="kw">return</span> dcg / idcg <span class="kw">if</span> idcg > <span class="num">0</span> <span class="kw">else</span> <span class="num">0</span>
+
+<span class="cmt"># 使用示例</span>
+relevant = {<span class="str">"docA"</span>, <span class="str">"docC"</span>}
+retrieved = [<span class="str">"docB"</span>, <span class="str">"docA"</span>, <span class="str">"docD"</span>, <span class="str">"docC"</span>, <span class="str">"docE"</span>]  <span class="cmt"># Rerank 后的顺序</span>
+<span class="fn">print</span>(<span class="fn">f</span><span class="str">"Hit@3={hit_at_k(relevant,retrieved,3)}"</span>)   <span class="cmt"># 1（docA 在 Top3）</span>
+<span class="fn">print</span>(<span class="fn">f</span><span class="str">"MRR@5={mrr_at_k(relevant,retrieved,5):.3f}"</span>) <span class="cmt"># 0.5（docA 在第 2 位）</span>
+<span class="fn">print</span>(<span class="fn">f</span><span class="str">"NDCG@5={ndcg_at_k([0,1,0,1,0],5):.3f}"</span>)     <span class="cmt"># 计算位置加权得分</span>
+</code></pre>
+
+<h3>12.7.3 A/B 实验验证 Rerank 有效性（面试加分）</h3>
+<ol>
+<li>构建 Golden Set（200 条真实查询 + 人工标注相关文档）</li>
+<li>对照组：纯向量 Top-20 直接送 LLM；实验组：向量 Top-20 → Cross-Encoder Rerank → Top-5 送 LLM</li>
+<li>评估指标：NDCG@5（排序质量）+ Answer Correctness（下游 LLM 生成质量）</li>
+<li>Rerank 通常带来 NDCG@5 提升 10-15%，但 latency 增加 50-100ms（Cross-Encoder 本地推理成本）</li>
+</ol>
+<div class="tip"><b>面试口诀：</b>「Hit@K 看有没有，MRR 看排多快，NDCG 看排多好（带相关度权重）。快速评估用 Hit@K，汇报排序质量用 NDCG@5，只关心第一个命中用 MRR。」</div>
+
 <div class="footer">
-📂 Phase 2 教材 · W7-W10 · RAG 深水区 · 12 章 + 25 题 + 5 道升维专栏 + STAR 模板<br>
-配套 Phase 0/1 系列 · 学习中心入口 <a href="index.html">index.html</a> · 2026-06-13 by WorkBuddy
+📂 Phase 2 教材（含 2026-07 补充：父子分块 + GraphRAG + Rerank 指标）· W7-W10 · RAG 深水区 · 12 章 + 25 题 + 5 道升维专栏<br>
+配套 Phase 0/1 系列 · 学习中心入口 <a href="index.html">index.html</a> · 2026-06-13 by WorkBuddy · 更新 2026-07-13
 </div>
 </main>
 </div>

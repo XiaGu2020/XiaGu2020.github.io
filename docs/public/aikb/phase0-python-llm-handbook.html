@@ -837,10 +837,115 @@ True/False    布尔</code></pre>
 <tr><td><code>UnicodeDecodeError</code></td><td>读文件没指定编码</td><td><code>open(path, encoding="utf-8")</code></td></tr>
 </table>
 
+<!-- ======== 2026-07 补充：async 调用 + Pydantic v2 + Ollama ======== -->
+<div class="chap"><div class="num">+</div><div class="ttl">W3.5 工程实践补充 —— async 调用 / Pydantic v2 / Ollama 本地部署（2026-07）</div></div>
+
+<h3>W3.5.1 异步 OpenAI 调用（大厂 Agent 服务必用）</h3>
+<p>大厂 Agent 服务同时处理大量请求，必须用 <code>async/await</code>。同步调用每次等待 LLM 响应（1-3s），并发 100 请求就要等 100-300s；异步调用可以同时发起所有请求，总时间约等于单次响应时间。</p>
+<pre><code><span class="kw">import</span> asyncio
+<span class="kw">from</span> openai <span class="kw">import</span> AsyncOpenAI
+
+client = AsyncOpenAI()  <span class="cmt"># 注意用 AsyncOpenAI，不是 OpenAI</span>
+
+<span class="kw">async def</span> <span class="fn">audit_one</span>(text: str, idx: int) -> dict:
+    <span class="str">"""审核单条内容"""</span>
+    resp = <span class="kw">await</span> client.chat.completions.create(
+        model=<span class="str">"gpt-4o-mini"</span>,
+        messages=[
+            {<span class="str">"role"</span>: <span class="str">"system"</span>, <span class="str">"content"</span>: <span class="str">"你是内容审核助手，判断文本是否违规，输出 JSON"</span>},
+            {<span class="str">"role"</span>: <span class="str">"user"</span>,   <span class="str">"content"</span>: text},
+        ],
+        response_format={<span class="str">"type"</span>: <span class="str">"json_object"</span>},
+        max_tokens=<span class="num">200</span>,
+    )
+    <span class="kw">return</span> {<span class="str">"idx"</span>: idx, <span class="str">"result"</span>: resp.choices[<span class="num">0</span>].message.content}
+
+<span class="kw">async def</span> <span class="fn">batch_audit</span>(texts: list[str]) -> list[dict]:
+    <span class="str">"""并发审核 100 条，总时间约等于 1 条的时间"""</span>
+    tasks = [<span class="fn">audit_one</span>(t, i) <span class="kw">for</span> i, t <span class="kw">in</span> <span class="fn">enumerate</span>(texts)]
+    <span class="kw">return await</span> asyncio.<span class="fn">gather</span>(*tasks)
+
+<span class="cmt"># 运行</span>
+texts = [<span class="str">"小说章节内容 1"</span>, <span class="str">"小说章节内容 2"</span>] * <span class="num">50</span>
+results = asyncio.<span class="fn">run</span>(<span class="fn">batch_audit</span>(texts))
+<span class="fn">print</span>(<span class="fn">f</span><span class="str">"审核 {len(results)} 条完成"</span>)
+</code></pre>
+<div class="info"><b>面试考点：</b>「你的审核服务如何处理突发流量 1000 QPS？」→ 答：异步并发 + 限流（semaphore 控制并发数防止 Rate Limit）+ 重试（指数退避）。</div>
+
+<h3>W3.5.2 Pydantic v2 结构化输出（LangChain 已全面迁移）</h3>
+<p>LangChain 0.2+ 全面迁移 Pydantic v2，旧版 <code>.dict()</code> 改为 <code>.model_dump()</code>，新增 <code>.model_validate()</code>。</p>
+<pre><code><span class="kw">from</span> pydantic <span class="kw">import</span> BaseModel, Field, field_validator
+<span class="kw">from</span> openai <span class="kw">import</span> OpenAI
+<span class="kw">import</span> json
+
+<span class="kw">class</span> <span class="fn">AuditResult</span>(BaseModel):
+    violation: bool = <span class="fn">Field</span>(description=<span class="str">"是否违规"</span>)
+    category: str  = <span class="fn">Field</span>(description=<span class="str">"违规类别：涉黄/涉政/违禁品/无"</span>)
+    confidence: float = <span class="fn">Field</span>(ge=<span class="num">0.0</span>, le=<span class="num">1.0</span>, description=<span class="str">"置信度 0-1"</span>)
+    reason: str    = <span class="fn">Field</span>(description=<span class="str">"判断理由"</span>)
+
+    <span class="cmt"># Pydantic v2 验证器（v1 用 @validator，v2 用 @field_validator）</span>
+    @field_validator(<span class="str">"category"</span>)
+    @classmethod
+    <span class="kw">def</span> <span class="fn">check_category</span>(cls, v):
+        valid = {<span class="str">"涉黄"</span>, <span class="str">"涉政"</span>, <span class="str">"违禁品"</span>, <span class="str">"无"</span>}
+        <span class="kw">if</span> v <span class="kw">not in</span> valid:
+            <span class="kw">raise</span> <span class="fn">ValueError</span>(<span class="fn">f</span><span class="str">"category 必须是 {valid}"</span>)
+        <span class="kw">return</span> v
+
+client = OpenAI()
+resp = client.chat.completions.create(
+    model=<span class="str">"gpt-4o-mini"</span>,
+    messages=[{<span class="str">"role"</span>:<span class="str">"user"</span>, <span class="str">"content"</span>:<span class="str">"审核：这段文字含有暗示性描写"</span>}],
+    response_format={<span class="str">"type"</span>:<span class="str">"json_object"</span>},
+)
+<span class="cmt"># Pydantic v2：用 .model_validate()，不用 .parse_raw()（v1 写法已废弃）</span>
+result = AuditResult.<span class="fn">model_validate</span>(json.loads(resp.choices[<span class="num">0</span>].message.content))
+<span class="fn">print</span>(result.<span class="fn">model_dump</span>())   <span class="cmt"># v2：.model_dump()，不用 .dict()</span>
+</code></pre>
+<div class="warn"><b>Pydantic v1 vs v2 迁移易踩坑：</b><br>
+① <code>.dict()</code> → <code>.model_dump()</code>；<code>.json()</code> → <code>.model_dump_json()</code><br>
+② <code>.parse_raw()</code> → <code>.model_validate_json()</code><br>
+③ <code>@validator</code> → <code>@field_validator</code>（需要 <code>@classmethod</code>）<br>
+④ <code>class Config</code> → <code>model_config = ConfigDict(...)</code></div>
+
+<h3>W3.5.3 Ollama 本地部署 Qwen3（老李直接可用）</h3>
+<p>老李已在本地部署了 Qwen3Guard-4B，这里补充如何用 Python 调用 Ollama + 与 OpenAI API 无缝切换。</p>
+<pre><code><span class="cmt"># 安装 Ollama：brew install ollama（macOS）</span>
+<span class="cmt"># 拉取模型：ollama pull qwen3:4b</span>
+<span class="cmt"># 启动服务：ollama serve  (默认 http://localhost:11434)</span>
+
+<span class="kw">from</span> openai <span class="kw">import</span> OpenAI
+
+<span class="cmt"># Ollama 完全兼容 OpenAI API，只需改 base_url</span>
+client_local = OpenAI(
+    base_url=<span class="str">"http://localhost:11434/v1"</span>,
+    api_key=<span class="str">"ollama"</span>,  <span class="cmt"># Ollama 不需要真实 key</span>
+)
+
+<span class="cmt"># 调用本地 Qwen3Guard-4B（和调 OpenAI 完全相同的代码）</span>
+resp = client_local.chat.completions.create(
+    model=<span class="str">"qwen3:4b"</span>,
+    messages=[{<span class="str">"role"</span>:<span class="str">"user"</span>, <span class="str">"content"</span>:<span class="str">"以下内容是否涉黄？请输出 JSON：{violation: bool}"</span>}],
+    response_format={<span class="str">"type"</span>:<span class="str">"json_object"</span>},
+)
+<span class="fn">print</span>(resp.choices[<span class="num">0</span>].message.content)
+
+<span class="cmt"># 工厂函数：一键切换本地/云端</span>
+<span class="kw">def</span> <span class="fn">get_client</span>(use_local: bool = <span class="kw">False</span>):
+    <span class="kw">if</span> use_local:
+        <span class="kw">return</span> <span class="fn">OpenAI</span>(base_url=<span class="str">"http://localhost:11434/v1"</span>, api_key=<span class="str">"ollama"</span>), <span class="str">"qwen3:4b"</span>
+    <span class="kw">else</span>:
+        <span class="kw">return</span> <span class="fn">OpenAI</span>(), <span class="str">"gpt-4o-mini"</span>
+
+<span class="cmt"># 开发时用本地（免费），生产时用云端（高准确率）</span>
+</code></pre>
+<div class="tip"><b>老李使用建议：</b> 开发调试用本地 Qwen3Guard-4B（延迟约 200-500ms，免费），边界 case 和精度要求高的内容用 DeepSeek V4 API（¥0.0003/次）或 Qwen-Plus（¥0.001/次），生产链路关键路径用 Claude Sonnet 4.5 / GPT-5（最高精度）。三档模型 = 开发效率 + 线上成本 + 准确率三方平衡。</div>
+
 <div class="footer">
-本教材是 Phase 0 的全部内容。学完按 W3 自查清单确认 ✓ 后即可进入 Phase 1（Transformer 原理）。<br>
+本教材是 Phase 0 的全部内容（含 2026-07 补充：async 调用 / Pydantic v2 / Ollama 本地部署）。学完按 W3 自查清单确认 ✓ 后即可进入 Phase 1（Transformer 原理）。<br>
 配套排期：<code>outputs/ai-2026-schedule-21weeks.html</code><br>
-WorkBuddy · 2026-06-13
+WorkBuddy · 2026-06-13 · 更新 2026-07-13
 </div>
 
 </main>
