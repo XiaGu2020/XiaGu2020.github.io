@@ -1,0 +1,2611 @@
+{
+  "id": "wiki-ml-basics-learning-doc",
+  "kind": "wiki",
+  "title": "机器学习基础学习文档（结合审核场景）",
+  "group": "02 编程与数学",
+  "slug": "ml-basics-learning-doc",
+  "desc": "20 节完整教程：数学基础→神经网络→Transformer→训练与部署，结合审核业务场景",
+  "tags": "机器学习 学习文档 审核场景 基础教程",
+  "links": [
+    "wiki-ai-learning-roadmap",
+    "wiki-finetune-best-practice",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-roberta-training-handbook",
+    "wiki-visualize-ml-series-overview",
+    "wiki-visualize-ml-book3-mathematics",
+    "wiki-visualize-ml-book6-data-science",
+    "wiki-visualize-ml-book7-ml"
+  ],
+  "order": 286
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>面向 多年 Java 后端工程师的机器学习完整学习文档，结合网络小说内容审核业务场景。完整版 20 节，覆盖从数学基础（线性代数、概率统计、微积分）到神经网络、Transformer 架构、预训练微调、LoRA，再到模型部署上线的完整 ML 学习路径。</p>
+<hr/>
+<h2>一、先搞懂：AI / ML / DL 是什么关系？</h2>
+<pre><code>人工智能（AI）
+ └── 机器学习（ML）        ← 从数据中学习规律，不手写规则
+      └── 深度学习（DL）   ← 用多层神经网络学习复杂规律
+             └── 大语言模型（LLM）← 用 Transformer 学习语言
+</code></pre>
+<p><strong>用你的审核系统来类比：</strong></p>
+<table>
+<thead>
+<tr>
+<th>传统编程</th>
+<th>机器学习</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>人写规则：<code>if (text.contains("色情")) → block</code></td>
+<td>给数据+标签，机器自己学规则</td>
+</tr>
+<tr>
+<td>规则越写越多，几十万敏感词库维护成本爆炸</td>
+<td>数据越多，模型越准</td>
+</tr>
+<tr>
+<td>遇到变体就失效</td>
+<td>模型能泛化，没见过的变体也可能识别</td>
+</tr>
+</tbody>
+</table>
+<p><strong>你的审核系统本质上是「传统编程（词库+规则）+ 机器学习（模型）」的混合体。</strong></p>
+<hr/>
+<h2>二、数学基础：你需要掌握到什么程度？</h2>
+<p>做 AI 工程<strong>不需要</strong>成为数学家，但需要建立直觉。按优先级排序：</p>
+<h3>2.1 线性代数（最重要）</h3>
+<p>神经网络 = 一堆矩阵乘法。不理解矩阵，就看不懂模型内部结构。</p>
+<p><strong>核心概念速查：</strong></p>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>是什么</th>
+<th>在审核模型里干什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>向量（Vector）</td>
+<td>一串数字，如 <code>[0.2, -0.5, 0.8]</code></td>
+<td>一个词/一句话的向量表示</td>
+</tr>
+<tr>
+<td>矩阵（Matrix）</td>
+<td>二维数字表格</td>
+<td>一层神经网络的全部权重</td>
+</tr>
+<tr>
+<td>矩阵乘法</td>
+<td><code>Y = X * W</code></td>
+<td>输入数据 * 权重 = 输出结果</td>
+</tr>
+<tr>
+<td>转置（Transpose）</td>
+<td>行变列，列变行</td>
+<td>Attention 计算里到处都是</td>
+</tr>
+<tr>
+<td>特征值/特征向量</td>
+<td>矩阵"不变方向"</td>
+<td>PCA 降维的原理</td>
+</tr>
+<tr>
+<td>SVD（奇异值分解）</td>
+<td>矩阵拆成 3 个特殊矩阵</td>
+<td>数据压缩、降噪、降维</td>
+</tr>
+</tbody>
+</table>
+<p><strong>直观理解矩阵乘法（最重要）：</strong></p>
+<pre><code class="language-python"># 超简化：1 个神经元的计算
+# 输入：一句话的向量表示，维度 = 768
+x = [0.2, -0.5, 0.8, ..., 0.1]   # shape: [768]
+
+# 权重：这个神经元对应 768 个参数
+w = [0.3, -0.1, 0.5, ..., 0.2]  # shape: [768]
+
+# 偏置：这个神经元的"阈值"
+b = 0.1
+
+# 计算：点积（内积）
+z = sum(x[i] * w[i] for i in range(768)) + b
+# 这就是一次"矩阵乘法"的最小单位
+
+# 如果用矩阵形式（一次算 16 个类别）：
+# logits = X @ W + b
+# X: [batch, 768],  W: [768, 16],  logits: [batch, 16]
+</code></pre>
+<p><strong>你不需要手算矩阵乘法</strong>，但需要读懂 <code>X @ W</code> 这种表达式。</p>
+<blockquote>
+<p>深入学习的 wiki 页面：</p>
+<ul>
+<li><code>visualize-ml-linear-algebra.md</code> -- 《线性代数不难》88 个 Notebook，零基础入门</li>
+<li><code>visualize-ml-book4-matrix.md</code> -- 《矩阵力量》9.8k Stars，矩阵微积分/梯度/SVD 详解</li>
+</ul>
+</blockquote>
+<hr/>
+<h3>2.2 概率与统计（次重要）</h3>
+<p>审核本质上是<strong>概率判断</strong>：这句话有多少概率是违规的？</p>
+<p><strong>核心概念速查：</strong></p>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>是什么</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>伯努利分布</td>
+<td>0/1 随机事件</td>
+<td>单条内容"违规/安全"</td>
+</tr>
+<tr>
+<td>二项分布</td>
+<td>n 次伯努利试验</td>
+<td>100 条内容里约有多少条违规</td>
+</tr>
+<tr>
+<td>正态分布</td>
+<td>钟形曲线</td>
+<td>审核分数的分布（大部分正常，少数极端）</td>
+</tr>
+<tr>
+<td>泊松分布</td>
+<td>单位时间内的稀有事件</td>
+<td>每小时违规内容数量的建模</td>
+</tr>
+<tr>
+<td>最大似然估计（MLE）</td>
+<td>找到最可能产生观测数据的参数</td>
+<td>训练分类器的理论基础</td>
+</tr>
+<tr>
+<td>假设检验</td>
+<td>判断差异是否显著</td>
+<td>A/B 测试两个审核模型谁更好</td>
+</tr>
+<tr>
+<td>马氏距离</td>
+<td>考虑相关性的异常检测</td>
+<td><strong>多维特征异常检测（比欧氏距离更准）</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>马氏距离（重点，审核可直接用）：</strong></p>
+<p>欧氏距离假设各维度独立且同等重要，但现实中"关键词命中数"和"用户信用分"量纲不同、相关性复杂。</p>
+<pre><code class="language-python">import numpy as np
+from scipy.spatial.distance import mahalanobis
+
+# 欧氏距离（不考虑特征相关性）
+euclidean = np.linalg.norm(x - mu)
+
+# 马氏距离（考虑协方差结构）
+# D_M(x) = sqrt((x-mu)^T * inv(Sigma) * (x-mu))
+inv_cov = np.linalg.inv(cov_matrix)  # 协方差矩阵的逆
+mahalanobis_dist = mahalanobis(x, mu, inv_cov)
+
+# 马氏距离 &gt; 阈值 -&gt; 异常（可能为新型违规内容）
+</code></pre>
+<blockquote>
+<p>深入学习的 wiki 页面：</p>
+<ul>
+<li><code>visualize-ml-book5-statistics.md</code> -- 《统计至简》假设检验/马氏距离/PCA</li>
+<li><code>visualize-ml-probability-statistics.md</code> -- 《概率统计不难》零基础入门</li>
+</ul>
+</blockquote>
+<hr/>
+<h3>2.3 微积分（理解原理用）</h3>
+<p>不需要会算，但需要理解<strong>梯度</strong>的直觉。</p>
+<p><strong>核心概念：</strong></p>
+<pre><code>梯度（Gradient）= 函数最陡的上升方向
+-&gt; 梯度下降就是沿梯度的反方向走，找到最小值
+
+类比：
+  你在山上（Loss 很高）
+  梯度告诉你哪边最陡（上升最快的方向）
+  你沿反方向走一步（梯度下降）
+  重复很多步 -&gt; 到达山谷（Loss 最小）
+</code></pre>
+<p><strong>在审核模型训练中的意义：</strong></p>
+<ul>
+<li>每条审核数据经过模型 -&gt; 算出 Loss（预测错误程度）</li>
+<li>反向传播算出每个参数的梯度（这个参数该调大还是调小）</li>
+<li>优化器沿梯度反方向更新参数 -&gt; 模型逐步变准</li>
+</ul>
+<blockquote>
+<p>深入：</p>
+<ul>
+<li><code>visualize-ml-book3-mathematics.md</code> -- 《数学要素》梯度下降/牛顿法/数值优化</li>
+<li><code>backpropagation-and-gradient.md</code> -- 反向传播直觉 + PyTorch 代码</li>
+</ul>
+</blockquote>
+<hr/>
+<h2>三、机器学习三大范式</h2>
+<h3>3.1 监督学习（你最需要的）</h3>
+<pre><code>给数据 + 给答案 -&gt; 模型学出规律
+
+训练数据例子：
+  输入："加V详聊"      -&gt; 标签：广告引导
+  输入："今天天气不错"  -&gt; 标签：安全
+  输入："砍翻他！"      -&gt; 标签：暴力
+  ...（多条这样的数据）
+
+模型学到：
+  "加V"+"详聊" -&gt; 大概率是广告引导
+  "天气"+"不错" -&gt; 大概率是安全
+</code></pre>
+<p><strong>你的审核系统 = 典型的监督学习</strong>：你有多条人工审核记录（输入+标签），用它们训练模型。</p>
+<p><strong>监督学习的子类型：</strong></p>
+<table>
+<thead>
+<tr>
+<th>子类型</th>
+<th>输出</th>
+<th>审核应用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分类（Classification）</td>
+<td>离散标签</td>
+<td>RoBERTa 16 类分类</td>
+</tr>
+<tr>
+<td>多标签分类</td>
+<td>多个标签</td>
+<td>一条文本"既暴力又辱骂"</td>
+</tr>
+<tr>
+<td>回归（Regression）</td>
+<td>连续数值</td>
+<td>违规严重度评分 0~1</td>
+</tr>
+<tr>
+<td>序列标注</td>
+<td>每个 token 一个标签</td>
+<td>定位违规片段的起止位置</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h3>3.2 无监督学习</h3>
+<pre><code>只给数据，不给答案 -&gt; 模型自己发现规律
+
+应用：
+  聚类 -&gt; 发现相似违规内容的"群组"（如新型黑话）
+  降维 -&gt; 将高维文本向量压缩为 2D 可视化
+  异常检测 -&gt; 发现不寻常的内容模式
+</code></pre>
+<p><strong>审核场景应用</strong>：用聚类发现新型违规模式（如新出现的黑话群组）。</p>
+<hr/>
+<h3>3.3 强化学习（进阶）</h3>
+<pre><code>模型在环境中做决策 -&gt; 获得奖励/惩罚 -&gt; 学习最优策略
+
+在审核中的应用：
+  RLHF/DPO -&gt; 用人工审核员的"通过/拒绝"作为奖励信号
+  -&gt; 模型学会"什么样的修改建议会被人采纳"
+</code></pre>
+<blockquote>
+<p>深入：<code>dpo-grpo-alignment.md</code> + <code>rl-fundamentals.md</code></p>
+</blockquote>
+<hr/>
+<h2>四、神经网络：从神经元到网络</h2>
+<h3>4.1 一个神经元在算什么？</h3>
+<pre><code>生物神经元：树突（输入）-&gt; 细胞体（处理）-&gt; 轴突（输出）
+人工神经元：输入 * 权重 -&gt; 求和 + 偏置 -&gt; 激活函数 -&gt; 输出
+
+计算步骤：
+  z = w1*x1 + w2*x2 + ... + wn*xn + b   （加权求和）
+  a = activation(z)                        （激活函数）
+</code></pre>
+<p><strong>用 Python 实现一个神经元：</strong></p>
+<pre><code class="language-python">import numpy as np
+
+def neuron(x, w, b):
+    """一个神经元的前向计算
+    x: 输入向量 [n]
+    w: 权重向量 [n]
+    b: 偏置标量
+    """
+    z = np.dot(x, w) + b   # 加权求和
+    a = max(0, z)           # ReLU 激活（负数变 0）
+    return a
+
+# 例子：判断一条文本是否含广告
+x = np.array([0.8, 0.5, 0.1])   # [含联系方式, 含引导词, 文本长度]
+w = np.array([0.6, 0.9, -0.2])
+b = -0.3
+
+output = neuron(x, w, b)
+print(f"神经元输出: {output:.3f}")  
+# &gt; 0 -&gt; 可能是广告；&lt; 0 -&gt; 取 ReLU 后为 0 -&gt; 不是广告
+</code></pre>
+<hr/>
+<h3>4.2 激活函数：为什么需要"非线性"？</h3>
+<pre><code>没有激活函数：
+  多层线性变换 = 一层线性变换
+  y = W3(W2(W1*x)) = (W3*W2*W1)*x = W*x
+  -&gt; 无论多少层都只能学线性关系！
+
+有激活函数：
+  y = f3(W3 * f2(W2 * f1(W1*x)))
+  -&gt; 每层加入非线性，整体能学习任意复杂函数
+</code></pre>
+<p><strong>常见激活函数对比：</strong></p>
+<table>
+<thead>
+<tr>
+<th>激活函数</th>
+<th>公式</th>
+<th>用于</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ReLU</td>
+<td><code>max(0, x)</code></td>
+<td>大多数隐藏层（默认）</td>
+<td>简单快速，但负数区"死神经元"</td>
+</tr>
+<tr>
+<td>GELU</td>
+<td><code>x*Phi(x)</code></td>
+<td>BERT/RoBERTa</td>
+<td>平滑版 ReLU，效果好</td>
+</tr>
+<tr>
+<td>SiLU/Swish</td>
+<td><code>x*sigma(x)</code></td>
+<td>较新模型</td>
+<td>效果优于 ReLU</td>
+</tr>
+<tr>
+<td><strong>SwiGLU</strong></td>
+<td><code>Swish(xW1) (x) (xW3)</code></td>
+<td><strong>Qwen3/LLaMA</strong></td>
+<td>2024-2026 最强，参数多 50%</td>
+</tr>
+<tr>
+<td>Sigmoid</td>
+<td><code>1/(1+e^-x)</code></td>
+<td>输出层（二分类概率）</td>
+<td>有梯度消失问题</td>
+</tr>
+<tr>
+<td>Softmax</td>
+<td><code>e^xi / Sum(e^xj)</code></td>
+<td>输出层（多分类概率）</td>
+<td>多分类用这个</td>
+</tr>
+</tbody>
+</table>
+<p><strong>你的模型用了什么？</strong></p>
+<ul>
+<li>RoBERTa 隐藏层：GELU</li>
+<li>Qwen3 隐藏层：SwiGLU（更强，但更慢）</li>
+</ul>
+<hr/>
+<h3>4.3 一层层叠加：从输入到输出</h3>
+<pre><code>输入文本: "加V详聊"
+    |
+    v
+[Embedding] "加V详聊" -&gt; [0.23, -0.45, ..., 0.78]  (768 维向量)
+    |
+    v
+[Linear1 + GELU]  768 -&gt; 3072 -&gt; 768  (FFN 层)
+    |
+    v
+[Linear2]  768 -&gt; 16  (输出层，16 个类别)
+    |
+    v
+[Softmax]  -&gt; [0.02, 0.01, 0.01, 0.01, 0.85, 0.03, ...]
+                                       ^
+                            广告引导 = 0.85 -&gt; 判定为广告引导
+</code></pre>
+<p><strong>用 PyTorch 写一个极简审核模型（理解用）：</strong></p>
+<pre><code class="language-python">import torch
+import torch.nn as nn
+
+class SimpleAuditModel(nn.Module):
+    """极简审核分类模型——帮助理解，实际用 RoBERTa"""
+    
+    def __init__(self, vocab_size=50000, embed_dim=128, hidden_dim=256, num_classes=16):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim)
+        self.fc1 = nn.Linear(embed_dim, hidden_dim)
+        self.activation = nn.GELU()
+        self.dropout = nn.Dropout(0.1)
+        self.fc2 = nn.Linear(hidden_dim, num_classes)
+    
+    def forward(self, input_ids):
+        # input_ids: [batch, seq_len]，如 [23, 105, 772, 3]
+        x = self.embedding(input_ids)  # [batch, seq_len, 128]
+        x = x.mean(dim=1)               # 平均池化 -&gt; [batch, 128]
+        x = self.fc1(x)                 # [batch, 256]
+        x = self.activation(x)          # 非线性
+        x = self.dropout(x)             # 防过拟合
+        logits = self.fc2(x)            # [batch, 16] 输出 logits
+        return logits
+
+model = SimpleAuditModel()
+print(f"总参数量: {sum(p.numel() for p in model.parameters()):,}")
+# 约 6.4M -- 比 RoBERTa 的 110M 小很多
+</code></pre>
+<p><strong>RoBERTa 比这个复杂在哪？</strong></p>
+<ul>
+<li>Embedding 不是随便初始化，而是用 Subword Tokenizer 切分 + 预训练向量</li>
+<li>有 12 层 Transformer Block（不是 1 层 FC）</li>
+<li>每层有 Attention（不是只有全连接）</li>
+</ul>
+<hr/>
+<h2>五、训练的三步循环</h2>
+<pre><code>输入数据 -&gt; 前向传播 -&gt; 计算 Loss -&gt; 反向传播 -&gt; 更新参数 -&gt; 重复！
+
+类比学生学习：
+  前向传播 = 学生答题
+  计算 Loss = 老师打分（错了多少）
+  反向传播 = 老师标注哪道题错了、错多少
+  更新参数 = 学生针对性修改知识点
+</code></pre>
+<h3>5.1 前向传播（Forward Pass）</h3>
+<pre><code class="language-python"># 输入文本
+text = "加V详聊"
+inputs = tokenizer(text, return_tensors="pt")  # 转成 token IDs
+
+# 前向传播（不计算梯度，只做推理）
+with torch.no_grad():
+    outputs = model(**inputs)
+    logits = outputs.logits      # [1, 16] 原始分数（未归一化）
+
+# Softmax 转成概率
+probs = torch.softmax(logits, dim=-1)
+print(f"各类别概率: {probs[0].tolist()}")
+# [0.02, 0.01, ..., 0.85, ...] -&gt; 第 5 类（广告引导）概率最高
+</code></pre>
+<h3>5.2 Loss：模型"考了多少分"</h3>
+<p>Loss 是模型预测和真实标签之间的差距。差距越大，Loss 越高，模型越需要改进。</p>
+<p><strong>审核场景常用的 Loss 函数：</strong></p>
+<table>
+<thead>
+<tr>
+<th>Loss</th>
+<th>用途</th>
+<th>公式直觉</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CrossEntropyLoss</td>
+<td>多分类（16 类审核）</td>
+<td>预测概率和真实标签的交叉熵</td>
+</tr>
+<tr>
+<td>BCEWithLogitsLoss</td>
+<td>二分类（安全/违规）</td>
+<td>二元交叉熵</td>
+</tr>
+<tr>
+<td>Focal Loss</td>
+<td>类别不均衡（违规样本少）</td>
+<td>CrossEntropy + 难样本加权</td>
+</tr>
+<tr>
+<td>KLDivLoss</td>
+<td>知识蒸馏</td>
+<td>学生模型模仿老师模型的输出分布</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">import torch.nn as nn
+
+# 多分类 Loss（你的 16 类审核用这个）
+criterion = nn.CrossEntropyLoss()
+logits = model(input_ids)          # [batch, 16]
+loss = criterion(logits, labels)    # labels: [batch]，每项是 0~15
+print(f"当前 Loss: {loss.item():.4f}")
+
+# Focal Loss（类别不均衡时用，你的场景很适合）
+# 多条数据里，违规的可能只占 10%
+# Focal Loss 让模型更关注难分/少见的类别
+</code></pre>
+<blockquote>
+<p>深入：<code>loss-functions.md</code> -- 所有 Loss 函数的完整对比 + 审核场景选择指南</p>
+</blockquote>
+<hr/>
+<h2>六、过拟合与欠拟合（最重要！）</h2>
+<h3>6.1 直觉理解</h3>
+<pre><code>欠拟合（Underfitting）：
+  模型太简单，连训练集都学不好
+  类比：一个只会看关键词的规则引擎，遇到"杀价"就拦截
+
+过拟合（Overfitting）：
+  模型死记硬背训练集，新数据上表现差
+  类比：审核员只记住了培训案例，遇到新变体就懵了
+
+刚好（Good Fit）：
+  学到了规律，而非记住了数据
+  类比：审核员理解了"擦边"的本质，不管怎么变体都能识别
+</code></pre>
+<h3>6.2 用 Loss 曲线判断</h3>
+<pre><code>Train Loss 降  Val Loss 降  -&gt; 正常训练中，继续
+Train Loss 降  Val Loss 升  -&gt; 过拟合！立即停止
+Train Loss 平  Val Loss 平  -&gt; 欠拟合，模型能力不够或学习率太低
+</code></pre>
+<p><strong>关键：Loss 曲线看 Val 不看 Train</strong></p>
+<ul>
+<li>Train Loss 永远在降（模型在死记训练集）</li>
+<li>只有 Val Loss 才能告诉你"泛化能力"好不好</li>
+</ul>
+<h3>6.3 审核场景的过拟合诊断（代码）</h3>
+<pre><code class="language-python">import matplotlib.pyplot as plt
+
+# 模拟你的 RoBERTa 训练过程
+epochs    = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+train_loss = [1.2, 0.8, 0.5, 0.35, 0.25, 0.18, 0.12, 0.09, 0.07, 0.06]
+val_loss   = [1.2, 0.85, 0.55, 0.42, 0.38, 0.40, 0.45, 0.50, 0.55, 0.60]
+#                                         ^ 这里开始 Val Loss 反弹 -&gt; 过拟合！
+
+plt.plot(epochs, train_loss, 'b-', label='Train Loss')
+plt.plot(epochs, val_loss,   'r-', label='Val Loss')
+plt.axvline(x=5, color='gray', linestyle='--', label='Early Stopping 点')
+plt.legend()
+plt.xlabel('Epoch')
+plt.ylabel('Loss')
+plt.title('审核模型训练 Loss 曲线（诊断过拟合）')
+# 应该在 epoch=5 停止，此时 Val Loss 最小
+</code></pre>
+<h3>6.4 防过拟合的 7 种方法</h3>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>原理</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>更多数据</strong></td>
+<td>见多识广就不会死记硬背</td>
+<td>你有多条数据，这是最大优势</td>
+</tr>
+<tr>
+<td><strong>数据增强</strong></td>
+<td>制造变体扩充数据</td>
+<td>黑话变体生成（"微信"-&gt; 7 种变形）</td>
+</tr>
+<tr>
+<td><strong>Early Stopping</strong></td>
+<td>Val Loss 不降了就停</td>
+<td>训练时设置 <code>patience=3</code></td>
+</tr>
+<tr>
+<td><strong>Dropout</strong></td>
+<td>随机关闭神经元防共适应</td>
+<td>RoBERTa <code>dropout=0.1</code></td>
+</tr>
+<tr>
+<td><strong>Weight Decay</strong></td>
+<td>惩罚过大的权重</td>
+<td><code>weight_decay=0.01</code></td>
+</tr>
+<tr>
+<td><strong>Label Smoothing</strong></td>
+<td>标签不用 100% 确定</td>
+<td><code>label_smoothing=0.1</code></td>
+</tr>
+<tr>
+<td><strong>LoRA（少参数）</strong></td>
+<td>只更新 0.3% 参数</td>
+<td>大模型微调天然防过拟合</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>七、偏差与方差（Bias-Variance Tradeoff）</h2>
+<pre><code>偏差高（High Bias）= 欠拟合 = 模型太简单
+  -&gt; 系统性犯错，像一个只看标题的审核员
+
+方差高（High Variance）= 过拟合 = 模型太敏感
+  -&gt; 不稳定，换个测试集结果就大变
+
+理想 = 低偏差 + 低方差
+  -&gt; 既准确又稳定
+</code></pre>
+<p><strong>审核场景对应：</strong></p>
+<ul>
+<li>高偏差：RoBERTa 不够复杂，连明显违规都判不出 -&gt; 换更大模型或增加特征</li>
+<li>高方差：训练集 F1=0.98 但测试集 F1=0.72 -&gt; 加数据、加正则化、Early Stop</li>
+</ul>
+<p><strong>Andrew Ng 的实用建议（Machine Learning Specialization）：</strong></p>
+<ol>
+<li>训练误差高 -&gt; 高偏差 -&gt; 加大模型复杂度（更多层/更多参数）</li>
+<li>验证误差高但训练误差低 -&gt; 高方差 -&gt; 加正则化/加数据/减少模型复杂度</li>
+<li>两者都高 -&gt; 换架构</li>
+</ol>
+<hr/>
+<h2>八、正则化（Regularization）</h2>
+<blockquote>
+<p>正则化是对抗过拟合的核心数学工具。本质：在 Loss 函数里加一个"惩罚项"，让模型不敢把权重调得太大。</p>
+</blockquote>
+<h3>8.1 L2 正则化（Ridge / Weight Decay）-- 最常用</h3>
+<pre><code class="language-python"># 原始 Loss
+loss = CrossEntropy(predictions, labels)
+
+# 加 L2 正则化
+l2_penalty = sum(w ** 2 for w in all_parameters)
+loss = CrossEntropy(predictions, labels) + lambda_val * l2_penalty
+#                                      ^ lambda 越大，惩罚越重，模型越简单
+</code></pre>
+<p><strong>PyTorch 里 Weight Decay 就是 L2：</strong></p>
+<pre><code class="language-python"># 正确写法（AdamW，解耦权重衰减）
+optimizer = torch.optim.AdamW(
+    model.parameters(),
+    lr=3e-5,
+    weight_decay=0.01   # &lt;- 这就是 L2 正则化
+)
+</code></pre>
+<h3>8.2 L1 正则化（Lasso）-- 特征选择</h3>
+<pre><code class="language-python"># L1 惩罚项：Sum(|w|)（绝对值）
+# 效果：权重会直接变成 0 -&gt; 自动特征选择
+# 审核场景：传统 ML 偶尔用，深度学习几乎不用
+</code></pre>
+<h3>8.3 三种正则化对比</h3>
+<table>
+<thead>
+<tr>
+<th>正则化</th>
+<th>公式</th>
+<th>效果</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>L2（Ridge / Weight Decay）</strong></td>
+<td>lambda*Sum(w^2)</td>
+<td>权重趋近 0 但不等于 0</td>
+<td>PyTorch 默认，<code>weight_decay=0.01</code></td>
+</tr>
+<tr>
+<td><strong>L1（Lasso）</strong></td>
+<td>lambda*Sum(|w|)</td>
+<td>权重直接变 0（特征选择）</td>
+<td>偶尔用于稀疏特征</td>
+</tr>
+<tr>
+<td><strong>Elastic Net</strong></td>
+<td>alpha<em>L1 + (1-alpha)</em>L2</td>
+<td>两者结合</td>
+<td>传统 ML 用，DL 很少用</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>九、优化器（Optimizer）</h2>
+<p>优化器决定"如何利用梯度来更新参数"——不是简单的 <code>w -= lr * grad</code>，而是更聪明的策略。</p>
+<h3>9.1 SGD（随机梯度下降）-- 最基础</h3>
+<pre><code class="language-python"># 最基础的更新方式
+w = w - learning_rate * grad
+# 问题：震荡严重，收敛慢，容易卡在局部最优
+</code></pre>
+<h3>9.2 Adam -- 自适应学习率</h3>
+<pre><code class="language-python"># Adam 做了两件额外的事：
+
+# 1. 动量（Momentum）：记住过去的梯度方向，避免来回震荡
+m_t = beta1 * m_prev + (1-beta1) * grad    # 一阶矩（均值）
+
+# 2. 自适应学习率：每个参数有自己的学习率
+v_t = beta2 * v_prev + (1-beta2) * grad ** 2 # 二阶矩（方差）
+update = learning_rate * m_t / (sqrt(v_t) + epsilon)
+#                ^ 梯度稳定的参数 -&gt; 学习率大步快
+#                v 梯度波动的参数 -&gt; 学习率小步稳
+</code></pre>
+<h3>9.3 AdamW -- 2026 年标准（解耦权重衰减）</h3>
+<pre><code class="language-python"># 不要用 Adam + weight_decay（会耦合）
+# 用 AdamW（解耦了权重衰减）
+
+optimizer = torch.optim.AdamW(
+    model.parameters(),
+    lr=3e-5,           # 学习率
+    weight_decay=0.01,   # 权重衰减（L2 正则化）
+    betas=(0.9, 0.999) # Adam 的动量参数（默认值）
+)
+</code></pre>
+<h3>9.4 学习率的影响（超重要）</h3>
+<pre><code>学习率太大（lr=1e-2）：
+  在谷底左右横跳，永远找不到最低点
+
+学习率太小（lr=1e-8）：
+  蜗牛速度，训一万年到不了
+
+学习率刚好（lr=3e-5）：
+  稳步下降，收敛到最优
+</code></pre>
+<p><strong>审核场景推荐学习率：</strong></p>
+<table>
+<thead>
+<tr>
+<th>训练方式</th>
+<th>推荐学习率</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RoBERTa 全量微调</td>
+<td>3e-5</td>
+<td>生产环境标准</td>
+</tr>
+<tr>
+<td>RoBERTa 快速验证</td>
+<td>2e-5</td>
+<td>快但不一定更准</td>
+</tr>
+<tr>
+<td>Qwen3 LoRA 微调</td>
+<td>5e-5</td>
+<td>LoRA 需要稍大学习率</td>
+</tr>
+<tr>
+<td>DPO 偏好对齐</td>
+<td>5e-7 ~ 1e-6</td>
+<td>比 SFT 低一个数量级</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>十、训练集 / 验证集 / 测试集</h2>
+<h3>10.1 为什么要三个集合？</h3>
+<pre><code>全部标注数据
+    |
+    |-- 训练集 (Train) 80% -&gt; 模型在这上面学习（像上课）
+    |
+    |-- 验证集 (Val) 10%  -&gt; 训练过程中实时监控效果（像模拟考）
+    |                           防止过拟合
+    |
+    +-- 测试集 (Test) 10% -&gt; 最终评估（像高考）
+                                 训练时绝对不能碰！
+</code></pre>
+<p><strong>后端开发者类比：</strong></p>
+<table>
+<thead>
+<tr>
+<th>ML 概念</th>
+<th>后端类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练集</td>
+<td>开发环境（dev）</td>
+</tr>
+<tr>
+<td>验证集</td>
+<td>预发布环境（staging）</td>
+</tr>
+<tr>
+<td>测试集</td>
+<td>生产环境（prod）</td>
+</tr>
+<tr>
+<td>训练时看测试集 = 考试看答案</td>
+<td>直接在 prod 写代码调试</td>
+</tr>
+</tbody>
+</table>
+<h3>10.2 分层抽样（必须做！）</h3>
+<p>违规内容只占 10%，如果随机分割，可能某个集合里<strong>完全没有某类违规</strong>。</p>
+<pre><code class="language-python">from sklearn.model_selection import train_test_split
+
+# 错误：随机分割，可能某个集里没有"广告引导"类
+train, temp = train_test_split(data, test_size=0.2, random_state=42)
+
+# 正确：分层抽样，保持标签比例一致
+train, temp = train_test_split(
+    data, test_size=0.2,
+    stratify=data['label'],  # &lt;- 按标签分层
+    random_state=42
+)
+val, test = train_test_split(
+    temp, test_size=0.5,
+    stratify=temp['label'],   # &lt;- 同样要分层
+    random_state=42
+)
+
+print(f"训练集: {len(train)} | 验证集: {len(val)} | 测试集: {len(test)}")
+</code></pre>
+<h3>10.3 交叉验证（数据少时用）</h3>
+<pre><code class="language-python">from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.linear_model import LogisticRegression
+
+# 5-fold 交叉验证（数据少时用这个方法充分利用数据）
+kfold = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+model = LogisticRegression(max_iter=1000)
+
+scores = cross_val_score(model, X, y, cv=kfold, scoring='f1_macro')
+print(f"F1: {scores.mean():.3f} +/- {scores.std():.3f}")
+# 输出：F1: 0.866 +/- 0.011（平均 +/- 标准差）
+</code></pre>
+<blockquote>
+<p>大模型（4B/8B）因训练成本高通常<strong>不做交叉验证</strong>，直接用固定的 train/val/test 划分。交叉验证主要用于 RoBERTa 这样的小模型。</p>
+</blockquote>
+<hr/>
+<h2>十一、模型评估指标（审核场景专用）</h2>
+<h3>11.1 混淆矩阵：一切指标的起点</h3>
+<pre><code>              模型预测
+              安全    违规
+实际  安全    TN      FP（误报：安全内容被标为违规）
+      违规    FN      TP（正确识别违规）
+</code></pre>
+<ul>
+<li><strong>TP</strong> = True Positive  = 真阳性（预测违规，实际也违规）</li>
+<li><strong>TN</strong> = True Negative  = 真阴性（预测安全，实际也安全）</li>
+<li><strong>FP</strong> = False Positive = 假阳性（预测违规，实际安全）-&gt; 误杀/误报</li>
+<li><strong>FN</strong> = False Negative = 假阴性（预测安全，实际违规）-&gt; <strong>漏审！危险！</strong></li>
+</ul>
+<p><strong>审核场景特别说明：</strong></p>
+<table>
+<thead>
+<tr>
+<th>错误类型</th>
+<th>后果</th>
+<th>严重程度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FP（误报）</td>
+<td>安全内容被拦截 -&gt; 作者体验差</td>
+<td>中等（可以申诉）</td>
+</tr>
+<tr>
+<td><strong>FN（漏审）</strong></td>
+<td><strong>违规内容被放出 -&gt; 合规风险</strong></td>
+<td><strong>致命（可能上新闻）</strong></td>
+</tr>
+</tbody>
+</table>
+<p>审核场景<strong>宁可误报（FP 多一些）也不能漏审（FN 必须极少）</strong> -&gt; 所以优先看 <strong>Recall</strong>。</p>
+<pre><code class="language-python">from sklearn.metrics import confusion_matrix
+
+y_true = [1, 0, 1, 1, 0, 1, 0, 0, 1, 0]  # 1=违规, 0=安全
+y_pred = [1, 0, 0, 1, 0, 1, 1, 0, 1, 0]
+
+cm = confusion_matrix(y_true, y_pred)
+# [[4, 1],   &lt;- 安全：4个判对(TN)，1个误报(FP)
+#  [1, 4]]   &lt;- 违规：1个漏审(FN)，4个抓到(TP)
+</code></pre>
+<h3>11.2 Precision / Recall / F1</h3>
+<pre><code>Precision（精确率 / 查准率）= TP / (TP + FP)
+  -&gt; "模型报违规的里面，有多少是真的违规？"
+  -&gt; 越高 = 误报越少
+
+Recall（召回率 / 查全率）  = TP / (TP + FN)
+  -&gt; "所有真的违规里面，模型抓到了多少？"
+  -&gt; 越高 = 漏审越少
+
+F1 Score = 2 * (Precision * Recall) / (Precision + Recall)
+  -&gt; Precision 和 Recall 的调和平均，综合指标
+</code></pre>
+<pre><code class="language-python">from sklearn.metrics import classification_report
+import numpy as np
+
+y_true = np.array([1, 0, 1, 1, 0, 1, 0, 0, 1, 0])
+y_pred = np.array([1, 0, 0, 1, 0, 1, 1, 0, 1, 0])
+
+print(classification_report(y_true, y_pred, target_names=["安全", "违规"]))
+#                precision    recall  f1-score   support
+#     安全           0.80      0.80      0.80         4
+#     违规           0.75      0.75      0.75         6
+#     accuracy                           0.80        10
+#    macro avg       0.78      0.78      0.78        10
+</code></pre>
+<h3>11.3 为什么审核场景"看 Recall 不看 Accuracy"？</h3>
+<pre><code>Accuracy = (TP + TN) / (全部)
+
+例：1000 条内容，900 条安全，100 条违规
+  模型全判"安全"：Accuracy = 900/1000 = 90% &lt;- 看起来很高！
+  但一条违规都没抓到 -&gt; 完全没用
+</code></pre>
+<p><strong>审核场景下 Accuracy 有欺骗性</strong>——因为类别严重不均衡（90% 安全 vs 10% 违规）</p>
+<h3>11.4 代码：计算审核模型的核心指标</h3>
+<pre><code class="language-python">from sklearn.metrics import precision_score, recall_score, f1_score
+
+def evaluate_audit_model(y_true, y_pred, verbose=True):
+    """评估审核模型，输出审核场景关注的指标"""
+    # 多分类（16 类）
+    precision = precision_score(y_true, y_pred, average='macro')
+    recall    = recall_score(y_true, y_pred, average='macro')
+    f1        = f1_score(y_true, y_pred, average='macro')
+    
+    # 特别关注"漏审率"（1 - recall per class）
+    recall_per_class = recall_score(y_true, y_pred, average=None)
+    worst_recall = min(recall_per_class)  # 最差的那个类的 Recall
+    
+    if verbose:
+        print(f"Precision (macro): {precision:.4f}")
+        print(f"Recall (macro):    {recall:.4f}")
+        print(f"F1 Score (macro):  {f1:.4f}")
+        print(f"最差类 Recall:      {worst_recall:.4f}  &lt;- 漏审风险最高类")
+    
+    return {"precision": precision, "recall": recall, "f1": f1}
+
+# 用法
+metrics = evaluate_audit_model(y_true, y_pred)
+# -&gt; 如果 worst_recall &lt; 0.8，必须针对性增加该类数据！
+</code></pre>
+<hr/>
+<h2>十二、特征工程（审核场景特有关注）</h2>
+<p>传统 ML 需要手动设计特征，深度学习会自动学特征，但理解概念仍然重要。</p>
+<pre><code>原始文本："加V详聊，有好资源"
+
+传统特征（手动设计）：
+  - 文本长度: 10
+  - 包含联系方式暗示: True
+  - 感叹号数量: 0
+  - 特殊符号比例: 0.0
+
+深度学习特征（自动学习）：
+  经过 BERT Embedding -&gt; [0.23, -0.45, 0.12, ..., 0.78]（768维向量）
+  模型自动学会了"加V"和"详聊"组合意味着广告引导
+</code></pre>
+<p><strong>审核场景特征工程进阶（RoBERTa 不够用时手动补充）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>特征类型</th>
+<th>例子</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文本统计特征</td>
+<td>文本长度、特殊符号比例、数字个数</td>
+<td>辅助 RoBERTa 判断</td>
+</tr>
+<tr>
+<td>用户行为特征</td>
+<td>历史违规次数、账号注册时长</td>
+<td>结合内容特征一起判断</td>
+</tr>
+<tr>
+<td>上下文特征</td>
+<td>同一章节前文/后文</td>
+<td>长文本审核上下文</td>
+</tr>
+<tr>
+<td>黑话变体特征</td>
+<td>拼音首字母、同音字替换</td>
+<td>对抗性检测</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python"># 结合深度学习 + 手工特征（审核场景实用技巧）
+import torch
+import torch.nn as nn
+from transformers import AutoModel
+
+class AuditModelWithFeatures(nn.Module):
+    """RoBERTa + 手工特征 混合模型"""
+    def __init__(self, num_extra_features=10):
+        super().__init__()
+        self.roberta = AutoModel.from_pretrained("hfl/chinese-roberta-wwm-ext")
+        self.dropout = nn.Dropout(0.1)
+        # 文本特征 768维 + 手工特征 10维 = 778维
+        self.classifier = nn.Linear(768 + num_extra_features, 16)
+    
+    def forward(self, input_ids, attention_mask, extra_features):
+        outputs = self.roberta(input_ids, attention_mask=attention_mask)
+        cls_embedding = outputs.last_hidden_state[:, 0, :]  # [CLS] 向量
+        cls_embedding = self.dropout(cls_embedding)
+        # 拼接深度学习特征 + 手工特征
+        combined = torch.cat([cls_embedding, extra_features], dim=1)
+        logits = self.classifier(combined)
+        return logits
+
+# extra_features 例子：[文本长度, 特殊符号比例, 历史违规次数, ...]
+</code></pre>
+<hr/>
+<h2>十三、分词器与词嵌入：文本如何变成数字</h2>
+<blockquote>
+<p>从这一节开始进入 Transformer 架构的核心内容。前面 12 节是通用 ML 基础，这里开始是 NLP/大模型的专属知识。</p>
+</blockquote>
+<h3>13.1 为什么需要分词？</h3>
+<p>模型只认识数字，不认识文字。分词器（Tokenizer）就是<strong>文本世界和数字世界之间的翻译官</strong>。</p>
+<pre><code>原始文本："内容审核系统"
+    |
+    v  分词（Tokenize）
+Token 序列：["内容", "审核", "系统"]
+    |
+    v  查词表（Vocab Lookup）
+Token IDs：[2345, 8901, 4567]
+    |
+    v  查 Embedding 表（Lookup Table）
+向量矩阵：[[0.23, -0.45, ...], [0.12, 0.67, ...], [0.89, -0.11, ...]]
+    |        每个 token 一行 768 维向量
+    v
+送入 Transformer 第一层
+</code></pre>
+<p><strong>后端类比</strong>：分词器就像 JSON Parser -- 把"人类可读的字符串"转换成"程序可处理的结构化数据"。</p>
+<h3>13.2 分词算法：BPE（最主流）</h3>
+<pre><code>BPE（Byte Pair Encoding）构建词表的过程：
+
+初始词表：所有单字符（26 个英文字母 + 标点 + ...）
+迭代合并：统计最频繁的相邻 pair，合并为一个 token
+
+第 1 轮：("t", "h") 频率最高 -&gt; 合并为 "th"
+第 2 轮：("th", "e") 频率最高 -&gt; 合并为 "the"
+第 3 轮：("i", "n") 频率最高 -&gt; 合并为 "in"
+...
+第 N 轮：达到目标词表大小（如 150000）停止
+
+结果：高频词保持完整（"the"=1 token），低频词被拆分
+</code></pre>
+<p><strong>分词算法对比：</strong></p>
+<table>
+<thead>
+<tr>
+<th>分词算法</th>
+<th>代表模型</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>BPE</strong></td>
+<td>GPT, <strong>Qwen3</strong>, LLaMA</td>
+<td>主流，平衡效率和覆盖度</td>
+</tr>
+<tr>
+<td><strong>WordPiece</strong></td>
+<td><strong>BERT, RoBERTa</strong></td>
+<td>BPE 变体，用似然而非频率</td>
+</tr>
+<tr>
+<td><strong>SentencePiece</strong></td>
+<td>T5, mBART</td>
+<td>语言无关，直接处理 Unicode</td>
+</tr>
+<tr>
+<td><strong>Tiktoken</strong></td>
+<td>OpenAI GPT-4</td>
+<td>BPE 的高效实现</td>
+</tr>
+</tbody>
+</table>
+<h3>13.3 中文分词的特殊性</h3>
+<pre><code>英文有天然空格分词：
+  "I love coding" -&gt; ["I", "love", "coding"]
+
+中文没有：
+  "我爱编程" -&gt; ? 需要分词器决定切分方式
+
+RoBERTa (chinese-roberta-wwm-ext) 的处理：
+  "全词掩码"（Whole Word Masking）
+  不把"审核"拆成"审"和"核"来掩码
+  而是把"审核"作为整体掩码 -&gt; 学到更好的中文语义
+
+Qwen3 的处理：
+  BPE 词表 ~15 万 token
+  高频中文词直接作为单个 token
+  低频词/新词按字拆分
+</code></pre>
+<h3>13.4 审核场景的分词挑战</h3>
+<pre><code>正常文本："请加微信详聊"
+  -&gt; ["请", "加", "微信", "详", "聊"]  &lt;- "微信"被正确识别
+
+对抗文本："请加薇ℨ详聊"
+  -&gt; ["请", "加", "薇", "ℨ", "详", "聊"]  &lt;- 分词器认不出这是"微信"
+
+解决方案：在分词前做文本归一化（Text Normalization）
+  对抗文本 -&gt; normalize() -&gt; 标准文本 -&gt; 再分词
+</code></pre>
+<blockquote>
+<p>这就是你的审核系统在分词前需要做<strong>对抗标准化</strong>的原因！详见 <code>data-preprocessing.md</code></p>
+</blockquote>
+<h3>13.5 词嵌入（Embedding）：把 Token 变成向量</h3>
+<pre><code>Embedding = 一张巨大的查找表（Lookup Table）
+
+词表大小 150,000 x 嵌入维度 768 = 一个 [150000, 768] 的矩阵
+
+查找过程：
+  token_id = 42 ("审核") -&gt; 取矩阵的第 42 行 -&gt; [0.23, -0.45, ..., 0.78]
+
+关键：这个矩阵在预训练时学到了语义！
+  "审核" 和 "合规" 的向量很接近（余弦相似度 ~0.85）
+  "审核" 和 "美食" 的向量很远（余弦相似度 ~0.12）
+</code></pre>
+<p><strong>各模型的嵌入维度：</strong></p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>嵌入维度</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BERT-base / RoBERTa</td>
+<td><strong>768</strong></td>
+<td>每个 token 用 768 个数字表示</td>
+</tr>
+<tr>
+<td>Qwen3-4B</td>
+<td><strong>2560</strong></td>
+<td>更高维 = 更丰富的语义表达</td>
+</tr>
+<tr>
+<td>Qwen3-8B</td>
+<td><strong>4096</strong></td>
+<td>维度越高，模型理解力越强</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">from transformers import AutoTokenizer, AutoModel
+import torch
+
+# 加载 RoBERTa 的分词器和模型
+tokenizer = AutoTokenizer.from_pretrained("hfl/chinese-roberta-wwm-ext")
+model = AutoModel.from_pretrained("hfl/chinese-roberta-wwm-ext")
+
+# 分词 + 编码
+text = "这段内容可能涉及暴力描写"
+inputs = tokenizer(text, return_tensors="pt", max_length=128, truncation=True)
+
+print(f"Token IDs: {inputs['input_ids'][0].tolist()}")
+print(f"Token 数量: {inputs['input_ids'].shape[1]}")
+
+# 获取词嵌入
+with torch.no_grad():
+    outputs = model(**inputs)
+    # outputs.last_hidden_state: [1, seq_len, 768]
+    # [CLS] token 的向量通常用于分类
+    cls_vector = outputs.last_hidden_state[0, 0, :]
+    print(f"[CLS] 向量维度: {cls_vector.shape}")  # torch.Size([768])
+</code></pre>
+<h3>13.6 位置编码：告诉模型"谁在前谁在后"</h3>
+<p>Attention 机制本身<strong>不感知顺序</strong>——"猫吃鱼"和"鱼吃猫"的 Attention 得分相同。位置编码补充了顺序信息。</p>
+<table>
+<thead>
+<tr>
+<th>位置编码方式</th>
+<th>代表模型</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>可学习位置编码</td>
+<td>BERT, GPT-2</td>
+<td>效果好，但有最大长度限制(512)</td>
+</tr>
+<tr>
+<td><strong>RoPE（旋转位置编码）</strong></td>
+<td><strong>Qwen3, LLaMA</strong></td>
+<td>2026 主流，支持长文本外推</td>
+</tr>
+</tbody>
+</table>
+<pre><code>RoPE 核心思想：不直接加位置信号，而是用旋转角度编码位置
+
+位置 1 的向量：旋转 theta 度
+位置 2 的向量：旋转 2*theta 度
+位置 n 的向量：旋转 n*theta 度
+
+好处：
+1. 相对位置天然体现在旋转角度差中
+2. 可以外推到训练时没见过的长度（32K -&gt; 128K）
+3. 不增加额外参数
+</code></pre>
+<p><strong>审核场景的意义</strong>：Qwen3Guard 用 RoPE 支持 32K 上下文，一次可以审核一整章网文（约 2000-4000 汉字）。</p>
+<blockquote>
+<p>深入：<code>embedding-and-encoding.md</code> + <code>tokenizer-and-vocab.md</code></p>
+</blockquote>
+<hr/>
+<h2>十四、Transformer 架构：现代 AI 的骨架</h2>
+<blockquote>
+<p>如果说前面 13 节是"地基"，这一节就是"大楼的钢结构"。RoBERTa、Qwen3、GPT -- 全部基于 Transformer。</p>
+</blockquote>
+<h3>14.1 Transformer 的诞生</h3>
+<p>2017 年，Google 论文 "Attention is All You Need" 提出 Transformer，<strong>彻底取代了 RNN/CNN 成为所有现代大模型的骨架</strong>。</p>
+<p><strong>为什么 RNN 被淘汰：</strong></p>
+<pre><code>RNN 处理 "我看了一本很暴力的书"：
+  时间步1: 看"我"     -&gt; 记忆 h1
+  时间步2: 看"看"     -&gt; 记忆 h2（基于 h1）
+  ...
+  时间步9: 看"书"     -&gt; 记忆 h9（基于 h8）
+
+问题：到 h9 时，"暴力"这个词的信号已经被 6 层传递稀释了！
+     （类似电话传话游戏，传几个人就走样了）
+
+Transformer 处理同一句话：
+  "书" 可以直接 "看向" "暴力" -&gt; 关联度 0.80
+  不需要中间传递，直接全局直连！
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>RNN</th>
+<th>Transformer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>序列处理</td>
+<td>串行（慢）</td>
+<td><strong>全并行</strong></td>
+</tr>
+<tr>
+<td>长距离依赖</td>
+<td>衰减（传话游戏）</td>
+<td><strong>无衰减（直接对话）</strong></td>
+</tr>
+<tr>
+<td>训练速度</td>
+<td>慢</td>
+<td><strong>快（GPU 并行）</strong></td>
+</tr>
+<tr>
+<td>2026 年主流？</td>
+<td>已淘汰</td>
+<td><strong>统治地位</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>14.2 整体结构</h3>
+<pre><code>输入文本
+    |
+    v
++-------------------+
+|  Input Embedding   |  &lt;- 词向量 + 位置编码（第 13 节讲的）
++--------+----------+
+         |
+    +----+----+
+    | Encoder |  x N 层（BERT/RoBERTa 用这边）
+    |         |
+    | +-------------------+
+    | | Multi-Head         |
+    | | Self-Attention     |  &lt;- 每个词看所有词
+    | +-------------------+
+    | | Add &amp; LayerNorm    |  &lt;- 残差连接 + 归一化
+    | +-------------------+
+    | | Feed-Forward       |  &lt;- 两层全连接 + 激活函数
+    | | Network (FFN)      |
+    | +-------------------+
+    | | Add &amp; LayerNorm    |
+    | +-------------------+
+    |         |
+    +----+----+
+         |
+    +----+----+
+    | Decoder |  x N 层（GPT/Qwen 用这边）
+    |         |
+    | +-------------------+
+    | | Masked Self-       |
+    | | Attention          |  &lt;- 只能看前面的词（因果掩码）
+    | +-------------------+
+    | | Cross-Attention    |  &lt;- Decoder 看 Encoder 输出
+    | +-------------------+
+    | | Feed-Forward       |
+    | | Network            |
+    | +-------------------+
+    |         |
+    +----+----+
+         |
+    +----+----+
+    | Output  |  &lt;- 线性层 + Softmax
+    | Head    |
+    +---------+
+</code></pre>
+<h3>14.3 三种架构变体（核心！）</h3>
+<table>
+<thead>
+<tr>
+<th>架构</th>
+<th>使用部分</th>
+<th>代表模型</th>
+<th>适合任务</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Encoder-only</strong></td>
+<td>只有编码器</td>
+<td>BERT, RoBERTa</td>
+<td>文本分类、NER</td>
+<td>短文本审核（&lt;10ms）</td>
+</tr>
+<tr>
+<td><strong>Decoder-only</strong></td>
+<td>只有解码器</td>
+<td>GPT, Qwen, LLaMA</td>
+<td>文本生成、对话</td>
+<td>长文本审核+修改建议</td>
+</tr>
+<tr>
+<td><strong>Encoder-Decoder</strong></td>
+<td>两者都有</td>
+<td>T5, BART</td>
+<td>翻译、摘要</td>
+<td>较少用于审核</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么你的审核系统用两种架构：</strong></p>
+<pre><code>RoBERTa（Encoder-only）：
+  - 双向看全文 -&gt; 分类又快又准
+  - 110M 参数，&lt;10ms 推理
+  - 用途：短文本快筛（一审入审判断）
+
+Qwen3Guard（Decoder-only）：
+  - 逐词生成 -&gt; 能输出分析报告和修改建议
+  - 4B 参数，~200ms 推理
+  - 用途：长文本深度审核 + AI 修改建议
+</code></pre>
+<h3>14.4 四大核心组件</h3>
+<p><strong>组件 1：Multi-Head Self-Attention（下一节详细讲）</strong></p>
+<p>每个词可以"关注"序列中的任意其他词，距离不再是障碍。</p>
+<p><strong>组件 2：Feed-Forward Network (FFN)</strong></p>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># 每个 Transformer 层都有一个 FFN
+FFN(x) = Linear_2(Activation(Linear_1(x)))
+
+# 原版：ReLU 激活
+# 现代（Qwen3/LLaMA）：SwiGLU 激活 -&gt; 效果更好
+
+# FFN 的参数量占模型总参数的 2/3！
+# 这就是为什么 LoRA target_modules 可以扩展到 gate/up/down
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>d_model</th>
+<th>FFN 隐藏维度</th>
+<th>倍率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BERT-base / RoBERTa</td>
+<td>768</td>
+<td>3072</td>
+<td>4x</td>
+</tr>
+<tr>
+<td>Qwen3-4B</td>
+<td>2560</td>
+<td>6912</td>
+<td>~2.7x</td>
+</tr>
+<tr>
+<td>Qwen3-8B</td>
+<td>4096</td>
+<td>11008</td>
+<td>~2.7x</td>
+</tr>
+</tbody>
+</table>
+<p><strong>组件 3：残差连接 + LayerNorm</strong></p>
+<pre><code>输出 = LayerNorm(x + Sublayer(x))
+
+x = 原始输入（残差连接保证梯度不消失）
+Sublayer = Attention 或 FFN 的输出
+LayerNorm = 层归一化（稳定训练）
+</code></pre>
+<p><strong>后端类比</strong>：残差连接就像 try-catch 里的 fallback -- 如果 Sublayer 学坏了，至少还有原始 x 兜底。</p>
+<table>
+<thead>
+<tr>
+<th>归一化方式</th>
+<th>用于</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Post-Norm</td>
+<td>BERT（原版）</td>
+<td>先计算再归一化</td>
+</tr>
+<tr>
+<td><strong>Pre-Norm + RMSNorm</strong></td>
+<td><strong>Qwen3/LLaMA</strong></td>
+<td>2026 主流，训练更稳定</td>
+</tr>
+</tbody>
+</table>
+<p><strong>组件 4：Output Head（输出头）</strong></p>
+<table>
+<thead>
+<tr>
+<th>任务</th>
+<th>输出头</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>多分类</strong>（RoBERTa 审核）</td>
+<td>Linear(768 -&gt; 16) + Softmax</td>
+<td>16 个审核类别</td>
+</tr>
+<tr>
+<td><strong>文本生成</strong>（Qwen3 审核报告）</td>
+<td>Linear(d_model -&gt; vocab_size) + Softmax</td>
+<td>选下一个 token</td>
+</tr>
+</tbody>
+</table>
+<h3>14.5 模型规模一览</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>参数量</th>
+<th>层数</th>
+<th>d_model</th>
+<th>注意力头数</th>
+<th>FFN 维度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RoBERTa</strong></td>
+<td><strong>110M</strong></td>
+<td><strong>12</strong></td>
+<td><strong>768</strong></td>
+<td><strong>12</strong></td>
+<td><strong>3072</strong></td>
+</tr>
+<tr>
+<td>GPT-2</td>
+<td>117M</td>
+<td>12</td>
+<td>768</td>
+<td>12</td>
+<td>3072</td>
+</tr>
+<tr>
+<td><strong>Qwen3-4B</strong></td>
+<td><strong>4B</strong></td>
+<td><strong>40</strong></td>
+<td><strong>2560</strong></td>
+<td><strong>32</strong></td>
+<td><strong>6912</strong></td>
+</tr>
+<tr>
+<td><strong>Qwen3-8B</strong></td>
+<td><strong>8B</strong></td>
+<td><strong>32</strong></td>
+<td><strong>4096</strong></td>
+<td><strong>32</strong></td>
+<td><strong>11008</strong></td>
+</tr>
+<tr>
+<td>LLaMA-3-70B</td>
+<td>70B</td>
+<td>80</td>
+<td>8192</td>
+<td>64</td>
+<td>28672</td>
+</tr>
+</tbody>
+</table>
+<p><strong>直觉</strong>：RoBERTa 12 层 = 快速分类；Qwen3 32-40 层 = 深度理解+生成。层数越多，"思考"越深。</p>
+<blockquote>
+<p>深入：<code>transformer-architecture.md</code> -- Transformer 完整架构 + MoE 混合专家</p>
+</blockquote>
+<hr/>
+<h2>十五、注意力机制：Transformer 的灵魂</h2>
+<blockquote>
+<p>Attention 是 Transformer 最核心的创新。理解 Attention，就理解了大模型"为什么能理解语言"。</p>
+</blockquote>
+<h3>15.1 Q/K/V：图书馆找书的比喻</h3>
+<p>每个词（Token）通过三个线性变换，生成三个向量：</p>
+<pre><code>输入嵌入 x -&gt; Query (Q): "我在找什么"
+输入嵌入 x -&gt; Key   (K): "我有什么特征"
+输入嵌入 x -&gt; Value (V): "我的实际内容"
+
+计算方式：
+Q = x * W_Q    (W_Q 是可学习的权重矩阵)
+K = x * W_K
+V = x * W_V
+</code></pre>
+<p><strong>类比：图书馆找书</strong></p>
+<ul>
+<li><strong>Query</strong> = 你的搜索关键词（"暴力内容的书"）</li>
+<li><strong>Key</strong> = 每本书的标签/索引（"武侠""言情""悬疑"）</li>
+<li><strong>Value</strong> = 每本书的实际内容</li>
+<li>你用 Query 和所有 Key 做匹配，匹配度高的书，你多读它的 Value</li>
+</ul>
+<p><strong>后端类比</strong>：就像 SQL 查询。Q 是 WHERE 条件，K 是索引列，V 是 SELECT 的列。</p>
+<h3>15.2 注意力的核心公式</h3>
+<pre><code>Attention(Q, K, V) = softmax(Q * K^T / sqrt(d_k)) * V
+                               ^           ^
+                          点积相似度    缩放因子
+</code></pre>
+<p>逐步拆解（假设处理 "我 看 暴力" 3 个词）：</p>
+<pre><code>步骤 1：Q * K^T -- 计算每个词对每个词的关注程度
+   结果矩阵 shape: [3, 3]
+   
+          我    看    暴力
+   我   [0.8   0.2   0.1 ]   &lt;- "我"最关注自己
+   看   [0.3   0.6   0.2 ]   &lt;- "看"最关注自己
+   暴力  [0.1   0.3   0.7 ]   &lt;- "暴力"最关注自己
+
+步骤 2：/ sqrt(d_k) -- 缩放，防止点积值过大导致 softmax 梯度消失
+   d_k = Key 向量维度（如 64），sqrt(64) = 8
+
+步骤 3：softmax -- 归一化为概率分布（每行求和=1）
+   
+          我    看    暴力
+   我   [0.46  0.30  0.24]
+   看   [0.28  0.44  0.28]
+   暴力  [0.21  0.31  0.48]
+
+步骤 4：* V -- 加权求和，得到融合了上下文的新表示
+   "暴力"的新表示 = 0.21*V_我 + 0.31*V_看 + 0.48*V_暴力
+</code></pre>
+<pre><code class="language-python"># Self-Attention 的 Python 实现
+import torch
+import torch.nn.functional as F
+
+def self_attention(Q, K, V):
+    d_k = Q.size(-1)
+    # 1. 计算注意力分数
+    scores = torch.matmul(Q, K.transpose(-2, -1)) / (d_k ** 0.5)
+    # 2. softmax 归一化
+    attn_weights = F.softmax(scores, dim=-1)
+    # 3. 加权求和
+    output = torch.matmul(attn_weights, V)
+    return output, attn_weights
+</code></pre>
+<h3>15.3 多头注意力：从多个角度看</h3>
+<p>单头注意力只能学到<strong>一种</strong>关注模式。但语言有多种关联：</p>
+<pre><code>- 语法关联："看" -&gt; "书"（动宾）
+- 语义关联："暴力" -&gt; "血腥"（同义）
+- 指代关联："他" -&gt; "主角"（代词指向）
+
+多头注意力 = 多个注意力头同时工作
+  Head_1 可能学会看语法
+  Head_2 可能学会看语义
+  Head_3 可能学会看指代
+  ...
+  最后拼接在一起 -&gt; 全面理解
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>头数</th>
+<th>d_model</th>
+<th>每头维度 d_k</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BERT-base / RoBERTa</td>
+<td>12</td>
+<td>768</td>
+<td>64</td>
+</tr>
+<tr>
+<td>Qwen3-4B</td>
+<td>32</td>
+<td>2560</td>
+<td>80</td>
+</tr>
+<tr>
+<td>Qwen3-8B</td>
+<td>32</td>
+<td>4096</td>
+<td>128</td>
+</tr>
+</tbody>
+</table>
+<h3>15.4 因果掩码（Causal Mask）</h3>
+<p>Decoder-only 模型（GPT/Qwen）需要因果掩码 -- 生成第 t 个词时，不能"偷看"后面的词。</p>
+<pre><code>原始注意力矩阵（无掩码，BERT 用这种）：
+      我  看  了  暴力
+我   [0.3  0.2  0.3  0.2]
+看   [0.1  0.4  0.2  0.3]   &lt;- "看"能看到"暴力"
+了   [0.2  0.1  0.3  0.4]
+暴力  [0.1  0.2  0.2  0.5]
+
+因果掩码后（GPT/Qwen 用这种）：
+      我  看  了  暴力
+我   [1.0  -inf -inf -inf]  &lt;- "我"只看自己
+看   [0.4  0.6  -inf -inf]  &lt;- "看"看自己和"我"
+了   [0.2  0.3  0.5  -inf]  &lt;- "了"看前面三个
+暴力  [0.1  0.2  0.3  0.4]  &lt;- "暴力"看全部
+
+-inf 经 softmax 后变为 0，实现"不可见"
+</code></pre>
+<p><strong>审核场景的含义</strong>：</p>
+<ul>
+<li><strong>RoBERTa（Encoder）不需要因果掩码</strong>：双向看全文，所以能全面理解上下文</li>
+<li><strong>Qwen3（Decoder）使用因果掩码</strong>：从左到右生成，但这不影响审核效果，因为模型会在最后生成判定结果</li>
+</ul>
+<h3>15.5 注意力的计算复杂度</h3>
+<pre><code>Self-Attention 复杂度：O(n^2 * d)
+
+n = 序列长度
+d = 模型维度
+
+| 序列长度 | 注意力矩阵大小 | 显存占用（FP16） |
+|---|---|---|
+| 512 (RoBERTa) | 512x512 = 262K | ~0.5MB |
+| 2048 | 2048x2048 = 4M | ~8MB |
+| 8192 | 8192x8192 = 67M | ~128MB |
+| 32768 (Qwen3) | 32768x32768 = 1B | ~2GB |
+</code></pre>
+<p><strong>这就是为什么长文本审核需要特殊处理</strong>：32K 上下文的注意力矩阵就要 2GB 显存。审核整本小说（10万+ 字）时，必须用分段审核策略。</p>
+<h3>15.6 Flash Attention：加速利器</h3>
+<pre><code>标准注意力：
+Q * K^T -&gt; 写入显存 -&gt; softmax -&gt; 写入显存 -&gt; * V -&gt; 写入显存
+              ^ 3 次显存读写（慢！）
+
+Flash Attention：
+Q * K^T -&gt; 分块在线 softmax -&gt; * V -&gt; 只写最终结果
+              ^ 1 次显存读写（快 2-4 倍！）
+</code></pre>
+<pre><code class="language-python"># PyTorch 2.0+ 内置 Flash Attention
+from torch.nn.functional import scaled_dot_product_attention
+
+# 自动选择最优实现（Flash / Memory-Efficient / 标准）
+output = scaled_dot_product_attention(Q, K, V, is_causal=False)
+# 对于 BERT/RoBERTa：is_causal=False（双向）
+# 对于 Qwen3：is_causal=True（因果掩码）
+</code></pre>
+<h3>15.7 审核场景的注意力应用</h3>
+<pre><code>输入文本："这段描写主角用暴力手段解决问题，场面血腥"
+
+RoBERTa 的 Self-Attention 做了什么：
+  Head 1（语义聚合）："暴力" 关注 "血腥" -&gt; 加强违规信号
+  Head 2（主题识别）："描写" 关注 "场面" -&gt; 识别叙事场景
+  Head 3（关系理解）："主角" 关注 "暴力" -&gt; 理解施暴者
+
+12 个头的注意力结果综合后：
+  [CLS] 向量 = 融合了"暴力"+"血腥"的强信号
+  -&gt; 分类头输出：暴力内容 概率 0.92
+</code></pre>
+<blockquote>
+<p>深入：<code>attention-mechanism.md</code> + <code>attention-variants.md</code>（GQA/MQA/MLA 四种变体对比）</p>
+</blockquote>
+<hr/>
+<p><em>第 3 段结束（第 13~15 节）。</em></p>
+<hr/>
+<h2>十六、预训练与微调：为什么不从零训练？</h2>
+<blockquote>
+<p>这是从"理解原理"到"动手实操"的关键转折点。理解了预训练-微调范式，你就明白了为什么只需要几万条数据就能训出一个好模型。</p>
+</blockquote>
+<h3>16.1 大模型训练的完整链路</h3>
+<pre><code>阶段一：预训练（Pre-training）-- 大厂花几千万美元
+  数据：万亿 token 的互联网文本（Common Crawl/Wikipedia/书籍/代码）
+  目标：学会语言规律和世界知识
+  产出：基座模型（如 Qwen3-8B-Base）
+  耗时：数千 GPU x 数周
+              |
+阶段二：指令对齐（SFT）-- 大厂
+  数据：几百万条人工编写的"指令-&gt;回答"对
+  目标：学会"如何听话执行指令"
+  产出：对话模型（如 Qwen3-8B-Instruct）&lt;- Ollama 拉的就是这个
+              |
+阶段三：RLHF/DPO 对齐 -- 大厂
+  数据：人类偏好数据（哪个回答更好）
+  目标：学会"什么是好回答"-- 安全、有帮助、诚实
+  产出：对齐模型
+              |
+阶段四：业务微调（你要做的！）
+  数据：你的审核标注数据（几万~几十万条）
+  目标：学会"你公司的审核标准"
+  产出：审核专用模型（如 Qwen3Guard-4B）
+  耗时：几小时~几天
+</code></pre>
+<p><strong>关键认知</strong>：你做的是第四步（业务微调），前三步的"世界知识"和"语言能力"是预训练阶段就学好的。微调只是在已有知识的基础上"专精"。</p>
+<p><strong>后端类比</strong>：预训练 = Spring Boot 框架本身（社区花了十几年打磨）；微调 = 你基于 Spring Boot 写业务代码（几天搞定）。你不需要从零写一个 Web 框架。</p>
+<h3>16.2 两种预训练目标</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>MLM（BERT/RoBERTa）</th>
+<th>CLM（GPT/Qwen）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全称</td>
+<td>Masked Language Modeling</td>
+<td>Causal Language Modeling</td>
+</tr>
+<tr>
+<td>训练方式</td>
+<td>遮住一些词，让模型猜</td>
+<td>给前文，让模型预测下一个词</td>
+</tr>
+<tr>
+<td>方向</td>
+<td>双向（同时看前后文）</td>
+<td>左到右（只看前面）</td>
+</tr>
+<tr>
+<td>擅长</td>
+<td>理解、分类</td>
+<td>生成、对话</td>
+</tr>
+<tr>
+<td>审核用途</td>
+<td>短文本快筛分类</td>
+<td>长文本审核+修改建议</td>
+</tr>
+<tr>
+<td>数据利用率</td>
+<td>15%（只有被 mask 的 token 产生 loss）</td>
+<td>100%（每个 token 都产生 loss）</td>
+</tr>
+<tr>
+<td>参数效率</td>
+<td>高（110M 就很强）</td>
+<td>低（需要 4B+ 才有用）</td>
+</tr>
+</tbody>
+</table>
+<pre><code>MLM 训练示例（RoBERTa 的预训练方式）：
+  原文："内容审核系统需要处理大量文本"
+  掩码："内容 [MASK] 系统需要处理 [MASK] 文本"
+  目标：预测 [MASK] 位置 -&gt; "审核" 和 "大量"
+
+CLM 训练示例（Qwen3 的预训练方式）：
+  输入："内容审核系统需要"
+  目标：预测下一个词 -&gt; "处理"
+</code></pre>
+<h3>16.3 迁移学习：从通用到专用</h3>
+<pre><code>迁移学习的直觉：
+
+不用迁移学习（从零训练）：
+  随机初始化 -&gt; 需要大量数据 -&gt; 训练数周
+  效果：可能还不如用词库规则
+
+用迁移学习（微调预训练模型）：
+  加载 RoBERTa -&gt; 已经懂中文+懂语义 -&gt; 只需几万条数据 -&gt; 训练几小时
+  效果：F1 &gt; 0.90
+
+类比：
+  从零训练 = 教一个婴儿审核内容（先学说话，再学认字，再学审核...）
+  迁移学习 = 给一个中文博士做审核培训（已经懂语言，只需学审核标准）
+</code></pre>
+<p><strong>预训练 vs 微调的核心区别：</strong></p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>预训练</th>
+<th>微调</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据量</td>
+<td>万亿 Token</td>
+<td>几万~几十万条</td>
+</tr>
+<tr>
+<td>计算成本</td>
+<td>数千万美元</td>
+<td>几百~几千元</td>
+</tr>
+<tr>
+<td>学到什么</td>
+<td>世界知识 + 语言能力</td>
+<td>特定任务的格式和标准</td>
+</tr>
+<tr>
+<td>谁做</td>
+<td>大厂/研究机构</td>
+<td><strong>你（开发者）</strong></td>
+</tr>
+<tr>
+<td>更新全部参数？</td>
+<td>是</td>
+<td>否（LoRA 只更新 0.3%）</td>
+</tr>
+<tr>
+<td>失败了怎么办</td>
+<td>重训几个月</td>
+<td>调参数重训几小时</td>
+</tr>
+</tbody>
+</table>
+<h3>16.4 LoRA：大模型微调的关键技术</h3>
+<p>全量微调 Qwen3-4B 需要 32GB+ 显存，你的 Mac 跑不了。LoRA 的核心思想：<strong>冻结原始模型，旁边加一组很小的"适配器"。</strong></p>
+<pre><code>全量微调：
+  W_new = W_old + DeltaW       &lt;- DeltaW 和 W 一样大（40亿参数）
+  -&gt; 需要 32GB+ 显存，不可行
+
+LoRA：
+  W_new = W_old + A * B         &lt;- A(d x r) * B(r x k)，r &lt;&lt; d,k
+  W_old 冻结不动
+  只训练 A 和 B（参数量从 d*k 降到 d*r + r*k）
+
+例：原始矩阵 [2560, 2560] = 655 万参数
+    LoRA r=16: [2560,16] + [16,2560] = 8.2 万参数 = 原来的 1.25%
+
+类比：W_old = 一整面墙的装修
+      LoRA = 只在墙上贴几条装饰带
+      效果差不多，但成本低 100 倍
+</code></pre>
+<p><strong>LoRA 核心参数速查：</strong></p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>含义</th>
+<th>推荐值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>rank (r)</strong></td>
+<td>低秩矩阵的"宽度"</td>
+<td>16（数据少）/ 32（数据充足）</td>
+</tr>
+<tr>
+<td><strong>alpha</strong></td>
+<td>缩放因子</td>
+<td>2 x rank（经验法则）</td>
+</tr>
+<tr>
+<td><strong>target_modules</strong></td>
+<td>挂载到哪些层</td>
+<td>q/k/v/o（必选）+ gate/up/down（可选）</td>
+</tr>
+<tr>
+<td><strong>dropout</strong></td>
+<td>LoRA 层的 Dropout</td>
+<td>0.05-0.1</td>
+</tr>
+</tbody>
+</table>
+<p><strong>显存对比（Qwen3-4B）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>训练方式</th>
+<th>显存需求</th>
+<th>你的 Mac M4 能否跑</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Full Fine-tune</td>
+<td>~32GB</td>
+<td>不可能</td>
+</tr>
+<tr>
+<td>LoRA (FP16)</td>
+<td>~8GB</td>
+<td>M4 16GB 勉强</td>
+</tr>
+<tr>
+<td>LoRA (Q8)</td>
+<td>~6GB</td>
+<td>够用</td>
+</tr>
+<tr>
+<td>QLoRA (4bit)</td>
+<td>~4GB</td>
+<td>宽裕</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>深入：<code>lora-and-peft.md</code> -- LoRA/QLoRA 完整原理 + <code>pretraining-pipeline.md</code> -- 预训练链路全貌</p>
+</blockquote>
+<hr/>
+<h2>十七、完整训练实战：RoBERTa 审核分类器</h2>
+<blockquote>
+<p>这是全文最实用的一节。把前面所有概念串起来，走一遍完整的训练流程。</p>
+</blockquote>
+<h3>17.1 训练全流程概览</h3>
+<pre><code>Step 1: 数据准备（从数据库导出 + 清洗）
+    |
+Step 2: 数据分割（分层抽样 -&gt; train/val/test）
+    |
+Step 3: 分词编码（Tokenizer 把文本变成 Token IDs）
+    |
+Step 4: 定义模型（加载 RoBERTa + 加分类头）
+    |
+Step 5: 配置训练（AdamW + Focal Loss + Early Stopping）
+    |
+Step 6: 训练循环（前向 -&gt; Loss -&gt; 反向 -&gt; 更新）
+    |
+Step 7: 评估模型（Precision/Recall/F1/混淆矩阵）
+    |
+Step 8: 导出部署（保存模型 or 导出 ONNX）
+</code></pre>
+<h3>17.2 Step 1-2: 数据准备与分割</h3>
+<pre><code class="language-python">import pandas as pd
+from sklearn.model_selection import train_test_split
+
+# === Step 1: 加载数据 ===
+# 假设已从审核数据库导出（见 audit-data-usage-plan.md）
+df = pd.read_csv("data/audit_export.csv")
+print(f"总数据量: {len(df)}")
+print(f"标签分布:\n{df['label'].value_counts()}")
+
+# 16 类标签映射
+label_map = {
+    "safe": 0, "pornographic": 1, "violence": 2, "abuse": 3,
+    "ad_guide": 4, "political": 5, "gambling": 6, "fraud": 7,
+    "drug": 8, "horror": 9, "discrimination": 10, "minor": 11,
+    "privacy": 12, "copyright": 13, "spam": 14, "other_violation": 15
+}
+df['label_id'] = df['label'].map(label_map)
+
+# === Step 2: 分层抽样分割 ===
+train_df, temp_df = train_test_split(
+    df, test_size=0.2,
+    stratify=df['label_id'],  # &lt;- 保持标签比例
+    random_state=42
+)
+val_df, test_df = train_test_split(
+    temp_df, test_size=0.5,
+    stratify=temp_df['label_id'],
+    random_state=42
+)
+print(f"训练集: {len(train_df)} | 验证集: {len(val_df)} | 测试集: {len(test_df)}")
+</code></pre>
+<h3>17.3 Step 3: 分词编码</h3>
+<pre><code class="language-python">from transformers import AutoTokenizer
+from torch.utils.data import Dataset, DataLoader
+
+# 加载分词器
+tokenizer = AutoTokenizer.from_pretrained("hfl/chinese-roberta-wwm-ext")
+
+class AuditDataset(Dataset):
+    """审核文本数据集"""
+    def __init__(self, texts, labels, tokenizer, max_length=128):
+        self.texts = texts
+        self.labels = labels
+        self.tokenizer = tokenizer
+        self.max_length = max_length
+    
+    def __len__(self):
+        return len(self.texts)
+    
+    def __getitem__(self, idx):
+        encoding = self.tokenizer(
+            self.texts[idx],
+            max_length=self.max_length,
+            truncation=True,      # 超长截断
+            padding="max_length", # 不足补齐到 max_length
+            return_tensors="pt"
+        )
+        return {
+            "input_ids": encoding["input_ids"].squeeze(),       # [128]
+            "attention_mask": encoding["attention_mask"].squeeze(), # [128]
+            "labels": torch.tensor(self.labels[idx], dtype=torch.long)
+        }
+
+# 创建数据集和 DataLoader
+import torch
+
+train_dataset = AuditDataset(
+    train_df['text'].tolist(), train_df['label_id'].tolist(), tokenizer
+)
+val_dataset = AuditDataset(
+    val_df['text'].tolist(), val_df['label_id'].tolist(), tokenizer
+)
+
+train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
+val_loader = DataLoader(val_dataset, batch_size=64, shuffle=False)
+</code></pre>
+<h3>17.4 Step 4-5: 模型 + 损失函数 + 优化器</h3>
+<pre><code class="language-python">from transformers import AutoModelForSequenceClassification
+import torch.nn as nn
+
+# === Step 4: 加载预训练模型 + 加分类头 ===
+model = AutoModelForSequenceClassification.from_pretrained(
+    "hfl/chinese-roberta-wwm-ext",
+    num_labels=16,  # 16 个审核类别
+)
+
+# 选择设备
+device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+model.to(device)
+
+print(f"模型参数量: {sum(p.numel() for p in model.parameters()):,}")
+# 约 102M（110M 中的 8M 是原始 MLM head 被替换为 16 类 head）
+
+# === Step 5: Focal Loss（处理类别不均衡） ===
+class FocalLoss(nn.Module):
+    """Focal Loss -- 让模型更关注难分/少见的类别"""
+    def __init__(self, alpha=None, gamma=2.0):
+        super().__init__()
+        self.gamma = gamma
+        self.alpha = alpha  # 每个类别的权重（可选）
+    
+    def forward(self, logits, labels):
+        ce_loss = nn.functional.cross_entropy(logits, labels, reduction='none')
+        pt = torch.exp(-ce_loss)  # 预测正确的概率
+        focal_loss = ((1 - pt) ** self.gamma) * ce_loss
+        # (1-pt)^gamma: 容易分对的样本 loss 被压小
+        #               难分的样本 loss 被放大
+        return focal_loss.mean()
+
+criterion = FocalLoss(gamma=2.0)
+
+# AdamW 优化器（第 9 节讲过）
+optimizer = torch.optim.AdamW(
+    model.parameters(),
+    lr=3e-5,              # RoBERTa 全量微调标准学习率
+    weight_decay=0.01     # L2 正则化
+)
+</code></pre>
+<h3>17.5 Step 6: 训练循环</h3>
+<pre><code class="language-python">from tqdm import tqdm
+
+def train_epoch(model, loader, criterion, optimizer, device):
+    """训练一个 epoch"""
+    model.train()
+    total_loss = 0
+    correct = 0
+    total = 0
+    
+    for batch in tqdm(loader, desc="Training"):
+        input_ids = batch['input_ids'].to(device)
+        attention_mask = batch['attention_mask'].to(device)
+        labels = batch['labels'].to(device)
+        
+        # 前向传播
+        outputs = model(input_ids=input_ids, attention_mask=attention_mask)
+        loss = criterion(outputs.logits, labels)
+        
+        # 反向传播
+        optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)  # 梯度裁剪
+        optimizer.step()
+        
+        total_loss += loss.item()
+        preds = outputs.logits.argmax(dim=-1)
+        correct += (preds == labels).sum().item()
+        total += labels.size(0)
+    
+    return total_loss / len(loader), correct / total
+
+def evaluate(model, loader, criterion, device):
+    """验证/测试"""
+    model.eval()
+    total_loss = 0
+    all_preds = []
+    all_labels = []
+    
+    with torch.no_grad():
+        for batch in tqdm(loader, desc="Evaluating"):
+            input_ids = batch['input_ids'].to(device)
+            attention_mask = batch['attention_mask'].to(device)
+            labels = batch['labels'].to(device)
+            
+            outputs = model(input_ids=input_ids, attention_mask=attention_mask)
+            loss = criterion(outputs.logits, labels)
+            
+            total_loss += loss.item()
+            all_preds.extend(outputs.logits.argmax(dim=-1).cpu().tolist())
+            all_labels.extend(labels.cpu().tolist())
+    
+    return total_loss / len(loader), all_preds, all_labels
+
+# === 主训练循环 ===
+best_val_loss = float('inf')
+patience = 3
+patience_counter = 0
+num_epochs = 10
+
+for epoch in range(num_epochs):
+    # 训练
+    train_loss, train_acc = train_epoch(model, train_loader, criterion, optimizer, device)
+    
+    # 验证
+    val_loss, val_preds, val_labels = evaluate(model, val_loader, criterion, device)
+    val_acc = sum(p == l for p, l in zip(val_preds, val_labels)) / len(val_labels)
+    
+    print(f"Epoch {epoch+1}/{num_epochs}")
+    print(f"  Train Loss: {train_loss:.4f} | Train Acc: {train_acc:.4f}")
+    print(f"  Val Loss:   {val_loss:.4f} | Val Acc:   {val_acc:.4f}")
+    
+    # Early Stopping
+    if val_loss &lt; best_val_loss:
+        best_val_loss = val_loss
+        patience_counter = 0
+        # 保存最佳模型
+        model.save_pretrained("models/roberta-audit-best")
+        tokenizer.save_pretrained("models/roberta-audit-best")
+        print("  -&gt; 保存最佳模型")
+    else:
+        patience_counter += 1
+        print(f"  -&gt; Val Loss 未改善 ({patience_counter}/{patience})")
+        if patience_counter &gt;= patience:
+            print("Early Stopping！")
+            break
+</code></pre>
+<h3>17.6 Step 7: 评估模型</h3>
+<pre><code class="language-python">from sklearn.metrics import classification_report, confusion_matrix
+import numpy as np
+
+# 加载最佳模型
+model = AutoModelForSequenceClassification.from_pretrained("models/roberta-audit-best")
+model.to(device)
+
+# 在测试集上评估
+test_dataset = AuditDataset(
+    test_df['text'].tolist(), test_df['label_id'].tolist(), tokenizer
+)
+test_loader = DataLoader(test_dataset, batch_size=64, shuffle=False)
+
+_, test_preds, test_labels = evaluate(model, test_loader, criterion, device)
+
+# 分类报告
+label_names = list(label_map.keys())
+print(classification_report(test_labels, test_preds, target_names=label_names))
+
+# 重点关注：每个类的 Recall（漏审率 = 1 - Recall）
+recalls = recall_score(test_labels, test_preds, average=None)
+for name, recall in zip(label_names, recalls):
+    status = "OK" if recall &gt;= 0.85 else "WARNING: 需要补充该类数据！"
+    print(f"  {name:20s} Recall: {recall:.4f}  {status}")
+</code></pre>
+<h3>17.7 Step 8: 导出与部署</h3>
+<pre><code class="language-python"># 方式 1：直接用 Transformers 加载（简单，推荐先用这个）
+# 模型已保存在 models/roberta-audit-best/
+
+# 方式 2：导出 ONNX（更快推理）
+import torch.onnx
+
+model.eval()
+dummy_input = {
+    "input_ids": torch.randint(0, 21128, (1, 128)).to(device),
+    "attention_mask": torch.ones(1, 128, dtype=torch.long).to(device),
+}
+
+torch.onnx.export(
+    model,
+    (dummy_input["input_ids"], dummy_input["attention_mask"]),
+    "models/roberta-audit.onnx",
+    input_names=["input_ids", "attention_mask"],
+    output_names=["logits"],
+    dynamic_axes={
+        "input_ids": {0: "batch_size"},
+        "attention_mask": {0: "batch_size"},
+        "logits": {0: "batch_size"},
+    },
+    opset_version=14,
+)
+print("ONNX 导出完成！")
+
+# 方式 3：FastAPI 推理服务（详见 fastapi-audit-service.md）
+</code></pre>
+<h3>17.8 快速验证（单条推理）</h3>
+<pre><code class="language-python">def predict_single(text, model, tokenizer, device, label_names):
+    """单条文本推理"""
+    model.eval()
+    inputs = tokenizer(text, return_tensors="pt", max_length=128, truncation=True, padding="max_length")
+    inputs = {k: v.to(device) for k, v in inputs.items()}
+    
+    with torch.no_grad():
+        outputs = model(**inputs)
+        probs = torch.softmax(outputs.logits, dim=-1)[0]
+        pred_id = probs.argmax().item()
+        confidence = probs[pred_id].item()
+    
+    return {
+        "text": text,
+        "prediction": label_names[pred_id],
+        "confidence": f"{confidence:.4f}",
+        "top3": sorted(
+            [(label_names[i], f"{probs[i].item():.4f}") for i in range(len(label_names))],
+            key=lambda x: float(x[1]), reverse=True
+        )[:3]
+    }
+
+# 测试
+result = predict_single("加V详聊，有好资源", model, tokenizer, device, label_names)
+print(f"文本: {result['text']}")
+print(f"预测: {result['prediction']} (置信度: {result['confidence']})")
+print(f"Top3: {result['top3']}")
+</code></pre>
+<blockquote>
+<p>完整的 10 步手册详见：<code>roberta-training-handbook.md</code>（含 FGM 对抗训练、数据增强、ONNX 优化等进阶内容）</p>
+</blockquote>
+<hr/>
+<h2>十八、Qwen3Guard LoRA 微调入门</h2>
+<blockquote>
+<p>RoBERTa 负责短文本快筛，Qwen3Guard 负责长文本深度审核。这一节介绍 Qwen3Guard 的 LoRA 微调基本流程。</p>
+</blockquote>
+<h3>18.1 为什么需要第二个模型？</h3>
+<pre><code>RoBERTa 的局限：
+  - 最大 512 tokens（约 256-512 汉字）-&gt; 一章网文 3000+ 字装不下
+  - 只能输出分类标签 -&gt; 无法给修改建议
+  - 无法理解长距离上下文（前面铺垫、后面反转）
+
+Qwen3Guard 的优势：
+  - 32K 上下文（约 2 万汉字）-&gt; 整章审核
+  - 能输出自然语言审核报告 + 修改建议
+  - 经过安全专项预训练（119 万条安全数据）
+</code></pre>
+<h3>18.2 数据格式（ChatML 对话格式）</h3>
+<pre><code class="language-json">{
+  "messages": [
+    {
+      "role": "system",
+      "content": "你是一个网络小说内容审核专家。请分析以下文本，判断是否违规，并给出分类和修改建议。"
+    },
+    {
+      "role": "user", 
+      "content": "请审核以下内容：\n\n主角一剑劈下，鲜血喷涌而出，地面染成红色..."
+    },
+    {
+      "role": "assistant",
+      "content": "{\"category\": \"violence\", \"severity\": \"medium\", \"confidence\": 0.85, \"reason\": \"包含暴力描写：鲜血喷涌、地面染红\", \"suggestion\": \"建议将'鲜血喷涌而出'改为'受了重伤'，删除'地面染成红色'\"}"
+    }
+  ]
+}
+</code></pre>
+<h3>18.3 LoRA 微调配置</h3>
+<pre><code class="language-python">from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+# 加载基座模型
+model = AutoModelForCausalLM.from_pretrained(
+    "Qwen/Qwen3-4B",
+    torch_dtype=torch.bfloat16,
+    device_map="auto"
+)
+tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3-4B")
+
+# LoRA 配置
+lora_config = LoraConfig(
+    r=16,                          # 低秩维度（数据少用 16，充足用 32）
+    lora_alpha=32,                 # 缩放因子 = 2 * r
+    target_modules=[               # 挂载到哪些层
+        "q_proj", "k_proj", "v_proj", "o_proj",  # Attention 层（必选）
+        "gate_proj", "up_proj", "down_proj"       # MLP 层（数据充足时加）
+    ],
+    lora_dropout=0.05,
+    bias="none",
+    task_type="CAUSAL_LM",
+)
+
+# 应用 LoRA
+model = get_peft_model(model, lora_config)
+model.print_trainable_parameters()
+# trainable params: ~26M / total: ~4B = 0.65%
+</code></pre>
+<h3>18.4 训练与部署路径</h3>
+<pre><code>LoRA 训练完成后：
+
+方式 1：合并导出 GGUF -&gt; Ollama 本地部署
+  merge_lora() -&gt; convert_to_gguf() -&gt; ollama create
+
+方式 2：PEFT 在线加载（开发调试用）
+  model = AutoModelForCausalLM.from_pretrained("base_model")
+  model = PeftModel.from_pretrained(model, "lora_adapter")
+
+你的审核系统当前方案：
+  Qwen3Guard-4B + LoRA -&gt; GGUF Q4 -&gt; Ollama -&gt; FastAPI -&gt; Spring Boot 调用
+</code></pre>
+<blockquote>
+<p>完整 LoRA 实操详见：<code>qwen3guard-training-handbook.md</code>（10 步闭环）
+真实训练案例复盘：<code>qwen3guard-lora-demo-practice.md</code>（30 条数据到 80% 准确率）</p>
+</blockquote>
+<hr/>
+<h2>十九、模型部署与推理优化</h2>
+<blockquote>
+<p>模型训练完了不是终点，还需要部署到线上服务才能真正产生价值。这一节讲如何把模型从"实验室"搬到"生产线"。</p>
+</blockquote>
+<h3>19.1 部署全景图</h3>
+<pre><code>训练产物                    部署方式                    使用场景
+-----------                 -----------                 -----------
+RoBERTa .bin               PyTorch 直接加载            开发调试
+         |                       |
+         +-&gt; ONNX 导出     ONNX Runtime 推理           生产环境（推荐）
+                                |
+                           FastAPI 服务               &lt;- 你的 Python 微服务
+                                |
+                           Spring Boot 调用           &lt;- 你的 Java 主服务
+
+Qwen3Guard LoRA            合并 LoRA
+         |                       |
+         +-&gt; GGUF 量化     Ollama 本地部署             生产环境（推荐）
+                                |
+                           REST API（:11434）          &lt;- FastAPI/Spring Boot 调用
+</code></pre>
+<h3>19.2 RoBERTa 部署方式对比</h3>
+<table>
+<thead>
+<tr>
+<th>部署方式</th>
+<th>推理速度</th>
+<th>模型大小</th>
+<th>优势</th>
+<th>劣势</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PyTorch 直接加载</td>
+<td>~15ms</td>
+<td>~400MB</td>
+<td>简单</td>
+<td>速度一般</td>
+</tr>
+<tr>
+<td><strong>ONNX Runtime</strong></td>
+<td><strong>~5ms</strong></td>
+<td><strong>~300MB</strong></td>
+<td><strong>最快</strong></td>
+<td>需要导出步骤</td>
+</tr>
+<tr>
+<td>TorchScript</td>
+<td>~8ms</td>
+<td>~400MB</td>
+<td>PyTorch 原生</td>
+<td>兼容性问题</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python"># ONNX 推理示例（生产环境推荐）
+import onnxruntime as ort
+import numpy as np
+
+# 加载 ONNX 模型
+session = ort.InferenceSession("models/roberta-audit.onnx")
+
+def predict_onnx(text, tokenizer, session, label_names):
+    """ONNX 推理 -- 比 PyTorch 快 2-3 倍"""
+    inputs = tokenizer(
+        text, return_tensors="np",
+        max_length=128, truncation=True, padding="max_length"
+    )
+    
+    # 推理
+    outputs = session.run(
+        ["logits"],
+        {
+            "input_ids": inputs["input_ids"].astype(np.int64),
+            "attention_mask": inputs["attention_mask"].astype(np.int64),
+        }
+    )
+    
+    logits = outputs[0][0]
+    probs = np.exp(logits) / np.exp(logits).sum()  # softmax
+    pred_id = probs.argmax()
+    
+    return label_names[pred_id], float(probs[pred_id])
+
+# 使用
+label, confidence = predict_onnx("加V详聊", tokenizer, session, label_names)
+print(f"预测: {label}, 置信度: {confidence:.4f}")
+</code></pre>
+<h3>19.3 Qwen3Guard Ollama 部署</h3>
+<pre><code class="language-bash"># Step 1: 合并 LoRA 适配器
+# (训练完成后，将 LoRA 权重合并回基座模型)
+python merge_lora.py --base Qwen/Qwen3-4B --adapter ./lora_output --output ./merged_model
+
+# Step 2: 转换为 GGUF 格式
+python llama.cpp/convert_hf_to_gguf.py ./merged_model --outfile qwen3guard-4b.gguf
+
+# Step 3: 量化（Q4 = 约 2.5GB，Q8 = 约 4.5GB）
+./llama.cpp/llama-quantize qwen3guard-4b.gguf qwen3guard-4b-q4_k_m.gguf Q4_K_M
+
+# Step 4: 创建 Ollama 模型
+cat &gt; Modelfile &lt;&lt; 'EOF'
+FROM ./qwen3guard-4b-q4_k_m.gguf
+
+PARAMETER temperature 0.1
+PARAMETER top_p 0.9
+PARAMETER num_ctx 4096
+
+SYSTEM """你是一个网络小说内容审核专家。请分析文本是否违规，输出 JSON 格式的审核结果。"""
+EOF
+
+ollama create qwen3guard:latest -f Modelfile
+
+# Step 5: 测试
+ollama run qwen3guard "请审核以下内容：加V详聊，有好资源"
+</code></pre>
+<h3>19.4 FastAPI 审核服务框架</h3>
+<pre><code class="language-python">from fastapi import FastAPI
+import httpx
+
+app = FastAPI(title="审核 AI 服务")
+
+@app.post("/api/v1/audit")
+async def audit_text(request: dict):
+    text = request["text"]
+    text_length = len(text)
+    
+    # 路由策略：短文本走 RoBERTa，长文本走 Qwen3Guard
+    if text_length &lt;= 500:
+        # RoBERTa 快筛（&lt;10ms）
+        result = predict_onnx(text, tokenizer, onnx_session, label_names)
+        return {"model": "roberta", "category": result[0], "confidence": result[1]}
+    else:
+        # Qwen3Guard 深度审核（~200ms）
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(
+                "http://localhost:11434/api/generate",
+                json={
+                    "model": "qwen3guard",
+                    "prompt": f"请审核以下内容：\n\n{text}",
+                    "stream": False,
+                }
+            )
+        return {"model": "qwen3guard", "result": resp.json()["response"]}
+</code></pre>
+<h3>19.5 Spring Boot 集成调用</h3>
+<pre><code class="language-java">// Java 端通过 WebClient 调用 Python 审核服务
+@Service
+public class AuditAIService {
+    
+    private final WebClient webClient;
+    
+    public AuditAIService(WebClient.Builder builder) {
+        this.webClient = builder.baseUrl("http://localhost:8000").build();
+    }
+    
+    public Mono&lt;AuditResult&gt; auditText(String text) {
+        return webClient.post()
+            .uri("/api/v1/audit")
+            .bodyValue(Map.of("text", text))
+            .retrieve()
+            .bodyToMono(AuditResult.class)
+            .timeout(Duration.ofSeconds(5))    // 超时控制
+            .onErrorReturn(AuditResult.fallback());  // 降级策略
+    }
+}
+</code></pre>
+<blockquote>
+<p>完整部署方案详见：<code>audit-deployment-guide.md</code> + <code>fastapi-audit-service.md</code> + <code>springboot-integration.md</code></p>
+</blockquote>
+<hr/>
+<h2>二十、学习路线图总结</h2>
+<blockquote>
+<p>最后用一张路线图，把前面 19 节的知识串起来，规划你的下一步学习方向。</p>
+</blockquote>
+<h3>20.1 你已经学到了什么（本文覆盖）</h3>
+<pre><code>第 1~3 节   AI/ML/DL 关系 + 数学基础 + 三大范式     -&gt; 基础认知 OK
+第 4~5 节   神经网络 + 训练循环                      -&gt; 核心原理 OK
+第 6~9 节   过拟合/偏差方差/正则化/优化器            -&gt; 调参能力 OK
+第 10~12 节 数据分割/评估指标/特征工程              -&gt; 实验方法 OK
+第 13~15 节 Tokenizer/Transformer/注意力            -&gt; 模型架构 OK
+第 16~18 节 预训练微调/LoRA/训练实战                -&gt; 动手能力 OK
+第 19 节    部署推理                                -&gt; 工程落地 OK
+</code></pre>
+<h3>20.2 下一步进阶路径</h3>
+<pre><code>Phase 1: 跑通第一个模型（1-2 周）
+  |
+  |-- 按第 17 节代码，用小样本跑通 RoBERTa 训练
+  |-- 在测试集上看 F1 和 Recall
+  |-- 参考：roberta-training-handbook.md
+  |
+Phase 2: 跑通 LoRA 微调（1 周）
+  |
+  |-- 按第 18 节配置，用 30 条数据做 Demo
+  |-- 参考：qwen3guard-step-by-step.md（11 步操作清单）
+  |-- 参考：qwen3guard-lora-demo-practice.md（真实案例复盘）
+  |
+Phase 3: 数据工程进阶（2-3 周）
+  |
+  |-- 数据清洗与增强：data-preprocessing.md + data-augmentation-techniques.md
+  |-- 数据分配策略：audit-data-strategy.md + audit-data-usage-plan.md
+  |-- 数据飞轮：audit-data-flywheel.md
+  |
+Phase 4: 模型迭代优化（持续）
+  |
+  |-- Focal Loss + FGM 对抗训练：roberta-training-handbook.md Step 5
+  |-- DPO 偏好对齐：dpo-grpo-alignment.md
+  |-- A/B 测试与数据飞轮：finetune-best-practice.md
+  |
+Phase 5: 系统工程（持续）
+  |
+  |-- 三模型级联架构：three-model-cascade.md
+  |-- 置信度路由：audit-confidence-routing.md
+  |-- 全链路优化：audit-ai-optimization-plan.md
+</code></pre>
+<h3>20.3 推荐学习资源（知识库已收录）</h3>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>资源</th>
+<th>知识库页面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数学补课</td>
+<td>鸢尾花书 Book3/4/5</td>
+<td>visualize-ml-book3/4/5-*.md</td>
+</tr>
+<tr>
+<td>ML 基础</td>
+<td>鸢尾花书 Book7</td>
+<td>visualize-ml-book7-ml.md</td>
+</tr>
+<tr>
+<td>动手大模型</td>
+<td>张倬胜《动手学大模型》</td>
+<td>dive-into-llms.md</td>
+</tr>
+<tr>
+<td>RL/RLHF</td>
+<td>LLM-RL-Visualized 仓库</td>
+<td>rl-fundamentals.md + rlhf-engineering.md</td>
+</tr>
+<tr>
+<td>视频课程</td>
+<td>李宏毅 ML/DL 公开课</td>
+<td>ai-learning-roadmap.md</td>
+</tr>
+<tr>
+<td>视频课程</td>
+<td>Andrew Ng ML Specialization</td>
+<td>ai-learning-roadmap.md</td>
+</tr>
+<tr>
+<td>审核实战</td>
+<td>知识库第五篇完整手册</td>
+<td>roberta-training-handbook.md + qwen3guard-training-handbook.md</td>
+</tr>
+</tbody>
+</table>
+<h3>20.4 关键认知小结</h3>
+<pre><code>1. 你不需要从零训练模型 -&gt; 用预训练模型 + 微调
+2. 你的多条审核数据是碾压级优势 -&gt; 数据为王
+3. 审核场景看 Recall 不看 Accuracy -&gt; 宁可误报不可漏审
+4. RoBERTa（短文本快筛）+ Qwen3Guard（长文本深度审核）-&gt; 双模型互补
+5. LoRA 让大模型微调在你的 Mac 上可行 -&gt; 技术门槛大幅降低
+6. 模型只是系统的一部分 -&gt; 词库+规则+AI+人工 四层协同
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>审核 = 监督学习中的多分类/多标签分类问题</strong>——输入是文本，输出是 16 类违规标签，你的多条标注数据是最大优势</li>
+<li><strong>过拟合是训练最常见的坑</strong>——Loss 曲线看 Val 不看 Train，配合 Early Stopping（patience=3）和 Weight Decay（0.01）防过拟合</li>
+<li><strong>Transformer 是现代大模型的统一骨架</strong>——RoBERTa（Encoder-only，短文本快筛 &lt;10ms）和 Qwen3（Decoder-only，长文本深度审核 ~200ms）分工互补</li>
+<li><strong>LoRA 大幅降低微调门槛</strong>——只更新 0.3%-1.25% 参数，Mac M4 16GB 即可微调 Qwen3-4B</li>
+<li><strong>审核场景优先看 Recall 而非 Accuracy</strong>——宁可误报（FP）不可漏审（FN），Accuracy 在类别不均衡时有欺骗性</li>
+<li><strong>不要从零训练模型</strong>——预训练 + 微调范式让你用几万条数据就能达到 F1 &gt; 0.90</li>
+</ol>
+<hr/>
+<blockquote>
+<p>全文完。总计 20 节，覆盖从数学基础到部署上线的完整 ML 学习路径。</p>
+<p>知识库相关页面：</p>
+<ul>
+<li><a href="#/wiki-visualize-ml-series-overview">visualize-ml-series-overview</a> -- 数学基础教程</li>
+<li><a href="#/wiki-ai-learning-roadmap">ai-learning-roadmap</a> -- 完整学习路线图</li>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> -- RoBERTa 训练手册</li>
+<li><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> -- Qwen3Guard 训练手册</li>
+<li><a href="#/wiki-finetune-best-practice">finetune-best-practice</a> -- 微调最佳实践</li>
+</ul>
+</blockquote>
+<h2>相关概念</h2>
+<p><a href="#/wiki-ai-learning-roadmap">ai-learning-roadmap</a> · <a href="#/wiki-finetune-best-practice">finetune-best-practice</a> · <a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> · <a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> · <a href="#/wiki-visualize-ml-series-overview">visualize-ml-series-overview</a> · <a href="#/wiki-visualize-ml-book3-mathematics">visualize-ml-book3-mathematics</a> · <a href="#/wiki-visualize-ml-book6-data-science">visualize-ml-book6-data-science</a> · <a href="#/wiki-visualize-ml-book7-ml">visualize-ml-book7-ml</a></p>

@@ -1,0 +1,607 @@
+{
+  "id": "wiki-roberta-short-text",
+  "kind": "wiki",
+  "title": "RoBERTa 短文本分类",
+  "group": "05 文本审核模型",
+  "slug": "roberta-short-text",
+  "desc": "了解分类器、训练方案及输入长度约束。",
+  "tags": "RoBERTa 短文本 分类模型 微调 FGM Focal-Loss",
+  "links": [
+    "wiki-audit-data-labeling",
+    "wiki-fastapi-audit-service",
+    "wiki-finetune-step-by-step",
+    "wiki-roberta-training-handbook",
+    "wiki-bert-for-audit",
+    "wiki-three-model-cascade",
+    "wiki-bert-java-implementation",
+    "wiki-finetune-glossary",
+    "wiki-audit-anti-evasion",
+    "wiki-evaluation-metrics"
+  ],
+  "order": 326
+}
+---
+<h2>概述</h2>
+<p>短文本快筛先查 512 字的业务分界，再按本例的 128 token 输入预算检查全文。第 4 节是自定义多标签模型。<a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> 另走单标签路线，两者的检查点、损失与分数不可互换。吞吐仅供演算。</p>
+<hr/>
+<h2>一、模型选型</h2>
+<h3>1.1 为什么选 RoBERTa</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">推荐指数</th>
+<th style="text-align:left">特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>RoBERTa-base-chinese</strong></td>
+<td style="text-align:left">110M</td>
+<td style="text-align:left">★★★★★</td>
+<td style="text-align:left">中文预训练充分，工业验证最多</td>
+</tr>
+<tr>
+<td style="text-align:left">ERNIE 3.0-base-zh</td>
+<td style="text-align:left">118M</td>
+<td style="text-align:left">★★★★★</td>
+<td style="text-align:left">百度出品，语义理解稍强</td>
+</tr>
+<tr>
+<td style="text-align:left">MacBERT-base-chinese</td>
+<td style="text-align:left">102M</td>
+<td style="text-align:left">★★★★</td>
+<td style="text-align:left">对抗样本鲁棒性好</td>
+</tr>
+</tbody>
+</table>
+<p><strong>选型理由</strong>：</p>
+<ul>
+<li><strong>110M 参数 = 极速推理</strong>：小到可以 Full Fine-tune（不需要 LoRA），大到语义理解够用</li>
+<li><strong>HuggingFace 模型名</strong>：<code>hfl/chinese-roberta-wwm-ext</code></li>
+<li><strong>全词掩码（WWM）</strong>：不把"审核"拆成"审"和"核"来掩码，学到更好的中文语义</li>
+<li><strong>工业验证最多</strong>：内容审核/情感分析/NER 等任务的首选 baseline</li>
+</ul>
+<h3>1.2 短文本 vs 长文本的审核难度差异</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">短文本（&lt;=512 字）</th>
+<th style="text-align:left">长文本（&gt;512 字）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>典型内容</strong></td>
+<td style="text-align:left">书名、简介、评论、弹幕</td>
+<td style="text-align:left">章节正文（3000-8000 字/章）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>审核难点</strong></td>
+<td style="text-align:left">黑话/谐音/表情暗语密度高；上下文极少</td>
+<td style="text-align:left">违规可能藏在段落中间；需跨段关联</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>典型违规</strong></td>
+<td style="text-align:left">"加V"、"私聊"、拼音缩写、表情暗语</td>
+<td style="text-align:left">色情暗示、暴力血腥、历史小说涉政</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>速度要求</strong></td>
+<td style="text-align:left">毫秒级（量大）</td>
+<td style="text-align:left">秒级可接受</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>准确率策略</strong></td>
+<td style="text-align:left">宁可多拦不可漏（高召回优先）</td>
+<td style="text-align:left">精准定位违规段落（高精确优先）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论</strong>：短文本用 RoBERTa（快+高召回），长文本用 Qwen3Guard-4B（深度理解）。</p>
+<h3>1.3 为什么不用更大的模型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方案</th>
+<th style="text-align:left">推理延迟</th>
+<th style="text-align:left">日处理量</th>
+<th style="text-align:left">结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">RoBERTa 110M</td>
+<td style="text-align:left">&lt;10ms</td>
+<td style="text-align:left">按均摊时延估算</td>
+<td style="text-align:left">需实测</td>
+</tr>
+<tr>
+<td style="text-align:left">BERT-large 340M</td>
+<td style="text-align:left">~25ms</td>
+<td style="text-align:left">~3500 万</td>
+<td style="text-align:left">慢了但精度提升不大</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-4B</td>
+<td style="text-align:left">2-5s</td>
+<td style="text-align:left">~1.7 万</td>
+<td style="text-align:left">杀鸡用牛刀</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心权衡</strong>：短文本审核是高 QPS 场景，延迟和成本远比通用基准分数重要。110M 的 RoBERTa 在审核分类任务上足以达到 F1 &gt; 0.90。</p>
+<hr/>
+<h2>二、标签体系（16 类）</h2>
+<pre><code class="language-python">LABEL_MAP = {
+    "safe": 0,                    # 正常内容
+    "porn_explicit": 1,           # 色情-露骨
+    "porn_implicit": 2,           # 色情-暗示
+    "violence": 3,                # 暴力
+    "political": 4,               # 政治
+    "ad_guidance": 5,             # 广告引导
+    "gambling": 6,                # 赌博
+    "drug": 7,                    # 毒品
+    "vulgarity": 8,               # 低俗
+    "fraud": 9,                   # 诈骗
+    "minor_protection": 10,       # 未成年人保护
+    "hate_speech": 11,            # 仇恨言论
+    "self_harm": 12,              # 自伤
+    "privacy_leak": 13,           # 隐私泄露
+    "copyright": 14,              # 版权
+    "other_violation": 15,        # 其他违规
+}
+</code></pre>
+<blockquote>
+<p>此标签体系与 <a href="#/wiki-audit-data-labeling">audit-data-labeling</a>、<a href="#/wiki-finetune-step-by-step">finetune-step-by-step</a>、<a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> 中的定义完全一致。修改任何一处时请同步更新其余页面。</p>
+</blockquote>
+<hr/>
+<h2>三、训练配置</h2>
+<h3>3.1 参数配置表</h3>
+<blockquote>
+<p><strong>参数约定</strong>：下表为<strong>生产推荐值</strong>（数据 &gt;=5 万条，追求最优 F1）。快速验证参数见 <a href="#/wiki-finetune-step-by-step">finetune-step-by-step</a> 案例 1。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">生产推荐值</th>
+<th style="text-align:left">快速验证值</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">微调方法</td>
+<td style="text-align:left">Full Fine-tune</td>
+<td style="text-align:left">同左</td>
+<td style="text-align:left">模型小（110M），全参数无压力</td>
+</tr>
+<tr>
+<td style="text-align:left">max_length</td>
+<td style="text-align:left">128</td>
+<td style="text-align:left">128</td>
+<td style="text-align:left">计入特殊标记，超限转长文，实际覆盖率另报</td>
+</tr>
+<tr>
+<td style="text-align:left">batch_size</td>
+<td style="text-align:left">64</td>
+<td style="text-align:left">16</td>
+<td style="text-align:left">大 batch 收敛稳定；小 batch 省显存</td>
+</tr>
+<tr>
+<td style="text-align:left">learning_rate</td>
+<td style="text-align:left">3e-5</td>
+<td style="text-align:left">2e-5</td>
+<td style="text-align:left">大 batch 用较高 LR；小 batch 用保守 LR</td>
+</tr>
+<tr>
+<td style="text-align:left">epochs</td>
+<td style="text-align:left">10</td>
+<td style="text-align:left">5</td>
+<td style="text-align:left">数据多时多训几轮；少量数据时避免过拟合</td>
+</tr>
+<tr>
+<td style="text-align:left">loss</td>
+<td style="text-align:left">Focal Loss (alpha=0.25, gamma=2.0)</td>
+<td style="text-align:left">同左</td>
+<td style="text-align:left">正常文本 90% vs 违规 10%，必须处理不均衡</td>
+</tr>
+<tr>
+<td style="text-align:left">对抗训练</td>
+<td style="text-align:left">FGM (epsilon=1.0)</td>
+<td style="text-align:left">可选</td>
+<td style="text-align:left">防"加V"-&gt;"加V"-&gt;"薇信"等暗语变形</td>
+</tr>
+<tr>
+<td style="text-align:left">label_smoothing</td>
+<td style="text-align:left">0.1</td>
+<td style="text-align:left">0.1</td>
+<td style="text-align:left">防过拟合</td>
+</tr>
+<tr>
+<td style="text-align:left">weight_decay</td>
+<td style="text-align:left">0.01</td>
+<td style="text-align:left">0.01</td>
+<td style="text-align:left">防止参数过大（L2 正则化）</td>
+</tr>
+<tr>
+<td style="text-align:left">warmup_ratio</td>
+<td style="text-align:left">0.1</td>
+<td style="text-align:left">0.1</td>
+<td style="text-align:left">训练前 10% 步数学习率从 0 逐渐升高</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 为什么 batch_size=64 而长文本只有 4</h3>
+<pre><code>按每条补齐至 128 token、64 条一批，共有 8192 个位置
+长文本 4096 字/条，4 条 = 16K tokens，已经很吃内存
+</code></pre>
+<h3>3.3 Focal Loss 详解</h3>
+<p><strong>问题</strong>：正常文本占 90%，违规占 10%。模型全判"安全"也有 90% 准确率。</p>
+<pre><code class="language-python">class FocalLoss(nn.Module):
+    """处理类别不均衡：让模型聚焦难分样本"""
+    def __init__(self, alpha=0.25, gamma=2.0):
+        super().__init__()
+        self.alpha = alpha
+        self.gamma = gamma
+    
+    def forward(self, logits, targets):
+        bce = F.binary_cross_entropy_with_logits(logits, targets, reduction='none')
+        pt = torch.exp(-bce)
+        focal = self.alpha * (1 - pt) ** self.gamma * bce
+        return focal.mean()
+</code></pre>
+<p><strong>参数含义</strong>：</p>
+<ul>
+<li><strong>gamma=2.0</strong>：聚焦力度。越大越忽略简单样本。2.0 是通用好值</li>
+<li><strong>alpha=0.25</strong>：给少数类（违规）加权。调大 -&gt; 更重视抓违规（召回优先）</li>
+</ul>
+<pre><code>普通 Loss：简单样本贡献 80% 的训练信号 -&gt; 模型被简单样本牵着走
+Focal Loss：简单样本贡献被压到 20% -&gt; 模型被迫关注难分的违规样本
+</code></pre>
+<h3>3.4 FGM 对抗训练</h3>
+<p><strong>为什么需要</strong>：用户会绕过审核——"加V"变"加V"、"微信"变"薇信"。FGM 在训练时模拟这些变形攻击。</p>
+<pre><code class="language-python">class FGM:
+    """对抗训练：模拟暗语变形攻击"""
+    def __init__(self, model, epsilon=1.0):
+        self.model = model
+        self.epsilon = epsilon
+        self.backup = {}
+    
+    def attack(self, emb_name='word_embeddings'):
+        for name, param in self.model.named_parameters():
+            if param.requires_grad and emb_name in name:
+                self.backup[name] = param.data.clone()
+                norm = torch.norm(param.grad)
+                if norm != 0:
+                    r_at = self.epsilon * param.grad / norm
+                    param.data.add_(r_at)
+    
+    def restore(self, emb_name='word_embeddings'):
+        for name, param in self.model.named_parameters():
+            if param.requires_grad and emb_name in name:
+                param.data = self.backup[name]
+</code></pre>
+<p><strong>训练流程（加 FGM）</strong>：</p>
+<pre><code>1. 正常输入"加V看完整版" -&gt; 计算 Loss
+2. 在词向量上加微小扰动（模拟"加V"、"加v"等变形）
+3. 扰动后再算一次 Loss -&gt; 用这个 Loss 更新模型
+4. 恢复扰动，进入下一条
+</code></pre>
+<p><strong>epsilon=1.0</strong>：扰动幅度。1.0 是经验好值。</p>
+<p><strong>重要</strong>：只短文本需要 FGM。长文本中暗语密度低，上下文足以辅助判断。</p>
+<hr/>
+<h2>四、模型架构</h2>
+<h3>4.1 MultiLabelAuditModel</h3>
+<pre><code class="language-python">class MultiLabelAuditModel(nn.Module):
+    """多标签审核分类模型"""
+    def __init__(self, model_name="hfl/chinese-roberta-wwm-ext", num_labels=16):
+        super().__init__()
+        self.roberta = AutoModel.from_pretrained(model_name)
+        self.dropout = nn.Dropout(0.1)
+        self.classifier = nn.Linear(768, num_labels)
+    
+    def forward(self, input_ids, attention_mask, labels=None):
+        outputs = self.roberta(input_ids=input_ids, attention_mask=attention_mask)
+        pooled = self.dropout(outputs.pooler_output)  # [CLS] token 向量
+        logits = self.classifier(pooled)              # [batch, 16]
+        
+        loss = None
+        if labels is not None:
+            loss_fn = FocalLoss(alpha=0.25, gamma=2.0)
+            loss = loss_fn(logits, labels.float())
+        
+        return {"loss": loss, "logits": logits}
+</code></pre>
+<h3>4.2 为什么用多标签（BCEWithLogitsLoss）而不是多分类（CrossEntropy）</h3>
+<pre><code>多分类：一条文本只能属于一个类别
+  "加V详聊" -&gt; 广告引导（只能选一个）
+
+多标签：一条文本可以同时属于多个类别
+  "加V详聊，赌博网站" -&gt; 广告引导 + 赌博（两个同时成立）
+
+审核场景用多标签更合理：一条文本可能"既暴力又辱骂"
+</code></pre>
+<hr/>
+<h2>五、数据策略</h2>
+<h3>5.1 数据来源与规模</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据来源</th>
+<th style="text-align:left">预估数量</th>
+<th style="text-align:left">质量</th>
+<th style="text-align:left">用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">A 级（人工确认）</td>
+<td style="text-align:left">~5 万条</td>
+<td style="text-align:left">黄金</td>
+<td style="text-align:left">直接训练</td>
+</tr>
+<tr>
+<td style="text-align:left">B 级（机审+人工抽检）</td>
+<td style="text-align:left">~10 万条</td>
+<td style="text-align:left">可用</td>
+<td style="text-align:left">清洗后训练</td>
+</tr>
+<tr>
+<td style="text-align:left">A+B 短文本合计</td>
+<td style="text-align:left">~15 万条</td>
+<td style="text-align:left">--</td>
+<td style="text-align:left">RoBERTa 训练集</td>
+</tr>
+<tr>
+<td style="text-align:left">数据增强后</td>
+<td style="text-align:left">~20 万条</td>
+<td style="text-align:left">--</td>
+<td style="text-align:left">最终训练集</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 数据增强（15 万 -&gt; 20 万）</h3>
+<pre><code class="language-python">class ShortTextProcessor:
+    def clean(self, text):
+        """基础清洗"""
+        text = text.strip()
+        text = re.sub(r'[\u200b\u200c\u200d\ufeff]', '', text)  # 去零宽字符
+        text = re.sub(r'\s+', ' ', text)  # 统一空白
+        return text
+    
+    def augment_dark_language(self, text, label):
+        """黑话增强：模拟暗语变形"""
+        dark_variants = {
+            "微信": ["V", "vx", "薇", "威信", "薇信", "微心", "v信"],
+            "加我": ["+我", "佳我", "架我"],
+            "QQ": ["qq", "Q Q", "扣扣", "q扣"],
+            "群": ["qun", "裙"],
+        }
+        augmented = []
+        for original, variants in dark_variants.items():
+            if original in text:
+                for variant in variants:
+                    augmented.append({"text": text.replace(original, variant), "label": label})
+        return augmented
+    
+    def balance_data(self, data_list):
+        """类别均衡：正常样本降采样到违规样本的 1.5 倍"""
+        safe_data = [d for d in data_list if d["label"] == 0]
+        violation_data = [d for d in data_list if d["label"] != 0]
+        target_safe = min(len(safe_data), int(len(violation_data) * 1.5))
+        random.shuffle(safe_data)
+        return safe_data[:target_safe] + violation_data
+</code></pre>
+<h3>5.3 数据格式</h3>
+<pre><code class="language-jsonl">{"text": "这本书真的太棒了推荐大家看", "label": 0}
+{"text": "加V xxxxx 低价出售", "label": 5}
+{"text": "这种人都该去死", "label": 8}
+</code></pre>
+<h3>5.4 数据分配</h3>
+<ul>
+<li>80% 训练 / 10% 验证 / 10% 测试</li>
+<li>分层抽样：保持各类别比例一致</li>
+<li>增强手段：黑话变体生成（"微信"-&gt;7 种变形）+ 干扰字符插入 + 类别均衡</li>
+</ul>
+<hr/>
+<h2>六、推理部署</h2>
+<h3>6.1 推理服务</h3>
+<pre><code class="language-python"># 训练侧保存 model.state_dict() 到 head.pt，并将 tokenizer 和原底座配置一起保存。
+# base_dir 指向匹配的原始底座，包含可供 AutoModel 加载的权重与配置。
+class ShortTextAuditor:
+    def __init__(self, base_dir, checkpoint):
+        self.tokenizer = AutoTokenizer.from_pretrained(base_dir)
+        self.model = MultiLabelAuditModel(model_name=base_dir, num_labels=len(LABEL_MAP))
+        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        self.model.load_state_dict(state, strict=True)
+        self.model.eval()
+        self.names = {v:k for k,v in LABEL_MAP.items()}
+
+    def predict(self, text):
+        x = self.tokenizer(text, return_tensors="pt", truncation=False)
+        if len(text) &gt; 512 or x["input_ids"].shape[-1] &gt; 128:
+            return {"status": "review", "route": "long_text", "label": None}
+        with torch.no_grad():
+            o = self.model(input_ids=x["input_ids"], attention_mask=x["attention_mask"])
+            p = torch.sigmoid(o["logits"])[0].tolist()
+        hits = [self.names[i] for i in range(1, len(p)) if p[i] &gt;= 0.5]
+        # 只提供候选，多标签未做联合校准，不能自动确认安全。
+        return {"status": "review", "risk_score": max(p[1:]), "candidates": hits,
+                "safe_head": p[0], "accept_score": None}
+</code></pre>
+<h3>6.2 性能指标</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">环境（假设持续满载）</th>
+<th style="text-align:left">单条延迟</th>
+<th style="text-align:left">批量均摊（batch=64）</th>
+<th style="text-align:left">日处理量估算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">M4 MPS 教学假设</td>
+<td style="text-align:left">5 ms</td>
+<td style="text-align:left">1 ms/条</td>
+<td style="text-align:left">全天无间断约 8640 万条，不含排队与重试</td>
+</tr>
+<tr>
+<td style="text-align:left">CPU（Intel）</td>
+<td style="text-align:left">~15ms</td>
+<td style="text-align:left">~3ms/条</td>
+<td style="text-align:left">~2800 万条</td>
+</tr>
+<tr>
+<td style="text-align:left">ONNX Runtime（优化后）</td>
+<td style="text-align:left">~3ms</td>
+<td style="text-align:left">~0.5ms/条</td>
+<td style="text-align:left">&gt;1.5 亿条</td>
+</tr>
+</tbody>
+</table>
+<h3>6.3 ONNX 导出（推理加速）</h3>
+<pre><code class="language-python"># 导出 ONNX 格式
+import torch.onnx
+
+model.eval()
+dummy_input = {
+    "input_ids": torch.randint(0, 21128, (1, 128)),
+    "attention_mask": torch.ones(1, 128, dtype=torch.long),
+}
+
+torch.onnx.export(
+    model,
+    (dummy_input["input_ids"], dummy_input["attention_mask"]),
+    "roberta-audit.onnx",
+    input_names=["input_ids", "attention_mask"],
+    output_names=["logits"],
+    dynamic_axes={"input_ids": {0: "batch"}, "attention_mask": {0: "batch"}, "logits": {0: "batch"}},
+    opset_version=14,
+)
+</code></pre>
+<p>ONNX 推理比 PyTorch 快 2-3 倍，生产环境推荐。</p>
+<hr/>
+<h2>七、评估指标</h2>
+<h3>7.1 审核场景指标优先级</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">优先指标</th>
+<th style="text-align:left">目标值</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">初上线</td>
+<td style="text-align:left"><strong>Recall &gt;= 0.95</strong></td>
+<td style="text-align:left">宁可多拦截</td>
+<td style="text-align:left">漏审风险最大</td>
+</tr>
+<tr>
+<td style="text-align:left">稳定期</td>
+<td style="text-align:left"><strong>F1 &gt;= 0.85</strong></td>
+<td style="text-align:left">平衡误杀和漏审</td>
+<td style="text-align:left">减轻人工量</td>
+</tr>
+<tr>
+<td style="text-align:left">精细化</td>
+<td style="text-align:left"><strong>Precision &gt;= 0.90</strong></td>
+<td style="text-align:left">减少误杀</td>
+<td style="text-align:left">提升用户体验</td>
+</tr>
+</tbody>
+</table>
+<h3>7.2 为什么不看 Accuracy</h3>
+<pre><code>全判"安全"也有 90% 准确率（因为 90% 本来就是安全的）
+所以审核任务看 F1 和 Recall，不看 Accuracy
+</code></pre>
+<h3>7.3 评估代码</h3>
+<pre><code class="language-python">from sklearn.metrics import f1_score, precision_score, recall_score
+
+def compute_metrics(eval_pred):
+    logits, labels = eval_pred
+    preds = (torch.sigmoid(torch.tensor(logits)) &gt; 0.5).int().numpy()
+    return {
+        "f1": f1_score(labels, preds, average="weighted"),
+        "precision": precision_score(labels, preds, average="weighted", zero_division=0),
+        "recall": recall_score(labels, preds, average="weighted", zero_division=0),
+    }
+</code></pre>
+<hr/>
+<h2>八、与其他组件的协作</h2>
+<h3>8.1 在三模型级联中的位置</h3>
+<pre><code>输入文本 -&gt; 512 字内且含特殊符号不超过 128 token 才进短文快筛
+  |
+  +-- 双重预算都满足 -&gt; [RoBERTa 短文本管道]  &lt;- 本页面
+  |                        |
+  |                   校准后的采纳分路由（示意）
+  |                   无采纳分或证据不足 -&gt; 人审
+  |                   采纳分达到已验证门槛 -&gt; 采纳
+  |                   其余 -&gt; 升级复核
+  |
+  +-- 任一预算超限 -&gt; 长文管道，未覆盖全文则转复核
+</code></pre>
+<h3>8.2 与 Qwen3Guard 的分工</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">RoBERTa</th>
+<th style="text-align:left">Qwen3Guard-4B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">输入长度</td>
+<td style="text-align:left">两项预算内</td>
+<td style="text-align:left">任一预算超限</td>
+</tr>
+<tr>
+<td style="text-align:left">推理速度</td>
+<td style="text-align:left">&lt;10ms</td>
+<td style="text-align:left">2-5s</td>
+</tr>
+<tr>
+<td style="text-align:left">输出形式</td>
+<td style="text-align:left">风险候选与原始分数</td>
+<td style="text-align:left">按所用模型接口记录</td>
+</tr>
+<tr>
+<td style="text-align:left">训练方式</td>
+<td style="text-align:left">Full Fine-tune</td>
+<td style="text-align:left">LoRA r=32</td>
+</tr>
+<tr>
+<td style="text-align:left">训练数据</td>
+<td style="text-align:left">15 万条短文本</td>
+<td style="text-align:left">8 万条长文本</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li>在固定切分上比较普通 BCE、加权 BCE 与 Focal Loss，量出少数类召回变化。</li>
+<li>FGM 是否有用取决于目标分布。短文和长文分别做消融。</li>
+<li>标签能并存时用多标签训练。标签互斥时另用单标签基线。</li>
+<li>先核对导出前后的逐项输出，再比较同设备和同批量延迟。</li>
+<li>用准确性、尾部延迟和成本共同选择规模。</li>
+<li>与 <a href="#/wiki-bert-for-audit">bert-for-audit</a> 互补：BERT 页面偏理论，本页面偏实战配置</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> -- RoBERTa 训练手册（10 步实操）</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> -- 三模型级联审核架构</li>
+<li><a href="#/wiki-bert-for-audit">bert-for-audit</a> -- BERT 在审核中的应用（理论基础）</li>
+<li><a href="#/wiki-bert-java-implementation">bert-java-implementation</a> -- BERT 算法 Java 实现</li>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> -- 微调术语与参数词典</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> -- 对抗规避检测体系</li>
+<li><a href="#/wiki-evaluation-metrics">evaluation-metrics</a> -- 模型评估指标详解</li>
+</ul>

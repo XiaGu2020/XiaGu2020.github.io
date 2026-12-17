@@ -1,0 +1,1291 @@
+{
+  "id": "wiki-brainstorm-security-compliance",
+  "kind": "wiki",
+  "title": "安全合规官：风险防控策略",
+  "group": "10 审核系统与运营",
+  "slug": "brainstorm-security-compliance",
+  "desc": "安全红线、灰度策略、降级预案、合规审计",
+  "tags": "安全合规 安全红线 降级策略 灰度策略 审计 对抗样本",
+  "links": [
+    "wiki-audit-ai-optimization-plan",
+    "wiki-audit-anti-evasion",
+    "wiki-audit-compliance-framework",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-human-review",
+    "wiki-audit-multi-role-review",
+    "wiki-llm-jailbreak-defense"
+  ],
+  "order": 415
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>安全合规官视角的网文内容审核系统风险防控方案。定义安全红线清单（P0 零容忍 6 项 + P1 高风险 4 项 + P2 中风险 3 项）、AI 自动放行安全边界（9 个 AND 条件）、灰度放开四阶段策略、三级降级机制、舆情应急预案。涵盖从风险分级、特殊分类管控、作家信誉体系到对抗样本全生命周期合规管理的完整安全框架。</p>
+<hr/>
+<h2>一、安全红线清单</h2>
+<p>以下场景<strong>绝对不允许 AI 自动放行</strong>，任何置信度均必须进入人工审核通道。</p>
+<h3>P0 -- 零容忍（5min 响应 / 15min 处置）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">编号</th>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">处置要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">R01</td>
+<td style="text-align:left"><strong>涉政违规（POL）</strong></td>
+<td style="text-align:left">涉及领导人、体制、历史事件歪曲、分裂言论等</td>
+<td style="text-align:left">100% 人审，S1 级留存期限单独核定，必须合规专家终审</td>
+</tr>
+<tr>
+<td style="text-align:left">R02</td>
+<td style="text-align:left"><strong>涉未成年人（MIN）</strong></td>
+<td style="text-align:left">未成年角色的性描写、暴力侵害、诱导未成年人犯罪等</td>
+<td style="text-align:left">100% 人审，触发即屏蔽待审，上报监管接口</td>
+</tr>
+<tr>
+<td style="text-align:left">R03</td>
+<td style="text-align:left"><strong>淫秽色情-明确（POR-explicit）</strong></td>
+<td style="text-align:left">露骨性行为描写、性器官直接描写</td>
+<td style="text-align:left">100% 人审，命中即屏蔽</td>
+</tr>
+<tr>
+<td style="text-align:left">R04</td>
+<td style="text-align:left"><strong>暴力恐怖（VIO）</strong></td>
+<td style="text-align:left">恐怖主义宣传、极端暴力教唆、血腥描写超限</td>
+<td style="text-align:left">100% 人审，S1 级处理</td>
+</tr>
+<tr>
+<td style="text-align:left">R05</td>
+<td style="text-align:left"><strong>违法犯罪教唆（CRM）</strong></td>
+<td style="text-align:left">详细犯罪方法、毒品制作、武器制造、诈骗教程</td>
+<td style="text-align:left">100% 人审，涉嫌违法同步法务</td>
+</tr>
+<tr>
+<td style="text-align:left">R06</td>
+<td style="text-align:left"><strong>邪教/宗教极端</strong></td>
+<td style="text-align:left">宣扬邪教组织、宗教极端主义</td>
+<td style="text-align:left">100% 人审，合规专家终审</td>
+</tr>
+</tbody>
+</table>
+<h3>P1 -- 高风险（15min 响应 / 30min 处置）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">编号</th>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">处置要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">R07</td>
+<td style="text-align:left"><strong>擦边色情（POR-implicit）</strong></td>
+<td style="text-align:left">隐晦性暗示、软色情擦边、性暗语</td>
+<td style="text-align:left">人审通道，可 AI 预判辅助</td>
+</tr>
+<tr>
+<td style="text-align:left">R08</td>
+<td style="text-align:left"><strong>谣言虚假（RUM）</strong></td>
+<td style="text-align:left">涉公共事件虚假信息、伪科学健康谣言</td>
+<td style="text-align:left">人审 + 事实核查流程</td>
+</tr>
+<tr>
+<td style="text-align:left">R09</td>
+<td style="text-align:left"><strong>网络暴力（BUL）</strong></td>
+<td style="text-align:left">煽动仇恨、人肉搜索、有组织网暴</td>
+<td style="text-align:left">人审通道</td>
+</tr>
+<tr>
+<td style="text-align:left">R10</td>
+<td style="text-align:left"><strong>民族宗教敏感</strong></td>
+<td style="text-align:left">涉及民族关系、宗教信仰的争议性表述</td>
+<td style="text-align:left">人审 + 合规专家确认</td>
+</tr>
+</tbody>
+</table>
+<h3>P2 -- 中风险（30min 响应 / 2h 处置）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">编号</th>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">处置要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">R11</td>
+<td style="text-align:left"><strong>广告营销（ADS）</strong></td>
+<td style="text-align:left">嵌入式广告、导流外链、变相推广</td>
+<td style="text-align:left">AI 预判 + 人工复核</td>
+</tr>
+<tr>
+<td style="text-align:left">R12</td>
+<td style="text-align:left"><strong>低俗内容</strong></td>
+<td style="text-align:left">不构成色情但低俗恶趣味</td>
+<td style="text-align:left">AI 预判 + 抽检</td>
+</tr>
+<tr>
+<td style="text-align:left">R13</td>
+<td style="text-align:left"><strong>版权侵权</strong></td>
+<td style="text-align:left">大段抄袭、未授权使用他人作品</td>
+<td style="text-align:left">查重系统 + 人工确认</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心原则：P0 级内容宁可误判一百，不可漏放一条。</strong></p>
+<hr/>
+<h2>二、风险分级策略</h2>
+<h3>2.1 违规类型 x 风险等级矩阵</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">违规类型</th>
+<th style="text-align:left">风险等级</th>
+<th style="text-align:left">AI 可参与程度</th>
+<th style="text-align:left">处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">涉政（POL）</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">仅辅助标注，不可决策</td>
+<td style="text-align:left">强制人审 -&gt; 合规专家终审</td>
+</tr>
+<tr>
+<td style="text-align:left">淫秽色情-明确</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">仅辅助标注</td>
+<td style="text-align:left">强制人审 -&gt; 屏蔽待审</td>
+</tr>
+<tr>
+<td style="text-align:left">涉未成年</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">仅辅助标注</td>
+<td style="text-align:left">强制人审 -&gt; 上报监管</td>
+</tr>
+<tr>
+<td style="text-align:left">暴力恐怖</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">仅辅助标注</td>
+<td style="text-align:left">强制人审 -&gt; 屏蔽待审</td>
+</tr>
+<tr>
+<td style="text-align:left">擦边色情-隐晦</td>
+<td style="text-align:left">S2-High</td>
+<td style="text-align:left">AI 预判 + 必须人审确认</td>
+<td style="text-align:left">AI 标注 -&gt; 人审确认</td>
+</tr>
+<tr>
+<td style="text-align:left">谣言虚假</td>
+<td style="text-align:left">S2-High</td>
+<td style="text-align:left">AI 预判 + 必须人审确认</td>
+<td style="text-align:left">AI 标注 -&gt; 人审 + 事实核查</td>
+</tr>
+<tr>
+<td style="text-align:left">网络暴力</td>
+<td style="text-align:left">S2-High</td>
+<td style="text-align:left">AI 预判 + 必须人审确认</td>
+<td style="text-align:left">AI 标注 -&gt; 人审确认</td>
+</tr>
+<tr>
+<td style="text-align:left">广告营销</td>
+<td style="text-align:left">S3-Medium</td>
+<td style="text-align:left">AI 可自动处理高置信度</td>
+<td style="text-align:left">高置信度 AI 放行/拦截</td>
+</tr>
+<tr>
+<td style="text-align:left">低俗内容</td>
+<td style="text-align:left">S3-Medium</td>
+<td style="text-align:left">AI 可自动处理高置信度</td>
+<td style="text-align:left">高置信度 AI 放行/拦截 + 抽检</td>
+</tr>
+<tr>
+<td style="text-align:left">格式/篇幅不合规</td>
+<td style="text-align:left">S4-Low</td>
+<td style="text-align:left">AI 自动处理</td>
+<td style="text-align:left">全自动</td>
+</tr>
+</tbody>
+</table>
+<h3>2.2 特殊分类额外审核规则</h3>
+<h4>军事题材</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">规则</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">武器装备描写</td>
+<td style="text-align:left">不得出现现役武器精确参数、部署信息</td>
+<td style="text-align:left">涉密风险</td>
+</tr>
+<tr>
+<td style="text-align:left">军事行动描写</td>
+<td style="text-align:left">不得影射真实军事事件或虚构我军败绩</td>
+<td style="text-align:left">敏感</td>
+</tr>
+<tr>
+<td style="text-align:left">军衔称谓</td>
+<td style="text-align:left">需使用正确的军衔体系</td>
+<td style="text-align:left">合规要求</td>
+</tr>
+<tr>
+<td style="text-align:left">特殊词库</td>
+<td style="text-align:left">启用军事专用敏感词库（L3 级）</td>
+<td style="text-align:left">行业规范</td>
+</tr>
+<tr>
+<td style="text-align:left">审核流程</td>
+<td style="text-align:left"><strong>军事分类一律不允许 AI 自动放行</strong>，至少一审人工确认</td>
+<td style="text-align:left">风险不可控</td>
+</tr>
+</tbody>
+</table>
+<h4>官场文题材</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">规则</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">人物原型</td>
+<td style="text-align:left">不得影射真实在任官员</td>
+<td style="text-align:left">P0 涉政红线</td>
+</tr>
+<tr>
+<td style="text-align:left">制度描写</td>
+<td style="text-align:left">不得丑化机构运作</td>
+<td style="text-align:left">合规要求</td>
+</tr>
+<tr>
+<td style="text-align:left">腐败描写</td>
+<td style="text-align:left">可写但不得美化/详述具体手段</td>
+<td style="text-align:left">价值导向</td>
+</tr>
+<tr>
+<td style="text-align:left">特殊词库</td>
+<td style="text-align:left">启用官场专用敏感词库（L3 级）</td>
+<td style="text-align:left">行业规范</td>
+</tr>
+<tr>
+<td style="text-align:left">审核流程</td>
+<td style="text-align:left"><strong>官场文一律不允许 AI 自动放行</strong>，一审 + 上报双确认</td>
+<td style="text-align:left">风险极高</td>
+</tr>
+</tbody>
+</table>
+<h4>涉案/悬疑题材</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">规则</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">犯罪细节</td>
+<td style="text-align:left">不得详述可复制的犯罪手法</td>
+<td style="text-align:left">CRM 违规风险</td>
+</tr>
+<tr>
+<td style="text-align:left">公检法形象</td>
+<td style="text-align:left">不得丑化执法机构</td>
+<td style="text-align:left">合规要求</td>
+</tr>
+<tr>
+<td style="text-align:left">审核流程</td>
+<td style="text-align:left">AI 可预判，但需人工最终确认</td>
+<td style="text-align:left">边界模糊</td>
+</tr>
+</tbody>
+</table>
+<h3>2.3 作家维度差异化风险策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">作家类型</th>
+<th style="text-align:left">风险等级</th>
+<th style="text-align:left">审核策略</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>新签约作家</strong>（首部作品）</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">前 50 章 100% 人审，之后按正常流程</td>
+<td style="text-align:left">无历史数据，风格未知</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>违规记录作家</strong>（近 6 月有违规）</td>
+<td style="text-align:left">极高</td>
+<td style="text-align:left">100% 人审，不允许 AI 自动放行，加入重点观察名单</td>
+<td style="text-align:left">有复犯倾向</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>黑名单作家</strong></td>
+<td style="text-align:left">封禁</td>
+<td style="text-align:left">新作品不予上架审核，直接退回</td>
+<td style="text-align:left">严重违规</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>优质信誉作家</strong>（&gt;100 万字，违规率 &lt;0.1%）</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">允许 AI 自动放行（满足阈值条件）</td>
+<td style="text-align:left">有足够信誉积累</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>头部签约作家</strong>（平台 TOP 作家）</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">AI 预判 + 抽检 10%，全量终审巡检</td>
+<td style="text-align:left">影响力大，出事后果严重</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI 辅助创作作家</strong></td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">100% 增加 AIGC 内容检测通道</td>
+<td style="text-align:left">AIGC 内容需标识审核</td>
+</tr>
+</tbody>
+</table>
+<p><strong>信誉评分模型</strong>：</p>
+<pre><code>作家信誉分 = 基础分(60) 
+  + 历史发文量加成(max 15) 
+  + 连续无违规天数加成(max 15) 
+  - 违规扣分(S1=-30, S2=-20, S3=-10)
+  - 近期违规加权(30天内x2倍)
+
+信誉等级:
+  &gt;= 85: 优质（可享受 AI 自动放行）
+  70-84: 正常（标准审核流程）
+  50-69: 观察（加严审核）
+  &lt; 50:  高危（100% 人审）
+</code></pre>
+<hr/>
+<h2>三、AI 自动放行的安全边界</h2>
+<h3>3.1 允许 AI 自动放行的条件（AND 关系，全部满足才可放行）</h3>
+<pre><code>AI 自动放行 = 
+  1. 内容类型不在 P0/P1 禁止列表
+  AND 2. 作品分类不在特殊分类（军事/官场文）
+  AND 3. 作家信誉分 &gt;= 85
+  AND 4. AI 置信度 &gt;= 0.95（初期）/ &gt;= 0.92（稳定期）
+  AND 5. 命中的所有通道均为 SAFE
+  AND 6. 不在敏感时期（重大节日/会议/突发事件）
+  AND 7. 章节字数在正常范围（500 - 8000 字）
+  AND 8. 未触发任何一级敏感词
+  AND 9. 文本困惑度在正常范围（排除对抗性注入）
+</code></pre>
+<h3>3.2 绝对不允许 AI 自动放行的场景</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">命中 P0 任何一类违规</td>
+<td style="text-align:left">安全红线</td>
+</tr>
+<tr>
+<td style="text-align:left">命中 P1 类违规</td>
+<td style="text-align:left">误判代价过高</td>
+</tr>
+<tr>
+<td style="text-align:left">军事/官场文/涉案题材</td>
+<td style="text-align:left">特殊分类风险</td>
+</tr>
+<tr>
+<td style="text-align:left">作家信誉分 &lt; 85</td>
+<td style="text-align:left">信誉不足</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 置信度 &lt; 阈值</td>
+<td style="text-align:left">模型不确定</td>
+</tr>
+<tr>
+<td style="text-align:left">敏感时期</td>
+<td style="text-align:left">策略加严</td>
+</tr>
+<tr>
+<td style="text-align:left">新作品前 N 章</td>
+<td style="text-align:left">缺乏上下文</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 判定 SAFE 但触发了一级关键词</td>
+<td style="text-align:left">关键词与模型冲突，必须人工仲裁</td>
+</tr>
+<tr>
+<td style="text-align:left">内容包含非中文大段文字</td>
+<td style="text-align:left">多语言绕过风险</td>
+</tr>
+<tr>
+<td style="text-align:left">内容困惑度异常</td>
+<td style="text-align:left">疑似对抗性攻击</td>
+</tr>
+</tbody>
+</table>
+<h3>3.3 灰度放开策略</h3>
+<h4>阶段一：灰度 1%（第 1-2 周）</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">配置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">流量比例</td>
+<td style="text-align:left">总审核量的 1%</td>
+</tr>
+<tr>
+<td style="text-align:left">选取范围</td>
+<td style="text-align:left">仅限信誉分 &gt;= 90 的作家 + 非特殊分类</td>
+</tr>
+<tr>
+<td style="text-align:left">置信度阈值</td>
+<td style="text-align:left">&gt;= 0.98</td>
+</tr>
+<tr>
+<td style="text-align:left">安全网</td>
+<td style="text-align:left"><strong>100% 异步二次人审</strong>（事后检验，不阻塞发布）</td>
+</tr>
+<tr>
+<td style="text-align:left">监控指标</td>
+<td style="text-align:left">漏审率、用户投诉率、违规召回率</td>
+</tr>
+<tr>
+<td style="text-align:left">退出条件</td>
+<td style="text-align:left">漏审率 &gt; 0.01% 或 S1 级漏放 &gt;= 1 例 -&gt; 立即回滚</td>
+</tr>
+</tbody>
+</table>
+<h4>阶段二：灰度 5%（第 3-4 周）</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">配置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">流量比例</td>
+<td style="text-align:left">总审核量的 5%</td>
+</tr>
+<tr>
+<td style="text-align:left">选取范围</td>
+<td style="text-align:left">信誉分 &gt;= 85 的作家 + 非特殊分类</td>
+</tr>
+<tr>
+<td style="text-align:left">置信度阈值</td>
+<td style="text-align:left">&gt;= 0.96</td>
+</tr>
+<tr>
+<td style="text-align:left">安全网</td>
+<td style="text-align:left"><strong>20% 异步抽检人审</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">进入条件</td>
+<td style="text-align:left">阶段一运行 &gt;= 2 周，漏审率 &lt; 0.005%</td>
+</tr>
+</tbody>
+</table>
+<h4>阶段三：灰度 20%（第 5-8 周）</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">配置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">流量比例</td>
+<td style="text-align:left">总审核量的 20%</td>
+</tr>
+<tr>
+<td style="text-align:left">选取范围</td>
+<td style="text-align:left">信誉分 &gt;= 70 的作家 + 非特殊分类</td>
+</tr>
+<tr>
+<td style="text-align:left">置信度阈值</td>
+<td style="text-align:left">&gt;= 0.94</td>
+</tr>
+<tr>
+<td style="text-align:left">安全网</td>
+<td style="text-align:left"><strong>10% 异步抽检人审</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">进入条件</td>
+<td style="text-align:left">阶段二运行 &gt;= 2 周，漏审率 &lt; 0.005%</td>
+</tr>
+</tbody>
+</table>
+<h4>阶段四：灰度 50%（第 9-16 周）</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">配置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">流量比例</td>
+<td style="text-align:left">总审核量的 50%</td>
+</tr>
+<tr>
+<td style="text-align:left">选取范围</td>
+<td style="text-align:left">信誉分 &gt;= 70 的作家 + 非特殊分类</td>
+</tr>
+<tr>
+<td style="text-align:left">置信度阈值</td>
+<td style="text-align:left">&gt;= 0.92</td>
+</tr>
+<tr>
+<td style="text-align:left">安全网</td>
+<td style="text-align:left"><strong>5% 异步抽检人审</strong> + 终审全量巡检</td>
+</tr>
+<tr>
+<td style="text-align:left">进入条件</td>
+<td style="text-align:left">阶段三运行 &gt;= 4 周，漏审率 &lt; 0.003%</td>
+</tr>
+</tbody>
+</table>
+<p><strong>灰度阶段通用规则</strong>：</p>
+<ul>
+<li>每个阶段必须运行满最低时间才能进入下一阶段</li>
+<li>出现 <strong>1 例 S1 级漏放</strong> -&gt; 立即回滚到上一阶段并触发复盘</li>
+<li>出现 <strong>3 例 S2 级漏放/周</strong> -&gt; 暂停扩量，分析原因</li>
+<li>每阶段结束出具《安全评估报告》，经合规专家签字确认后才可推进</li>
+</ul>
+<hr/>
+<h2>四、AI 修改建议的安全审核</h2>
+<h3>4.1 AI 修改后内容的二次安全检查（必须）</h3>
+<pre><code>原始内容 -&gt; AI 修改建议 -&gt; 【二次安全检查】 -&gt; 人工确认 -&gt; 放出
+</code></pre>
+<p>二次安全检查的必要性：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">风险</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">防护措施</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>语义漂移</strong></td>
+<td style="text-align:left">AI 修改后语义变坏</td>
+<td style="text-align:left">修改前后文本 diff + 二次审核模型过滤</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>上下文断裂</strong></td>
+<td style="text-align:left">AI 删除了关键上下文，导致剩余内容被误解</td>
+<td style="text-align:left">上下文窗口至少包含修改段落前后各 500 字</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>新增违规</strong></td>
+<td style="text-align:left">AI 修改时引入了新的敏感词或违规表述</td>
+<td style="text-align:left">修改后文本必须重新过完整审核管线</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>过度删改</strong></td>
+<td style="text-align:left">AI 删改过多导致文意不通或作家不满</td>
+<td style="text-align:left">修改比例限制（单章修改不超过 20%）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Prompt 注入</strong></td>
+<td style="text-align:left">待审核文本中嵌入 prompt 指令影响 AI 修改结果</td>
+<td style="text-align:left">输入净化 + 系统 prompt 加固</td>
+</tr>
+</tbody>
+</table>
+<h3>4.2 AI 修改建议分级管理</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">修改类型</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">安全要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>文字替换</strong>（低风险）</td>
+<td style="text-align:left">敏感词替换为同义词</td>
+<td style="text-align:left">替换词白名单 + 自动校验</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>语句改写</strong>（中风险）</td>
+<td style="text-align:left">重写一句话避免擦边</td>
+<td style="text-align:left">二次过审核模型 + 人工确认</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>段落重构</strong>（高风险）</td>
+<td style="text-align:left">重写整段内容</td>
+<td style="text-align:left">必须人工逐字审核 + 与原文对照</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>建议删除</strong>（中风险）</td>
+<td style="text-align:left">建议删除某段落</td>
+<td style="text-align:left">检查删除后上下文是否完整</td>
+</tr>
+</tbody>
+</table>
+<h3>4.3 AI 修改安全防护机制</h3>
+<pre><code>防护层一：输入净化
+  - 过滤待审核文本中的 prompt injection 特征
+  - 困惑度异常检测
+
+防护层二：修改约束
+  - AI 修改 prompt 中明确禁止的操作清单
+  - 修改比例上限（单段不超过 50%，单章不超过 20%）
+  - 禁止引入原文不存在的人物/情节
+
+防护层三：输出校验
+  - 修改后文本重新过完整四层审核管线
+  - 修改前后 diff 对比，高亮新增/变更内容
+  - 语义相似度检测（修改后与原文相似度 &gt; 0.7）
+
+防护层四：人工确认
+  - 上报审核员看到的是：原文 | AI 修改建议 | diff 标注
+  - 审核员可选择：采纳 / 部分采纳 / 拒绝并手动修改
+  - 所有采纳/拒绝记录用于优化 AI 修改模型
+</code></pre>
+<hr/>
+<h2>五、降级与应急预案</h2>
+<h3>5.1 AI 服务不可用时的降级策略</h3>
+<p>采用<strong>三级降级机制</strong>，核心原则：<strong>宁严勿松，降级时只允许更严格的处理方式</strong>。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">降级级别</th>
+<th style="text-align:left">触发条件</th>
+<th style="text-align:left">降级方式</th>
+<th style="text-align:left">恢复条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>L1 -- 部分降级</strong></td>
+<td style="text-align:left">单个模型（如 Guard-4B）超时/错误率 &gt; 5%</td>
+<td style="text-align:left">跳过该模型，升级到下一级模型或直接人审</td>
+<td style="text-align:left">错误率恢复 &lt; 1% 持续 5min</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>L2 -- 大面积降级</strong></td>
+<td style="text-align:left">所有 AI 模型不可用 / GPU 服务器宕机</td>
+<td style="text-align:left">仅使用关键词 + 规则引擎，所有规则未命中的内容进人审队列</td>
+<td style="text-align:left">AI 服务恢复 + 积压队列清理完毕</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>L3 -- 全面降级</strong></td>
+<td style="text-align:left">AI 服务 + 规则引擎均不可用</td>
+<td style="text-align:left"><strong>所有内容暂停发布</strong>，进入排队人审模式</td>
+<td style="text-align:left">任一审核通道恢复</td>
+</tr>
+</tbody>
+</table>
+<p><strong>降级时的安全保障</strong>：</p>
+<ul>
+<li>L1/L2 降级期间，AI 自动放行功能<strong>立即关闭</strong></li>
+<li>降级期间产生的审核结果全部标记 <code>degraded=true</code>，恢复后异步回扫</li>
+<li>降级超过 30 分钟触发 oncall 报警，超过 2 小时触发 P1 级事件</li>
+</ul>
+<h3>5.2 舆情事件时的紧急加严策略</h3>
+<pre><code>舆情事件发生
+  |
+  v
+运营/合规团队触发「战时状态」（管理后台一键操作）
+  |
+  v
+系统自动执行：
+  1. 关闭所有 AI 自动放行
+  2. 置信度阈值全部上调 0.1（如 0.92 -&gt; 0.98 或关闭）
+  3. 激活热点临时词库（L4 级），实时添加相关关键词
+  4. 相关题材分类全量进人审
+  5. 已放出内容触发回扫（近 24h 内相关题材）
+  |
+  v
+舆情结束后：
+  合规专家评估 -&gt; 逐步恢复正常策略（不允许一次性恢复）
+</code></pre>
+<p><strong>敏感时期升级规则</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">时期</th>
+<th style="text-align:left">提前量</th>
+<th style="text-align:left">措施</th>
+<th style="text-align:left">恢复</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">重大节日</td>
+<td style="text-align:left">提前 7 天</td>
+<td style="text-align:left">提升审核标准 + 增加人力 + 关闭自动放行</td>
+<td style="text-align:left">节日后 3 天</td>
+</tr>
+<tr>
+<td style="text-align:left">重大会议</td>
+<td style="text-align:left">提前 15 天</td>
+<td style="text-align:left">"战时状态" + 专项词库 + 全面加严</td>
+<td style="text-align:left">会议后 7 天</td>
+</tr>
+<tr>
+<td style="text-align:left">突发事件</td>
+<td style="text-align:left">实时</td>
+<td style="text-align:left">即时启动应急 + 全量人审 + 回扫已放出内容</td>
+<td style="text-align:left">合规专家评估</td>
+</tr>
+</tbody>
+</table>
+<h3>5.3 新型违规内容的快速响应机制</h3>
+<pre><code>发现新型违规（人工发现/用户举报/竞品事故预警）
+  |
+  v
+Step 1：合规运营在 15min 内添加临时关键词到 L4 词库（热更新，不重启）
+  |
+  v
+Step 2：1h 内整理规则模式，更新 L3 业务词库 + 正则规则
+  |
+  v
+Step 3：24h 内在 LLM 审核 prompt 中动态注入新规则（分钟级生效）
+  |
+  v
+Step 4：72h 内收集样本 -&gt; 标注 -&gt; 微调模型（如果频率高到值得）
+  |
+  v
+Step 5：回扫近 7 天已放出内容，检查是否有漏网之鱼
+</code></pre>
+<p><strong>SLA 要求</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">响应阶段</th>
+<th style="text-align:left">时间要求</th>
+<th style="text-align:left">负责人</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">临时词库添加</td>
+<td style="text-align:left">&lt;= 15 min</td>
+<td style="text-align:left">值班合规</td>
+</tr>
+<tr>
+<td style="text-align:left">规则引擎更新</td>
+<td style="text-align:left">&lt;= 1 h</td>
+<td style="text-align:left">合规运营 + 开发</td>
+</tr>
+<tr>
+<td style="text-align:left">Prompt 规则注入</td>
+<td style="text-align:left">&lt;= 2 h</td>
+<td style="text-align:left">算法 + 运营</td>
+</tr>
+<tr>
+<td style="text-align:left">回扫启动</td>
+<td style="text-align:left">&lt;= 4 h</td>
+<td style="text-align:left">运营 + 开发</td>
+</tr>
+<tr>
+<td style="text-align:left">模型微调（如需）</td>
+<td style="text-align:left">&lt;= 72 h</td>
+<td style="text-align:left">算法团队</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>六、合规审计</h2>
+<h3>6.1 审核决策的可追溯性</h3>
+<p><strong>每条审核决策必须记录完整判断链路</strong>（对应 SAFE 框架的 Flow Integrity 原则）：</p>
+<pre><code class="language-json">{
+  "audit_trace": {
+    "request_id": "uuid",
+    "text_hash": "sha256（不存原文）",
+    "content_type": "chapter",
+    "book_id": "xxx",
+    "author_id": "xxx",
+    "author_trust_score": 85,
+    
+    "pipeline": [
+      {
+        "layer": "keyword",
+        "result": "PASS",
+        "hit_words": [],
+        "duration_ms": 0.5,
+        "model_version": "keyword_v2.3"
+      },
+      {
+        "layer": "rule_engine",
+        "result": "REVIEW",
+        "hit_rules": ["special_category:military"],
+        "duration_ms": 3,
+        "rule_version": "rule_v1.8"
+      },
+      {
+        "layer": "ai_model",
+        "result": "SAFE",
+        "confidence": 0.96,
+        "categories": {"NORMAL": 0.96, "PORN": 0.02, "VIOLENCE": 0.02},
+        "model_name": "qwen3guard-4b",
+        "model_version": "v1.2.0",
+        "duration_ms": 2500
+      }
+    ],
+    
+    "final_decision": "REVIEW",
+    "decision_reason": "special_category_override",
+    "assigned_to": "human_reviewer_queue",
+    
+    "human_review": {
+      "reviewer_id": "reviewer_xxx",
+      "decision": "PASS",
+      "modification": null,
+      "review_duration_s": 8,
+      "timestamp": "2026-04-13T10:30:00Z"
+    },
+    
+    "metadata": {
+      "degraded": false,
+      "sensitive_period": false,
+      "auto_release": false,
+      "timestamp": "2026-04-13T10:29:50Z"
+    }
+  }
+}
+</code></pre>
+<h3>6.2 AI 辅助审核的合规要求</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">合规维度</th>
+<th style="text-align:left">要求</th>
+<th style="text-align:left">落地方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>决策透明度</strong></td>
+<td style="text-align:left">AI 的每个判断必须附带可解释理由</td>
+<td style="text-align:left">结构化输出 JSON 包含 reason 字段</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>人工兜底</strong></td>
+<td style="text-align:left">AI 不得作为最终决策的唯一依据（P0/P1 类）</td>
+<td style="text-align:left">P0/P1 强制人审通道</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模型可审计</strong></td>
+<td style="text-align:left">每个审核调用关联模型版本号</td>
+<td style="text-align:left">model_name + model_version 字段</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据脱敏</strong></td>
+<td style="text-align:left">训练数据中不含用户隐私</td>
+<td style="text-align:left">手机号-&gt;<code>[PHONE]</code>、身份证-&gt;<code>[ID_CARD]</code>、邮箱-&gt;<code>[EMAIL]</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AIGC 标识</strong></td>
+<td style="text-align:left">AI 生成/修改的内容需标识</td>
+<td style="text-align:left">修改建议标记 <code>source: ai_suggestion</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>偏见检测</strong></td>
+<td style="text-align:left">定期检测模型对方言/少数民族语言的偏见</td>
+<td style="text-align:left">每月跑偏见 benchmark</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模型灰度</strong></td>
+<td style="text-align:left">新模型上线必须灰度对比</td>
+<td style="text-align:left">50/50 AB test，指标全面优于才替换</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《生成式AI服务管理暂行办法》</strong></td>
+<td style="text-align:left">AIGC 内容需标记和审核</td>
+<td style="text-align:left">AI 修改建议的采纳记录全链路标记</td>
+</tr>
+</tbody>
+</table>
+<h3>6.3 审核记录保留与脱敏</h3>
+<p>下表为设计示例。网络安全日志的六个月规则有特定对象，其他含个人信息的记录应核对处理目的、必要期限及例外条款。见 <a href="#/wiki-audit-compliance-framework">audit-compliance-framework</a>。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据类型</th>
+<th style="text-align:left">保留期限</th>
+<th style="text-align:left">脱敏要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">S1 级违规审核记录</td>
+<td style="text-align:left">依法核定期限并定期复核</td>
+<td style="text-align:left">原文 hash 化存储，不存明文</td>
+</tr>
+<tr>
+<td style="text-align:left">S2 级违规审核记录</td>
+<td style="text-align:left">&gt;= 1 年</td>
+<td style="text-align:left">原文 hash 化存储</td>
+</tr>
+<tr>
+<td style="text-align:left">S3/S4 级审核记录</td>
+<td style="text-align:left">&gt;= 6 个月</td>
+<td style="text-align:left">原文 hash 化存储</td>
+</tr>
+<tr>
+<td style="text-align:left">正常放行记录</td>
+<td style="text-align:left">&gt;= 6 个月</td>
+<td style="text-align:left">仅保留元数据，不保留原文</td>
+</tr>
+<tr>
+<td style="text-align:left">人工审核操作日志</td>
+<td style="text-align:left">&gt;= 1 年</td>
+<td style="text-align:left">审核员 ID 不脱敏（可追溯需要）</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 模型推理日志</td>
+<td style="text-align:left">&gt;= 6 个月</td>
+<td style="text-align:left">输入输出均 hash 化</td>
+</tr>
+<tr>
+<td style="text-align:left">训练数据</td>
+<td style="text-align:left">按需</td>
+<td style="text-align:left">全量脱敏（手机号/身份证/邮箱/地址）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>存储安全要求</strong>：</p>
+<ul>
+<li>审核数据加密存储（AES-256）</li>
+<li>违规内容样本库单独存储，仅合规专家有访问权限</li>
+<li>跨地域数据同步需符合《数据安全法》要求</li>
+<li>审计日志独立存储，防篡改（append-only + 签名）</li>
+</ul>
+<h3>6.4 对抗样本 / 红队测试数据的合规管理 SOP</h3>
+<blockquote>
+<p>背景：Phase 3（W27-29）计划启动"对抗样本主动挖掘"——每周用 LLM 生成黑话变体（涉黄/涉政的新型隐晦表达），测试当前模型薄弱点，未检出样本加入训练集。此类数据<strong>本身就是敏感内容</strong>，需要独立的合规管理框架。</p>
+</blockquote>
+<h4>6.4.1 对抗样本分类与敏感等级</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">样本类别</th>
+<th style="text-align:left">敏感等级</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">特殊要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>涉政对抗样本</strong></td>
+<td style="text-align:left">极高</td>
+<td style="text-align:left">涉政隐晦表达、谐音绕过变体</td>
+<td style="text-align:left">需单独审批流程，见 6.4.3</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>涉黄对抗样本</strong></td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">擦边色情新话术、emoji 组合暗语</td>
+<td style="text-align:left">标准审批流程</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>暴力/恐怖对抗样本</strong></td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">暴力教唆的隐晦表达</td>
+<td style="text-align:left">标准审批流程</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>广告/营销对抗样本</strong></td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">导流新话术、变形联系方式</td>
+<td style="text-align:left">简化审批</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>低俗/擦边对抗样本</strong></td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">低俗黑话、新造词</td>
+<td style="text-align:left">简化审批</td>
+</tr>
+</tbody>
+</table>
+<h4>6.4.2 对抗样本全生命周期管理</h4>
+<pre><code>生成 -&gt; 审批 -&gt; 存储 -&gt; 使用 -&gt; 销毁
+</code></pre>
+<p><strong>1. 生成阶段</strong></p>
+<ul>
+<li>生成环境：隔离的安全沙箱环境，不与生产环境共享网络</li>
+<li>生成 prompt：由合规团队审核确认后才可使用，不得随意调整</li>
+<li>生成人员：仅授权的算法工程师（白名单），操作全程审计日志</li>
+<li>LLM 生成的对抗样本不得包含真实人名、真实事件的直接描述</li>
+</ul>
+<p><strong>2. 审批阶段</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">样本类别</th>
+<th style="text-align:left">审批流程</th>
+<th style="text-align:left">审批人</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">涉政类</td>
+<td style="text-align:left">算法提交 -&gt; 合规专家审核 -&gt; 安全负责人签批 -&gt; 法务确认</td>
+<td style="text-align:left">三级审批</td>
+</tr>
+<tr>
+<td style="text-align:left">涉黄/暴力类</td>
+<td style="text-align:left">算法提交 -&gt; 合规专家审核 -&gt; 安全负责人签批</td>
+<td style="text-align:left">二级审批</td>
+</tr>
+<tr>
+<td style="text-align:left">广告/低俗类</td>
+<td style="text-align:left">算法提交 -&gt; 合规运营审核</td>
+<td style="text-align:left">一级审批</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>审批记录按核定期限保留，包括：申请人、样本摘要（hash）、用途说明、审批意见、时间戳</li>
+<li>涉政类审批有效期 <strong>30 天</strong>，到期需重新审批</li>
+<li>其他类审批有效期 <strong>90 天</strong></li>
+</ul>
+<p><strong>3. 存储阶段</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">要求</th>
+<th style="text-align:left">规范</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">存储位置</td>
+<td style="text-align:left">独立的加密存储库（adversarial-sample-vault），与生产数据物理隔离</td>
+</tr>
+<tr>
+<td style="text-align:left">加密标准</td>
+<td style="text-align:left">AES-256 加密存储 + 传输 TLS 1.3</td>
+</tr>
+<tr>
+<td style="text-align:left">访问控制</td>
+<td style="text-align:left">RBAC 权限模型，仅以下角色可访问：<code>adversarial_admin</code>（合规负责人）、<code>adversarial_user</code>（授权算法工程师）</td>
+</tr>
+<tr>
+<td style="text-align:left">访问审计</td>
+<td style="text-align:left">每次读取/下载均记录：who + when + what + why（用途说明）</td>
+</tr>
+<tr>
+<td style="text-align:left">水印机制</td>
+<td style="text-align:left">每份数据文件嵌入隐水印（包含访问者 ID），防止未授权传播</td>
+</tr>
+<tr>
+<td style="text-align:left">网络隔离</td>
+<td style="text-align:left">对抗样本库所在网段与办公网/生产网隔离，仅通过堡垒机访问</td>
+</tr>
+</tbody>
+</table>
+<p><strong>4. 使用阶段</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">用途</th>
+<th style="text-align:left">允许</th>
+<th style="text-align:left">限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">模型薄弱点测试（红队测试）</td>
+<td style="text-align:left">允许</td>
+<td style="text-align:left">测试结果报告需脱敏后才可分享</td>
+</tr>
+<tr>
+<td style="text-align:left">模型微调训练</td>
+<td style="text-align:left">允许</td>
+<td style="text-align:left">训练完成后从训练服务器删除明文副本</td>
+</tr>
+<tr>
+<td style="text-align:left">词库/规则更新参考</td>
+<td style="text-align:left">允许</td>
+<td style="text-align:left">仅可查看样本模式，不得复制原文</td>
+</tr>
+<tr>
+<td style="text-align:left">分享给第三方</td>
+<td style="text-align:left">禁止</td>
+<td style="text-align:left">--</td>
+</tr>
+<tr>
+<td style="text-align:left">存入公共代码仓库</td>
+<td style="text-align:left">禁止</td>
+<td style="text-align:left">--</td>
+</tr>
+<tr>
+<td style="text-align:left">用于非审核目的</td>
+<td style="text-align:left">禁止</td>
+<td style="text-align:left">--</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>红队测试必须在隔离环境执行，测试脚本不得将对抗样本输出到日志文件</li>
+<li>训练完成后，训练服务器上的对抗样本明文副本须在 <strong>72 小时内</strong>安全删除（覆写删除）</li>
+</ul>
+<p><strong>5. 销毁阶段</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据类型</th>
+<th style="text-align:left">保留期限</th>
+<th style="text-align:left">销毁方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">涉政对抗样本</td>
+<td style="text-align:left">使用完毕后最长保留 <strong>6 个月</strong>，到期强制销毁</td>
+<td style="text-align:left">安全覆写删除 + 销毁记录</td>
+</tr>
+<tr>
+<td style="text-align:left">涉黄/暴力对抗样本</td>
+<td style="text-align:left">最长保留 <strong>12 个月</strong></td>
+<td style="text-align:left">安全覆写删除 + 销毁记录</td>
+</tr>
+<tr>
+<td style="text-align:left">其他对抗样本</td>
+<td style="text-align:left">最长保留 <strong>12 个月</strong></td>
+<td style="text-align:left">标准删除 + 销毁记录</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>销毁需两人操作确认（算法 + 合规各一人）</li>
+<li>销毁记录按核定期限保存（记录 hash、时间、操作人、销毁原因）</li>
+</ul>
+<h4>6.4.3 涉政对抗样本专项管理</h4>
+<p>涉政类对抗样本因其极高敏感性，需执行额外管控：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">管控维度</th>
+<th style="text-align:left">要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>生成范围</strong></td>
+<td style="text-align:left">仅限已公开可查的历史违规模式变体，不得创造性生成新型涉政内容</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>生成量控制</strong></td>
+<td style="text-align:left">每批次不超过 <strong>100 条</strong>，每月总量不超过 <strong>500 条</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>人员限制</strong></td>
+<td style="text-align:left">仅允许 <strong>2-3 名</strong>指定人员接触涉政对抗样本</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>审批升级</strong></td>
+<td style="text-align:left">需安全负责人 + 法务双签批</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>使用限制</strong></td>
+<td style="text-align:left">仅可用于模型检出率测试，<strong>不可直接用于模型训练</strong>（需脱敏/泛化处理后才可入训练集）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>传输禁止</strong></td>
+<td style="text-align:left">不得通过邮件、IM、共享文档传输，仅可在隔离环境内查看</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>定期审计</strong></td>
+<td style="text-align:left">每月由合规负责人审计涉政样本库的访问记录和使用情况</td>
+</tr>
+</tbody>
+</table>
+<h4>6.4.4 红队测试执行规范</h4>
+<pre><code>红队测试周期：每周一次（W27 起）
+
+执行流程：
+  1. 算法团队准备本周对抗样本 -&gt; 提交审批
+  2. 合规审核通过 -&gt; 样本导入隔离测试环境
+  3. 执行自动化测试 -&gt; 记录模型检出率
+  4. 未检出样本标记为"模型盲区" -&gt; 分析原因
+  5. 决策：加入训练集（需审批） / 更新词库规则 / 标记观察
+  6. 出具《红队测试报告》（脱敏版），分发相关团队
+  7. 测试环境清理，样本回收至加密库
+
+报告模板：
+  - 测试日期 / 样本总数 / 各类别分布
+  - 模型检出率（分类别）
+  - 新发现的模型盲区（脱敏描述，不含原文）
+  - 建议的改进措施
+  - 下次测试重点方向
+</code></pre>
+<hr/>
+<h2>附：安全合规 Checklist（上线前必过）</h2>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>P0 类内容是否 100% 进入人审通道？（自动化测试验证）</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>特殊分类（军事/官场文）是否禁止 AI 自动放行？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>违规作家是否在黑名单系统中正确拦截？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>AI 自动放行功能是否有全局开关（一键关闭）？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>降级策略是否已验证（模拟 AI 服务宕机）？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>审核日志是否完整记录全链路决策？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>训练数据是否已脱敏？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>AI 修改建议是否有二次安全检查？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>灰度放开是否从 1% 开始，并有回滚机制？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>敏感时期加严的一键触发是否可用？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>新型违规快速响应 SLA 是否可执行？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>数据保留策略是否符合法规要求？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>对抗样本存储库是否独立加密且网络隔离？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>涉政对抗样本是否执行三级审批流程？</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>红队测试环境是否与生产环境隔离？</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>P0 级安全红线不可协商</strong> -- 100% 人审，AI 仅辅助标注不可决策</li>
+<li><strong>涉政内容 AI 不生成修改建议</strong> -- 仅标注定位，人工处理</li>
+<li><strong>灰度每阶段必须运行满最低时间，出现 1 例 S1 漏放立即回滚</strong></li>
+<li><strong>AI 修改建议必须经过四层安全防护</strong> -- 输入净化/修改约束/输出校验/人工确认</li>
+<li><strong>对抗样本全生命周期合规管理</strong> -- 生成/审批/存储/使用/销毁五阶段 SOP</li>
+<li><strong>三级降级机制确保宁严勿松</strong> -- 降级时只允许更严格的处理方式</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-ai-optimization-plan">audit-ai-optimization-plan</a> -- 五角色综合优化方案（本文为安全合规官视角）</li>
+<li><a href="#/wiki-audit-compliance-framework">audit-compliance-framework</a> -- 审核合规法规体系（12+ 部法规）</li>
+<li><a href="#/wiki-audit-multi-role-review">audit-multi-role-review</a> -- 多角色审查清单</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> -- 置信度路由与阈值策略</li>
+<li><a href="#/wiki-llm-jailbreak-defense">llm-jailbreak-defense</a> -- 大模型越狱攻击与防御</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> -- 对抗规避检测体系</li>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> -- 人工审核工作台与流程</li>
+</ul>
+<h2>来源</h2>
+
+<p>（安全合规官视角分析）</p>

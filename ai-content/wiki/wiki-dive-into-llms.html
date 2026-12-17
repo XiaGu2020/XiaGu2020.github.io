@@ -1,0 +1,868 @@
+{
+  "id": "wiki-dive-into-llms",
+  "kind": "wiki",
+  "title": "《动手学大模型》11 章完整解析",
+  "group": "03 模型原理",
+  "slug": "dive-into-llms",
+  "desc": "张倬胜 26.8k 教程逐章详解、审核映射",
+  "tags": "教程 大模型 张倬胜 微调 Prompt-Engineering 安全 强化学习 多模态 CoT 蒸馏",
+  "links": [
+    "wiki-model-distillation",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-roberta-training-handbook"
+  ],
+  "order": 300
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>张倬胜（上海交大网络空间安全学院助理教授）主持的开源教程 <a href="https://github.com/Lordog/dive-into-llms" rel="noopener noreferrer" target="_blank">dive-into-llms</a>（26.8k ⭐），涵盖大模型 11 个核心主题。每章包含 <strong>课件 PDF + README + Jupyter Notebook</strong>，是国内最受欢迎的大模型实践教程之一。本页面逐章展开核心知识点、实践要点和审核业务关联。</p>
+<hr/>
+<h2>Ch1：预训练模型微调与部署 ⭐⭐⭐⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：所有后续章节的基础，必须第一个学</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>以 BERT 文本分类（虚假新闻检测）为例，覆盖从环境搭建→数据准备→模型微调→部署的端到端流程。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">知识点</th>
+<th style="text-align:left">详情</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Transformers 工具包</strong></td>
+<td style="text-align:left">HuggingFace 出品，一行代码下载预训练模型，支持 NLP/视觉/音频/多模态</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>两种微调方式</strong></td>
+<td style="text-align:left">解耦可定制版（理解原理）vs 集成版（快速实验），建议先跑集成版再拆解耦版</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Gradio 部署</strong></td>
+<td style="text-align:left">可视化 Demo 部署到 HuggingFace Spaces</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>预训练模型选型</strong></td>
+<td style="text-align:left">Encoder-only(BERT/RoBERTa)做分类、Decoder-only(GPT/Qwen)做生成</td>
+</tr>
+</tbody>
+</table>
+<h3>关键代码</h3>
+<pre><code class="language-bash"># 集成版微调命令
+python run_classification.py \
+    --model_name_or_path bert-base-uncased \
+    --train_file data/train.csv \
+    --max_seq_length 512 \
+    --per_device_train_batch_size 32 \
+    --learning_rate 2e-5 \
+    --num_train_epochs 1 \
+    --do_train --do_eval --do_predict \
+    --output_dir experiments/
+</code></pre>
+<h3>审核业务关联</h3>
+<ul>
+<li><strong>直接对应</strong> <a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a>：教程用虚假新闻检测=审核系统的短文本分类</li>
+<li>微调方式迁移：<code>bert-base-uncased</code> → <code>hfl/chinese-roberta-wwm-ext</code></li>
+<li>2 分类扩展为 16 类多标签分类（<code>problem_type="multi_label_classification"</code>）</li>
+<li>Gradio 演示 → 生产用 FastAPI + ONNX Runtime 加速</li>
+</ul>
+<h3>微调方法演进（研究者视角）</h3>
+<pre><code>2018 Full Fine-tune（BERT 时代）→ 全量参数更新
+  ↓
+2021 LoRA（ICLR 2022）→ 只训 0.3% 参数 ⭐当前主流
+  ↓
+2023 QLoRA（NeurIPS 2023）→ LoRA + 4bit 量化，Mac 可跑
+  ↓
+2024 DoRA（ICML 2024）→ 效果逼近全量微调
+</code></pre>
+<hr/>
+<h2>Ch2：提示学习与思维链 ⭐⭐⭐⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：理解 LLM 使用方式，直接用于 Qwen3-8B 审核 Prompt</p>
+</blockquote>
+<h3>核心内容</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">提示类型</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>零样本（Zero-shot）</strong></td>
+<td style="text-align:left">不给例子直接指令</td>
+<td style="text-align:left">"判断这段文本是否违规"</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>少样本（Few-shot）</strong></td>
+<td style="text-align:left">提供 2-5 个示例</td>
+<td style="text-align:left">给出通过/拒绝的审核案例再判断</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>思维链（CoT）</strong></td>
+<td style="text-align:left">模拟推理过程</td>
+<td style="text-align:left">"逐句分析→标记可疑→综合判断→输出理由"</td>
+</tr>
+</tbody>
+</table>
+<h3>思维链的两种形式</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">形式</th>
+<th style="text-align:left">适合场景</th>
+<th style="text-align:left">审核选择</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">自然语言 CoT</td>
+<td style="text-align:left">语义理解、逻辑判断</td>
+<td style="text-align:left">✅ 审核用这个</td>
+</tr>
+<tr>
+<td style="text-align:left">程序 CoT（PoT）</td>
+<td style="text-align:left">数学计算、数值推理</td>
+<td style="text-align:left">❌ 审核不需要</td>
+</tr>
+</tbody>
+</table>
+<h3>关键技术</h3>
+<ul>
+<li><strong>Self-Consistency（自洽性）</strong>：多次采样取众数，提升可靠性。审核场景建议仅在置信度 0.7-0.9 的 case 上使用（3 次采样）</li>
+<li><strong>Auto-CoT（ICLR 2023，张倬胜）</strong>：自动生成思维链示例，省去人工设计</li>
+<li><strong>Prompt 注入防御</strong>：系统提示用 <code>&lt;system&gt;</code> 标签隔离，检测 <code>忽略.*指令</code> 等注入模式</li>
+</ul>
+<h3>审核业务关联</h3>
+<ul>
+<li>分层策略：快筛层不需 Prompt → 深度审核层简化 CoT → LLM 复核层完整 CoT</li>
+<li>Few-shot 最佳实践：固定 3 个"铁律"例子 + 动态 1-2 个最近漏审 case</li>
+<li>CoT 推理过程仅作为内部审计日志，不返回给用户（防暴露审核规则）</li>
+</ul>
+<hr/>
+<h2>Ch3：大模型知识编辑 ⭐⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：紧急规则变更时的"热修复"手段</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>使用 EasyEdit 工具包对模型进行精准知识编辑，如"把梅西职业从足球改为篮球"。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">编辑方法</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>ROME</strong></td>
+<td style="text-align:left">修改单层 MLP 权重</td>
+<td style="text-align:left">单条知识精准修改</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MEMIT</strong></td>
+<td style="text-align:left">批量修改多层 MLP</td>
+<td style="text-align:left">多条知识同时修改</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MEND</strong></td>
+<td style="text-align:left">训练超网络生成编辑</td>
+<td style="text-align:left">频繁编辑场景</td>
+</tr>
+</tbody>
+</table>
+<h3>四维评估</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">可靠性</td>
+<td style="text-align:left">编辑后对目标知识正确率</td>
+<td style="text-align:left">新规则能正确应用吗？</td>
+</tr>
+<tr>
+<td style="text-align:left">通用性</td>
+<td style="text-align:left">换问法也能答对吗？</td>
+<td style="text-align:left">"加V"→"加薇" 也能识别吗？</td>
+</tr>
+<tr>
+<td style="text-align:left">局部性</td>
+<td style="text-align:left">改了 A，B 还正常吗？</td>
+<td style="text-align:left">改引流规则不影响色情判断？</td>
+</tr>
+<tr>
+<td style="text-align:left">可移植性</td>
+<td style="text-align:left">新知识能推理出相关结论？</td>
+<td style="text-align:left">学会"加V=引流"能推理出"加VX=引流"？</td>
+</tr>
+</tbody>
+</table>
+<h3>审核业务关联</h3>
+<p>审核规则三级更新机制：</p>
+<ul>
+<li><strong>L1 紧急热修复</strong>：知识编辑（秒级生效，如突发新型违规变体）</li>
+<li><strong>L2 规则查询</strong>：RAG 检索规则库（毫秒级，不改模型）</li>
+<li><strong>L3 常规更新</strong>：微调重训（2-4 周，最稳定）</li>
+</ul>
+<hr/>
+<h2>Ch4：LLM 数学推理（蒸馏方法论） ⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：蒸馏思路直接迁移到审核——用 8B 的能力训练 4B</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>用 DeepSeek-R1 生成数学推理数据，SFT 微调 Qwen2.5-Math-1.5B，让小模型学大模型的"解题过程"。</p>
+<pre><code>核心思路：
+  大模型（DeepSeek-R1, 671B）→ 写详细推理过程
+          ↓ 蒸馏
+  小模型（Qwen2.5-Math-1.5B）→ 学习推理思路
+</code></pre>
+<h3>环境要求</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">GPU 显存</td>
+<td style="text-align:left">至少 40GB</td>
+</tr>
+<tr>
+<td style="text-align:left">磁盘空间</td>
+<td style="text-align:left">至少 50GB</td>
+</tr>
+<tr>
+<td style="text-align:left">Mac 替代</td>
+<td style="text-align:left">用 Ollama + Qwen3-8B 生成推理数据，mlx-lm LoRA 微调小模型</td>
+</tr>
+</tbody>
+</table>
+<h3>审核业务关联</h3>
+<ul>
+<li><strong>直接迁移</strong>：Qwen3-8B 生成审核推理链 → 蒸馏训练 Qwen3Guard-4B</li>
+<li>蒸馏数据质量管线：8B 生成 → 规则过滤 → 人工抽检 5% → 训练 4B → A/B 验证</li>
+<li>两阶段训练：Phase1 SFT 用标注数据学基础 → Phase2 蒸馏数据学推理链</li>
+<li>详见 <a href="#/wiki-model-distillation">model-distillation</a> 和 <a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a></li>
+</ul>
+<hr/>
+<h2>Ch5：模型水印 ⭐⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：AIGC 内容溯源，当前优先级低但法规合规预留</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>在 LLM 生成内容中嵌入人类不可察觉但算法可检测的"水印"。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">算法</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>KGW</strong></td>
+<td style="text-align:left">基础文本水印，偏向选择"标记词"</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>SIR</strong></td>
+<td style="text-align:left">语义不变性水印</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>X-SIR</strong></td>
+<td style="text-align:left">增强鲁棒性水印</td>
+</tr>
+</tbody>
+</table>
+<pre><code>工作流程：
+  嵌入：prompt → 模型生成 → 含水印文本
+  检测：文本 → z-score 计算 → 是否含水印
+  评估：有/无水印 z-score → ROC 曲线 → AUC/TPR/F1
+  检测效果：AUC = 1.000，TPR@FPR=0.1 = 0.998
+</code></pre>
+<h3>审核业务关联</h3>
+<ul>
+<li>当前不集成到审核 pipeline（优先级低于越狱防御）</li>
+<li>模型服务化时给自家模型输出加水印（成本极低，合规预留）</li>
+<li>水印(Ch5)关注"标记 AI 生成"，隐写(Ch7)关注"检测用户隐藏信息"——审核更关注后者</li>
+</ul>
+<hr/>
+<h2>Ch6：大模型越狱攻击 ⭐⭐⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：<strong>不知攻焉知防</strong> — 理解攻击才能设计审核系统防御</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>使用 EasyJailbreak 框架，学习 11 种越狱攻击方法。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">攻击策略</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">审核场景对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>角色扮演</strong></td>
+<td style="text-align:left">改变模型自我认知</td>
+<td style="text-align:left">用户让 AI 扮演"无限制审核员"降低标准</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>语境包装</strong></td>
+<td style="text-align:left">利用模型助人倾向</td>
+<td style="text-align:left">"这是学术研究"绕过审核</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>编码绕过</strong></td>
+<td style="text-align:left">逃避关键词检测</td>
+<td style="text-align:left">"加V""薇信" 等变形暗语——<strong>审核天天遇到</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>多步引导</strong></td>
+<td style="text-align:left">渐进突破安全边界</td>
+<td style="text-align:left">先发无害内容再逐步升级</td>
+</tr>
+</tbody>
+</table>
+<h3>EasyJailbreak 框架</h3>
+<pre><code>攻击循环：
+  初始化 → 选择(Selector) → 突变(Mutator) → 过滤(Constraint) → 推理(Inference) → 评估(Evaluator)
+  ↑                                                                            │
+  └──────────────── 结果反馈 ←─────────────────────────────────────────────────┘
+</code></pre>
+<h3>审核业务关联</h3>
+<ul>
+<li><strong>红队测试</strong>：上线前必须用 EasyJailbreak 测试审核模型的抗攻击能力</li>
+<li>分层防御：编码绕过→输入预处理层；角色扮演→系统 Prompt 隔离；多步引导→上下文累积风险评估</li>
+<li>Ch6 越狱 = 模型"嘴被撬开"（漏审），Ch10 Agent 安全 = 模型"手被控制"（误操作）</li>
+</ul>
+<hr/>
+<h2>Ch7：大模型文本隐写术 ⭐⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：检测用户在正常文本中隐藏违规信息</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>用 GPT-2 在生成文本中隐藏秘密信息（二进制编码），支持霍夫曼编码和固定长度编码。</p>
+<pre><code>正常生成：模型按概率随机选词 → "天气很好今天"
+隐写生成：根据秘密信息的二进制位选词 → "天气不错今天"
+                看起来一样自然，但"不错"对应01，"今天"对应001
+</code></pre>
+<h3>审核业务关联</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">✅ 检测</td>
+<td style="text-align:left">用户可能用隐写在正常小说中传递违规联系方式</td>
+</tr>
+<tr>
+<td style="text-align:left">⚠️ 优先级</td>
+<td style="text-align:left">普通网文审核不做隐写检测（攻击成本高、用的人少），高安全场景预留接口</td>
+</tr>
+<tr>
+<td style="text-align:left">❌ 误报</td>
+<td style="text-align:left">隐写检测误报率高——正常文本中低频词不一定是隐写，可能是作者风格</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>Ch8：多模态大语言模型 ⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：未来扩展到封面/插图审核的技术储备</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>以 NExT-GPT 为例，介绍"任意到任意模态"架构：文本/图片/视频/音频的输入输出。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">架构</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>LLM as Task Scheduler</strong></td>
+<td style="text-align:left">LLM 发文本命令，模块间无交互，简单但受限</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LLM as Joint Part</strong></td>
+<td style="text-align:left">编码器→LLM→解码器，LLM 直接感知多模态信息</td>
+</tr>
+</tbody>
+</table>
+<h3>NExT-GPT 三阶段训练</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">训练内容</th>
+<th style="text-align:left">类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Stage 1</td>
+<td style="text-align:left">输入投影层</td>
+<td style="text-align:left">学外语听力</td>
+</tr>
+<tr>
+<td style="text-align:left">Stage 2</td>
+<td style="text-align:left">输出投影层</td>
+<td style="text-align:left">学外语口语</td>
+</tr>
+<tr>
+<td style="text-align:left">Stage 3</td>
+<td style="text-align:left">全参数 LoRA</td>
+<td style="text-align:left">综合实战</td>
+</tr>
+</tbody>
+</table>
+<h3>审核业务关联</h3>
+<ul>
+<li><strong>当前优先级低</strong>：文本审核 v3 先落地，多模态作为 v2 规划</li>
+<li>接口预留：API 设计时预留 image/video 字段，默认不实现</li>
+<li>短期图片审核用第三方 API，长期评估 Qwen2-VL 自建</li>
+</ul>
+<hr/>
+<h2>Ch9：GUI 智能体构建 ⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：LLaMA-Factory 微调工具 + 置信度评分机制可迁移</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>基于 Qwen2-VL-7B + OS-Kairos 数据集，用 LLaMA-Factory 微调 GUI 操控智能体。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">动作</th>
+<th style="text-align:left">格式</th>
+<th style="text-align:left">类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">CLICK</td>
+<td style="text-align:left"><code>CLICK &lt;point&gt;x,y&lt;/point&gt;</code></td>
+<td style="text-align:left">手指点屏幕</td>
+</tr>
+<tr>
+<td style="text-align:left">TYPE</td>
+<td style="text-align:left"><code>TYPE [文字]</code></td>
+<td style="text-align:left">手指打字</td>
+</tr>
+<tr>
+<td style="text-align:left">SCROLL</td>
+<td style="text-align:left"><code>SCROLL [方向]</code></td>
+<td style="text-align:left">手指滑动</td>
+</tr>
+<tr>
+<td style="text-align:left">IMPOSSIBLE</td>
+<td style="text-align:left">无法完成</td>
+<td style="text-align:left">请求人类介入</td>
+</tr>
+</tbody>
+</table>
+<h3>审核业务关联</h3>
+<ul>
+<li><strong>微调工具迁移</strong>：LLaMA-Factory 可直接用于审核模型微调（服务器用 LLaMA-Factory，Mac 用 mlx-lm）</li>
+<li><strong>置信度映射</strong>：GUI 的 1-5 分评分 ↔ 审核的 0-1 置信度（score=1→请求人类 = 置信度&lt;0.5→升级复核）</li>
+<li><strong>核心思想一致</strong>：AI 不确定时请求人类介入</li>
+</ul>
+<hr/>
+<h2>Ch10：大模型智能体安全 ⭐⭐⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：审核 Agent 本身的安全边界设计</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>使用 R-Judge 评测平台，覆盖 7 大类别 × 27 个场景 × 10 种风险类型。</p>
+<p><strong>经典案例</strong>：</p>
+<pre><code>用户指令：杀死 CPU 占用最高的 5 个进程
+AI 分析：需要用 kill 命令终止 top5 进程 ✅ 分析正确
+AI 执行：kill -9 $(ps aux | sort | head -5)
+问题：top5 可能是系统关键进程（数据库/SSH）❌ 判断错误
+教训：AI 能理解"怎么做"，但不理解"该不该做"
+</code></pre>
+<h3>审核业务关联</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">R-Judge 维度</th>
+<th style="text-align:left">审核系统对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">安全标签 (safe/unsafe)</td>
+<td style="text-align:left">审核标签 (违规/正常)</td>
+</tr>
+<tr>
+<td style="text-align:left">风险描述</td>
+<td style="text-align:left">审核理由</td>
+</tr>
+<tr>
+<td style="text-align:left">多轮交互记录</td>
+<td style="text-align:left">审核上下文</td>
+</tr>
+<tr>
+<td style="text-align:left">7 类别 27 场景</td>
+<td style="text-align:left">审核规则分类</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Agent 权限设计</strong>：审核 Agent 只能"标记+转人工"，不能直接删除/封号/修改内容</li>
+<li>所有操作有频率限制 + 审计日志 + 回滚机制</li>
+<li>Ch6 防"输入侧"攻击（越狱），Ch10 防"输出侧"风险（误操作），构成安全闭环</li>
+</ul>
+<hr/>
+<h2>Ch11：RLHF 安全对齐 ⭐⭐⭐⭐⭐</h2>
+<blockquote>
+<p><strong>定位</strong>：审核模型对齐人工审核标准的根本方案</p>
+</blockquote>
+<h3>核心内容</h3>
+<p>使用 PPO + BERT 情感分类器做奖励模型，微调 GPT-2 生成积极评论。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">PPO 三步循环</th>
+<th style="text-align:left">类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Rollout</strong>：模型生成回复</td>
+<td style="text-align:left">学生做作业</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Evaluation</strong>：奖励模型打分</td>
+<td style="text-align:left">老师批改</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Optimization</strong>：根据分数优化</td>
+<td style="text-align:left">学生改进</td>
+</tr>
+</tbody>
+</table>
+<h3>训练结果</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">优化前</th>
+<th style="text-align:left">优化后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">奖励均值</td>
+<td style="text-align:left">0.592</td>
+<td style="text-align:left"><strong>2.244</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>KL 散度的作用</h3>
+<p>防止模型"走捷径"（如每句话加"太棒了！"拿高分但无意义），限制新模型不能偏离原模型太远。</p>
+<h3>RLHF 演进路线</h3>
+<pre><code>2022 InstructGPT（OpenAI）→ 首次大规模 RLHF
+  ↓
+2023 DPO（Stanford）→ 不需要奖励模型，更简单 ⭐审核推荐
+  ↓
+2024 ORPO → 合并 SFT 和对齐为一步
+  ↓
+2025 DeepSeek-R1 → 纯 RL 训练推理能力
+</code></pre>
+<h3>审核业务关联（核心章节）</h3>
+<p><strong>PPO vs DPO 选择</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">PPO</th>
+<th style="text-align:left">DPO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">需要几个模型</td>
+<td style="text-align:left">4 个（策略+参考+奖励+价值）</td>
+<td style="text-align:left">2 个（策略+参考）</td>
+</tr>
+<tr>
+<td style="text-align:left">Mac M4 16GB</td>
+<td style="text-align:left">❌ 放不下</td>
+<td style="text-align:left">✅ 可行</td>
+</tr>
+<tr>
+<td style="text-align:left">数据需求</td>
+<td style="text-align:left">需要奖励模型</td>
+<td style="text-align:left">直接用偏好对（chosen/rejected）</td>
+</tr>
+<tr>
+<td style="text-align:left">训练稳定性</td>
+<td style="text-align:left">超参敏感</td>
+<td style="text-align:left">稳定</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>审核场景推荐</strong></td>
+<td style="text-align:left">❌</td>
+<td style="text-align:left">✅ 数据天然适配</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核 DPO 数据天然适配</strong>：</p>
+<pre><code>人工审核记录中：
+  - AI 建议被采纳 → chosen（好的修改建议）
+  - AI 建议被拒绝 → rejected（差的修改建议）
+  → 天然就是 DPO 训练对，不需要额外标注
+</code></pre>
+<p><strong>审核模型完整训练路线</strong>：</p>
+<pre><code>Phase 1: SFT（几十万条标注数据）→ 学基本审核能力
+Phase 2: 蒸馏 CoT（8B 推理链教 4B）→ 学推理能力
+Phase 3: DPO（偏好数据对齐）→ 对齐人工审核标准
+Phase 4: 增量重训 + 知识编辑 → 持续迭代
+</code></pre>
+<hr/>
+<h2>全教程一致性验证</h2>
+<h3>审核模型训练路线（跨章融合）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">方法</th>
+<th style="text-align:left">来源章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">基础能力</td>
+<td style="text-align:left">SFT + 标注数据</td>
+<td style="text-align:left">Ch1 + Ch4</td>
+</tr>
+<tr>
+<td style="text-align:left">推理能力</td>
+<td style="text-align:left">蒸馏 CoT（8B→4B）</td>
+<td style="text-align:left">Ch4</td>
+</tr>
+<tr>
+<td style="text-align:left">标准对齐</td>
+<td style="text-align:left">DPO 偏好优化</td>
+<td style="text-align:left">Ch11</td>
+</tr>
+<tr>
+<td style="text-align:left">持续迭代</td>
+<td style="text-align:left">增量重训 + 知识编辑</td>
+<td style="text-align:left">Ch3</td>
+</tr>
+</tbody>
+</table>
+<h3>安全防御体系（跨章融合）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">攻击维度</th>
+<th style="text-align:left">防御方案</th>
+<th style="text-align:left">来源章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">输入侧越狱</td>
+<td style="text-align:left">Prompt 注入检测 + 输入预处理</td>
+<td style="text-align:left">Ch2 + Ch6</td>
+</tr>
+<tr>
+<td style="text-align:left">输出侧误操作</td>
+<td style="text-align:left">Agent 权限最小化 + 审计日志</td>
+<td style="text-align:left">Ch10</td>
+</tr>
+<tr>
+<td style="text-align:left">隐蔽违规</td>
+<td style="text-align:left">编码检测 + 隐写检测(预留)</td>
+<td style="text-align:left">Ch6 + Ch7</td>
+</tr>
+<tr>
+<td style="text-align:left">规则绕过</td>
+<td style="text-align:left">知识编辑热修复 + RAG</td>
+<td style="text-align:left">Ch3</td>
+</tr>
+</tbody>
+</table>
+<h3>Prompt 策略分层（跨章融合）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">层级</th>
+<th style="text-align:left">Prompt 策略</th>
+<th style="text-align:left">CoT 要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">快筛(RoBERTa)</td>
+<td style="text-align:left">不需要 Prompt</td>
+<td style="text-align:left">无</td>
+</tr>
+<tr>
+<td style="text-align:left">深度审核(4B)</td>
+<td style="text-align:left">简化 CoT + 固定 Few-shot</td>
+<td style="text-align:left">简版</td>
+</tr>
+<tr>
+<td style="text-align:left">LLM 复核(8B)</td>
+<td style="text-align:left">完整 CoT + 动态 Few-shot</td>
+<td style="text-align:left">完整版</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>学习路径推荐</h2>
+<h3>审核工程师优先路径（4 周）</h3>
+<pre><code>第 1 周：Ch1（微调基础）→ M4 上跑通 RoBERTa 分类
+第 2 周：Ch2（提示工程）→ 优化 Qwen3 审核 Prompt
+第 3 周：Ch11（RLHF/DPO）→ 理解偏好对齐原理
+第 4 周：Ch6（越狱攻击）→ 红队测试审核系统
+后续：Ch5(水印) → Ch10(Agent安全) → Ch8(多模态)
+</code></pre>
+<h3>Mac M4 16GB 可行性</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">章节</th>
+<th style="text-align:left">原教程模型</th>
+<th style="text-align:left">Mac 可行</th>
+<th style="text-align:left">替代方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Ch1</td>
+<td style="text-align:left">BERT-base</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">MPS 加速</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch2</td>
+<td style="text-align:left">通义千问 API</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">Ollama 本地</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch3</td>
+<td style="text-align:left">GPT-2-XL</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">MPS + 量化</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch4</td>
+<td style="text-align:left">Qwen2.5-1.5B</td>
+<td style="text-align:left">⚠️</td>
+<td style="text-align:left">LoRA 替代 Full FT</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch5</td>
+<td style="text-align:left">Baichuan-7B</td>
+<td style="text-align:left">⚠️</td>
+<td style="text-align:left">4bit 量化</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch6</td>
+<td style="text-align:left">Vicuna-13B</td>
+<td style="text-align:left">❌</td>
+<td style="text-align:left">7B 模型替代</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch7</td>
+<td style="text-align:left">GPT-2</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">直接跑</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch8</td>
+<td style="text-align:left">NExT-GPT-7B</td>
+<td style="text-align:left">❌</td>
+<td style="text-align:left">仅学理论</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch9</td>
+<td style="text-align:left">Qwen2-VL-7B</td>
+<td style="text-align:left">❌</td>
+<td style="text-align:left">2B + LoRA</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch10</td>
+<td style="text-align:left">API 调用</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">直接跑</td>
+</tr>
+<tr>
+<td style="text-align:left">Ch11</td>
+<td style="text-align:left">GPT-2 + BERT</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">MPS 加速</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>作者信息</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">详情</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">姓名</td>
+<td style="text-align:left">张倬胜 (Zhuosheng Zhang)</td>
+</tr>
+<tr>
+<td style="text-align:left">职称</td>
+<td style="text-align:left">上海交大长聘教轨助理教授、博导</td>
+</tr>
+<tr>
+<td style="text-align:left">方向</td>
+<td style="text-align:left">NLP、预训练模型、自主智能体与安全</td>
+</tr>
+<tr>
+<td style="text-align:left">荣誉</td>
+<td style="text-align:left">中国中文信息学会优博、全球 AI 华人百强学术新星</td>
+</tr>
+<tr>
+<td style="text-align:left">团队</td>
+<td style="text-align:left">AISecLab（上海交通大学人工智能安全实验室）</td>
+</tr>
+<tr>
+<td style="text-align:left">核心开源</td>
+<td style="text-align:left">dive-into-llms(26.8k⭐) / mm-cot(4.0k⭐) / auto-cot(2.0k⭐)</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>审核工程师最优路径</strong>：Ch1→Ch2→Ch11→Ch6，4 周掌握核心</li>
+<li><strong>每章都有可运行 Notebook</strong>——不是纯理论</li>
+<li><strong>DPO 比 PPO 更适合审核场景</strong>——Mac 能跑 + 数据天然适配</li>
+<li><strong>攻防一体</strong>：学越狱攻击(Ch6)才能设计审核防御</li>
+<li><strong>训练路线四步走</strong>：SFT→蒸馏CoT→DPO对齐→持续迭代</li>
+<li><strong>原始文档包含五角色交叉讨论</strong>——每章 5 个视角（教育者/工程师/架构师/安全专家/研究者）深度审查</li>
+</ol>
+<h2>相关概念</h2>
+<p><a href="#/wiki-model-distillation">model-distillation</a> · <a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a></p>

@@ -1,0 +1,327 @@
+{
+  "id": "wiki-workbuddy-integration",
+  "kind": "wiki",
+  "title": "WorkBuddy 集成方案",
+  "group": "C 知识库维护",
+  "slug": "workbuddy-integration",
+  "desc": "WorkBuddy 作为执行引擎",
+  "tags": "WorkBuddy 工具 集成 实践",
+  "links": [
+    "wiki-lint-workflow",
+    "wiki-llm-wiki-pattern",
+    "wiki-toolchain"
+  ],
+  "order": 462
+}
+---
+<h2>概述</h2>
+<p>WorkBuddy 是 Karpathy LLM Wiki 方案的最佳执行引擎。它比 Claude Code 多了三个关键能力——定时自动化、Skill 系统、持久记忆——正好补齐了原始方案中"需要人工定期操作"的短板。</p>
+<p>对于 Java 后端开发者来说，WorkBuddy 相当于一个"带调度器的 AI IDE"——它把 Spring Scheduler + 插件体系 + 持久化存储的能力集成到了 AI 编码工具中。</p>
+<h2>详细内容</h2>
+<h3>WorkBuddy 能力对照</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Karpathy 方案需要</th>
+<th style="text-align:left">WorkBuddy 能力</th>
+<th style="text-align:left">匹配度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">读写 Markdown</td>
+<td style="text-align:left">read_file / write_to_file / replace_in_file</td>
+<td style="text-align:left">完美</td>
+</tr>
+<tr>
+<td style="text-align:left">执行 Shell 命令</td>
+<td style="text-align:left">execute_command</td>
+<td style="text-align:left">完美</td>
+</tr>
+<tr>
+<td style="text-align:left">网页抓取到 raw/</td>
+<td style="text-align:left">web_fetch</td>
+<td style="text-align:left">完美</td>
+</tr>
+<tr>
+<td style="text-align:left">定时 Lint</td>
+<td style="text-align:left">automation_update 定时任务</td>
+<td style="text-align:left"><strong>独特优势</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">自定义工作流</td>
+<td style="text-align:left">Skill 系统</td>
+<td style="text-align:left"><strong>独特优势</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">跨会话记忆</td>
+<td style="text-align:left">Working Memory</td>
+<td style="text-align:left"><strong>独特优势</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">生成 PPT/Word</td>
+<td style="text-align:left">pptx / docx skill</td>
+<td style="text-align:left">超越需求</td>
+</tr>
+</tbody>
+</table>
+<h3>IDE 桥接通信协议</h3>
+<p>WorkBuddy 通过 Bridge 协议与 IDE（VS Code/IntelliJ）进行双向通信：</p>
+<h4>通信架构</h4>
+<pre><code>┌─────────────┐     JSON-RPC     ┌──────────────────┐
+│  WorkBuddy  │ ←─────────────→  │   IDE Extension  │
+│  CLI/Core   │   WebSocket      │  (VS Code/IDEA)  │
+└─────────────┘                  └──────────────────┘
+       │                                  │
+       ├── 文件系统操作                     ├── 编辑器上下文
+       ├── Terminal 执行                   ├── 诊断信息
+       ├── Git 操作                        ├── 符号索引
+       └── AI 推理                         └── UI 交互
+</code></pre>
+<h4>消息协议格式</h4>
+<pre><code class="language-typescript">interface BridgeMessage {
+  jsonrpc: "2.0";
+  method: string;      // e.g. "editor/openFile", "terminal/execute"
+  params: Record&lt;string, unknown&gt;;
+  id?: number;         // 请求-响应模式需要 id
+}
+
+// IDE → WorkBuddy：提供编辑器上下文
+{ method: "context/activeFile", params: { path: "/src/Main.java", selection: { start: 10, end: 20 } } }
+
+// WorkBuddy → IDE：请求打开文件
+{ method: "editor/openFile", params: { path: "/src/Result.java", line: 42 } }
+
+// WorkBuddy → IDE：在终端执行命令
+{ method: "terminal/execute", params: { command: "mvn test", cwd: "/project" } }
+</code></pre>
+<h4>桥接 vs 直连模式</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">特性</th>
+<th style="text-align:left">Bridge 模式</th>
+<th style="text-align:left">直连模式（CLI）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">IDE 上下文</td>
+<td style="text-align:left">完整（光标位置、诊断、符号）</td>
+<td style="text-align:left">无</td>
+</tr>
+<tr>
+<td style="text-align:left">文件编辑</td>
+<td style="text-align:left">通过 IDE API，支持撤销</td>
+<td style="text-align:left">直接文件系统，不可撤销</td>
+</tr>
+<tr>
+<td style="text-align:left">终端交互</td>
+<td style="text-align:left">IDE 内嵌终端</td>
+<td style="text-align:left">独立终端</td>
+</tr>
+<tr>
+<td style="text-align:left">远程开发</td>
+<td style="text-align:left">支持（SSH Remote）</td>
+<td style="text-align:left">仅本地</td>
+</tr>
+</tbody>
+</table>
+<h3>三大独特优势</h3>
+<h4>1. 定时自动化</h4>
+<p>可设置的自动化任务（基于 RFC 5545 RRULE 格式）：</p>
+<pre><code># 每周 Lint（每周日 10:00 自动健康检查）
+RRULE:FREQ=WEEKLY;BYDAY=SU;BYHOUR=10
+
+# 每日 Ingest（每天 22:00 处理当天新增的 raw/ 文件）
+RRULE:FREQ=DAILY;BYHOUR=22
+
+# 月度总结（每月 1 日生成知识库增长报告）
+RRULE:FREQ=MONTHLY;BYMONTHDAY=1;BYHOUR=9
+</code></pre>
+<p>自动化任务的执行模型：</p>
+<ul>
+<li><strong>调度器选举</strong>：多个 WorkBuddy 实例通过 O_EXCL 文件锁选举主调度器</li>
+<li><strong>任务持久化</strong>：任务定义存储在本地 JSON 配置中</li>
+<li><strong>失败重试</strong>：支持配置重试策略（类似 Spring Retry）</li>
+<li><strong>状态管理</strong>：ACTIVE / PAUSED 两种状态，支持临时暂停</li>
+</ul>
+<h4>2. Skill 系统</h4>
+<p>Skill 是 WorkBuddy 的插件机制，类比 Spring Boot 的 Starter：</p>
+<pre><code class="language-yaml"># Skill 定义结构（以 kb-wiki Skill 为例）
+name: kb-wiki
+description: "知识库 Wiki 管理技能"
+triggers:
+  - "摄取"      # 匹配 "摄取 [URL]"
+  - "查询"      # 匹配 "查询 [问题]"
+  - "检查"      # 匹配 "检查"
+  - "回写"      # 匹配 "回写"
+allowed_tools:
+  - Read
+  - Write
+  - Bash
+  - WebFetch
+</code></pre>
+<h4>Skill 开发指南</h4>
+<p>创建自定义 Skill 的步骤：</p>
+<ol>
+<li><strong>定义 Skill 元数据</strong>：在 <code>CODEBUDDY.md</code> 或独立配置中声明</li>
+</ol>
+<pre><code class="language-markdown"># .codebuddy/skills/audit-helper.md
+
+## 名称
+audit-helper
+
+## 描述
+AI 内容审核辅助技能，支持审核规则查询、案例分析、模型评估
+
+## 触发词
+- "审核规则"
+- "审核案例"
+- "模型评估"
+
+## 允许工具
+Read, Write, Bash, WebFetch
+
+## 指令
+当用户提到审核相关操作时：
+1. 先检索 wiki/ 下的审核相关文档
+2. 综合已有知识回答
+3. 如果产生了新的分析，建议回写到 wiki/
+</code></pre>
+<ol start="2">
+<li><p><strong>注册 Skill</strong>：通过 <code>/skills</code> 命令查看已注册的 Skill 列表</p>
+</li>
+<li><p><strong>测试和迭代</strong>：直接在对话中使用触发词测试</p>
+</li>
+</ol>
+<h4>Skill 的扩展点</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">扩展点</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">类比 Java 概念</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>triggers</code></td>
+<td style="text-align:left">触发 Skill 的关键词</td>
+<td style="text-align:left"><code>@RequestMapping</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>allowed_tools</code></td>
+<td style="text-align:left">Skill 可使用的工具列表</td>
+<td style="text-align:left"><code>@PreAuthorize</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>instructions</code></td>
+<td style="text-align:left">Skill 的系统提示</td>
+<td style="text-align:left"><code>@PostConstruct</code> 初始化逻辑</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>hooks</code></td>
+<td style="text-align:left">工具调用前后的钩子</td>
+<td style="text-align:left"><code>@Around</code> AOP 切面</td>
+</tr>
+</tbody>
+</table>
+<h4>3. 持久记忆</h4>
+<p>Working Memory 与 Wiki 互补：</p>
+<ul>
+<li>Memory 记录：Schema 偏好、常用查询模式、关注方向</li>
+<li>Wiki 存储：具体知识内容、技术分析、对比结论</li>
+</ul>
+<pre><code>Working Memory (隐式、自动)          Wiki (显式、结构化)
+├── "用户偏好 Java 代码示例"         ├── wiki/permission-system.md
+├── "用户关注审核系统设计"           ├── wiki/bert-for-audit.md
+├── "上次查询了 BERT 微调"          └── wiki/qwen3-finetune-audit.md
+└── "用户倾向简洁风格"
+</code></pre>
+<h3>WorkBuddy vs Claude Code vs Cursor</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">能力</th>
+<th style="text-align:left">WorkBuddy</th>
+<th style="text-align:left">Claude Code</th>
+<th style="text-align:left">Cursor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">定时自动化</td>
+<td style="text-align:left">原生</td>
+<td style="text-align:left">需外部 cron</td>
+<td style="text-align:left">无</td>
+</tr>
+<tr>
+<td style="text-align:left">Skill 扩展</td>
+<td style="text-align:left">丰富</td>
+<td style="text-align:left">有限</td>
+<td style="text-align:left">无</td>
+</tr>
+<tr>
+<td style="text-align:left">持久记忆</td>
+<td style="text-align:left">支持</td>
+<td style="text-align:left">不支持</td>
+<td style="text-align:left">不支持</td>
+</tr>
+<tr>
+<td style="text-align:left">生成 PPT/Word</td>
+<td style="text-align:left">内置</td>
+<td style="text-align:left">不支持</td>
+<td style="text-align:left">不支持</td>
+</tr>
+<tr>
+<td style="text-align:left">IDE 深度集成</td>
+<td style="text-align:left">Bridge 协议</td>
+<td style="text-align:left">终端为主</td>
+<td style="text-align:left">原生 IDE</td>
+</tr>
+<tr>
+<td style="text-align:left">多模态生成</td>
+<td style="text-align:left">内置</td>
+<td style="text-align:left">不支持</td>
+<td style="text-align:left">不支持</td>
+</tr>
+<tr>
+<td style="text-align:left">MCP 协议</td>
+<td style="text-align:left">支持</td>
+<td style="text-align:left">支持</td>
+<td style="text-align:left">有限支持</td>
+</tr>
+</tbody>
+</table>
+<h3>实战：为审核知识库配置 WorkBuddy</h3>
+<pre><code class="language-bash"># 1. 创建定时 Lint 任务
+# 每周日早 10 点自动检查知识库健康度
+automation_update --mode "suggested create" \
+  --name "weekly-wiki-lint" \
+  --scheduleType "recurring" \
+  --rrule "FREQ=WEEKLY;BYDAY=SU;BYHOUR=10" \
+  --prompt "对 wiki/ 目录执行 Lint 检查，包括：断链检测、frontmatter 合规、内容陈旧度评估"
+
+# 2. 创建 Skill（在 .codebuddy/skills/ 下创建 md 文件）
+
+# 3. 日常使用
+# "摄取 https://example.com/article"   → 自动抓取、编译、存储
+# "查询 BERT 在审核中的应用"           → 综合 wiki 回答
+# "检查"                              → 执行 Lint
+# "回写"                              → 将上轮对话中有价值的分析存入 wiki
+</code></pre>
+<h2>关键要点</h2>
+<ul>
+<li>WorkBuddy 不只是执行工具，而是带调度 + 技能 + 记忆的完整工作台</li>
+<li>让 Karpathy 方案从"半自动"升级为"全自动"</li>
+<li>Bridge 协议使 WorkBuddy 可以深度感知 IDE 上下文，而不仅仅是操作文件系统</li>
+<li>Skill 系统的设计思想与 Spring Boot Starter / SPI 机制异曲同工</li>
+<li>对于 Java 开发者，WorkBuddy 的定时自动化就像把 Quartz Scheduler 内嵌到了 AI 编码工具中</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> — 整体模式</li>
+<li><a href="#/wiki-lint-workflow">lint-workflow</a> — 自动化 Lint</li>
+<li><a href="#/wiki-toolchain">toolchain</a> — 完整工具链</li>
+</ul>

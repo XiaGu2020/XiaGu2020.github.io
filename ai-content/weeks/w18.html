@@ -1,0 +1,25 @@
+{
+  "id": "w18",
+  "kind": "week",
+  "title": "换了引擎，谁还在排队",
+  "group": "推理与部署",
+  "num": "W18",
+  "desc": "04.30 – 05.06　轻量复盘 · 容量、部署与切换",
+  "links": [
+    "b3-41",
+    "b3-13",
+    "wiki-llm-inference-engines",
+    "wiki-mlops-engineering",
+    "lab-c05",
+    "lab-e05",
+    "b1-01",
+    "b3-48"
+  ],
+  "order": 257
+}
+---
+<div class="eyebrow">轻量复盘 · 容量、部署与切换</div><div class="story"><p>新译馆一小时接了更多稿，按时交到客人手里的却更少。账房只抄进了“接了多少”，连超时的退件也算进了成绩。</p><p>小满把两版账簿按同一批来客重新排过。她在每份稿上加了两个格子，首句有没有按时出来，整份有没有按时交清。新旧两版的位置调换了。</p></div><div class="concept"><h3><i>01</i>先说清部署要满足谁？</h3><p>短评论看首字或总延迟，长章处理看完成时限与完整率。先写每类任务的目标，再统计同时符合质量和时限的请求数。统计窗口要包括失败、排队和截止时仍未完成的请求。</p></div><div class="concept"><h3><i>02</i>部署版本包含哪些东西？</h3><p>保留底座、适配器、分词器、量化方式、服务参数、请求模板与规则快照。只有模型文件相同不能保证输出链相同。先离线回放，再考虑影子比较与受控切换。</p></div><div class="concept"><h3><i>03</i>扩容时要先排除什么？</h3><p>单设备能装下时可先比较多副本与批处理；装不下时再评估张量并行、流水线并行或专家并行的通信成本。没有硬件就做容量边界分析，写明假设，不能把估计标成压测。</p></div><div class="concept"><h3><i>04</i>什么时候退回旧版本？</h3><p>把阈值、观察窗口、回退决定人和恢复后的复测样本写在切换前。切回模型时核对兼容的适配器、模板和缓存命名空间。已经产生的工单需要单独核对，回退模型不会撤销外部操作。</p></div><div class="calc" id="calc18"><div class="eyebrow">跟着算一遍</div><h4>同样 60 秒的教学窗口，旧版完成 90 件，其中 80 件达标；新版完成 110 件，其中 75 件达标</h4><p>完成吞吐从 1.50 上升到约 1.83 件/秒，达标吞吐从约 1.33 降到 1.25 件/秒。只比较完成总数会选中另一版。</p></div><details class="qa"><summary><small>反例</small><span>新版失败的请求没有写入耗时表，延迟曲线变好能证明改进吗？</span></summary><p>这是幸存者偏差。用入口请求清单关联终态，在表中显式保留失败与超时，并核对分母一致。</p></details><div class="labbox" id="lab18"><div class="eyebrow">动手练习　/　W18</div><h4>一次版本回退桌面演练</h4><p>本周只需交一张达标吞吐对照表和一张回退清单。用三条固定样本在纸上走完切换、失败与恢复。</p><p><b>选做</b>　优先补第 15 至 17 周的一项未完成实验。小型 GPT 训练是可跨周选做的扩展，时间不足时保留配置与假设。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W18.py　/　标准库 · 离线</b><pre><code>for name, completed, good in [("旧",90,80),("新",110,75)]:
+    assert 0 &lt;= good &lt;= completed
+    print(name, "完成/秒", round(completed/60, 2),
+          "达标/秒", round(good/60, 2))</code></pre><div class="result"><b>样例输出</b><pre>旧 完成/秒 1.5 达标/秒 1.33
+新 完成/秒 1.83 达标/秒 1.25</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol4-ch10"><summary><small>推理服务</small><span>接入推理服务前应先回放哪几类请求？</span></summary><p>短输入、超长输入、流中断、错误格式、并发尖峰和取消。核对错误分类、流式终止及资源释放，再做吞吐对比。引擎参数以实际部署版本为准。</p></details><details class="qa sideq" id="vol4-ch11"><summary><small>多设备并行</small><span>切张量、切层与多副本分别改变什么？</span></summary><p>张量并行分摊同层计算，流水线分摊不同层，多个完整副本分摊请求。估算跨设备通信、空闲气泡与内存开销，再按能否装下和负载类型选择。</p></details><details class="qa sideq" id="vol4-ch12"><summary><small>推理成本</small><span>单价便宜一半的模型，调用三次才成功会怎样？</span></summary><p>假设每次消耗相同，三次总价是原一次调用的 1.5 倍。再纳入验证、重试与人工，比较每件合格交付的总代价。</p></details><details class="qa sideq" id="vol4-sup-churn"><summary><small>版本治理</small><span>怎样让回退演练能发现真实兼容问题？</span></summary><p>保留同一批回放请求和上一个完整发布包。切换后检查模板、分词、适配器、索引与缓存的版本依赖。回退后再次查业务终态，不仅检查进程是否启动。</p></details><details class="qa sideq" id="vol4-sup-slm"><summary><small>端侧试验</small><span>设备内存足以装下权重就够了吗？</span></summary><p>加上运行时、KV 缓存、临时空间与其他进程占用。再测持续负载期间的速度和温度变化。只报首次短答不能说明长时间可用。</p></details><div class="heading" id="test18"><h3>周四验收</h3></div><p style="padding-bottom:13px">用同一请求集重算达标吞吐，能定位超时并说明回退后要恢复的版本。</p><details class="qa defense"><summary><small>答辩 1</small><span>模型服务和检索服务都更新了，怎样找出退化原因？</span></summary><p>固定输入，分别组合旧旧、旧新、新旧、新新四种版本。先检查能否复现，再看单项与联合作用。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>为什么端侧模型的介绍页不能替代设备测试？</span></summary><p>硬件、上下文长度、精度与并发决定实际资源占用。把能否加载、能否完成目标请求、能否持续达标分三次验收。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-41">41 分布式训练</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-13">13 规模定律</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-llm-inference-engines">推理引擎 ↗</a>　·　<a href="#/wiki-mlops-engineering">MLOps 工程实践 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-c05">C05 残差、归一化与训练稳定性 ↗</a>　·　<a href="#/lab-e05">E05 训练一个小型 GPT ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2309.06180" rel="noopener noreferrer" target="_blank">PagedAttention · 缓存管理 ↗</a>　·　<a href="https://sre.google/sre-book/monitoring-distributed-systems/" rel="noopener noreferrer" target="_blank">Google SRE · 分布式监控 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W18</div><h4 style="margin:.6em 0">回退演练单</h4><details class="qa"><summary>完成量从 90 到 110，达标量从 80 到 75，是否切换？</summary><p>若目标是每分钟达标量且其他约束不变，先不切换。核对超时定义、负载和回退后的达标吞吐。</p></details><p>给第 19 周提供可用处理能力。</p><p class="read"><a href="#/b1-01/read-01">第一季 01　雨夜里，谁在回信 ↗</a>　<a href="#/b3-48">译馆 48　推理服务、连续批处理与分块预填充 ↗</a></p></div>

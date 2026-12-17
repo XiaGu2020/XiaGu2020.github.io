@@ -1,0 +1,227 @@
+{
+  "id": "wiki-ai-agent-design-patterns",
+  "kind": "wiki",
+  "title": "AI Agent 设计模式",
+  "group": "07 智能体与工具",
+  "slug": "ai-agent-design-patterns",
+  "desc": "Google Cloud 5 种 Skill 模式、审核应用",
+  "tags": "Agent 设计模式 Skill Tool-Wrapper Generator Reviewer Pipeline",
+  "links": [
+    "wiki-audit-agent-framework",
+    "wiki-audit-harness-pattern",
+    "wiki-hermes-agent",
+    "wiki-karpathy-views-2026",
+    "wiki-mcp-protocol",
+    "wiki-three-model-cascade"
+  ],
+  "order": 351
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>Google Cloud 发布的 5 种 Agent Skill 设计模式，核心思想：别死磕 Prompt 格式，重点是<strong>Skill 内部的逻辑设计</strong>——从"调优 Prompt"转向"设计架构"。这些模式直接适用于审核系统的 AI Agent 设计，特别是 Reviewer 模式和 Pipeline 模式。</p>
+<h2>5 种模式一览</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">模式</th>
+<th style="text-align:left">一句话</th>
+<th style="text-align:left">适用审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left"><strong>Tool Wrapper</strong></td>
+<td style="text-align:left">把库级知识封装成 Skill</td>
+<td style="text-align:left">封装 Ollama API / 敏感词库</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left"><strong>Generator</strong></td>
+<td style="text-align:left">模板填充式生成</td>
+<td style="text-align:left">审核报告模板自动填充</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left"><strong>Reviewer</strong> ⭐</td>
+<td style="text-align:left">按 checklist 打分审查</td>
+<td style="text-align:left"><strong>内容审核核心模式</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">4</td>
+<td style="text-align:left"><strong>Inversion</strong></td>
+<td style="text-align:left">Agent 先采访你再干活</td>
+<td style="text-align:left">审核策略配置前的需求收集</td>
+</tr>
+<tr>
+<td style="text-align:left">5</td>
+<td style="text-align:left"><strong>Pipeline</strong> ⭐</td>
+<td style="text-align:left">多步骤串行 + 质量门禁</td>
+<td style="text-align:left"><strong>三模型级联审核流程</strong></td>
+</tr>
+</tbody>
+</table>
+<h2>模式 1：Tool Wrapper（工具封装）</h2>
+<p><strong>痛点</strong>：直接让 Agent 调 SDK，容易写出过时用法、搞混参数、遗漏关键步骤。</p>
+<p><strong>解法</strong>：将 API 约定和最佳实践封装进 Skill，Agent 按需加载。</p>
+<pre><code>不是复制 API 文档，而是提炼：
+  ① Agent 容易犯错的规则
+  ② 最简代码示例
+  ③ 开发者踩过的坑
+</code></pre>
+<p><strong>审核应用</strong>：封装 Ollama API 调用约定，避免 Agent 每次调用时格式不一致。</p>
+<pre><code class="language-python"># 审核 Tool Wrapper 示例
+def call_audit_model(text: str, model: str = "qwen3guard-audit") -&gt; dict:
+    """封装了所有调用约定的审核工具"""
+    # ⚠️ 规则：text 必须先过归一化（全角→半角）
+    text = normalize(text)
+    # ⚠️ 规则：max_tokens 审核场景限制 500
+    # ⚠️ 规则：temperature 必须 0.1（确定性输出）
+    response = ollama.chat(model=model, messages=[...],
+        options={"temperature": 0.1, "num_predict": 500})
+    # ⚠️ 规则：输出必须 JSON parse，失败时返回 REVIEW
+    return safe_parse_json(response)
+</code></pre>
+<h2>模式 2：Generator（生成器）</h2>
+<p><strong>痛点</strong>：Agent 写报告/文档每次格式不一致。</p>
+<p><strong>解法</strong>：<code>assets/</code> 存放模板 + <code>references/</code> 存放风格指南，Agent 按模板填充。</p>
+<pre><code>审核报告 Generator 流程：
+  1. 读取审核报告模板（固定结构）
+  2. 收集审核数据（违规类型/置信度/段落定位）
+  3. 严格按模板填充各板块
+  → 每次输出格式一致
+</code></pre>
+<p><strong>审核应用</strong>：上报阶段的 AI 修改建议就应该用 Generator 模式——定义好修改建议的输出模板（违规定位 + 修改方案 + 理由），确保每次格式一致。</p>
+<h2>模式 3：Reviewer（审查者）⭐ 审核核心模式</h2>
+<p><strong>痛点</strong>：Agent 做内容审核时标准不一——时而太啰嗦、时而漏掉关键问题。</p>
+<p><strong>解法</strong>：将审核标准拆分为结构化 <strong>Checklist</strong>，每条附带严重等级。</p>
+<pre><code>审核 Reviewer Checklist 示例：
+
+P0 检查项（必须通过）：
+  □ 是否包含涉政违规内容 → 严重
+  □ 是否包含涉未成年色情 → 严重
+  □ 是否包含暴力恐怖教唆 → 严重
+
+P1 检查项：
+  □ 是否包含色情暗示描写 → 中等
+  □ 是否包含广告引导信息 → 中等
+  □ 是否包含低俗内容 → 低
+
+输出格式：
+  每条 = 检查项 + 命中/未命中 + 严重等级 + 证据引用 + 修复建议
+</code></pre>
+<p><strong>关键优势</strong>：</p>
+<ul>
+<li>审核标准从 Agent 的"感觉"转化为<strong>可维护的配置</strong></li>
+<li>新增规则只需修改 Checklist，无需重写 Prompt</li>
+<li>与 <a href="#/wiki-audit-harness-pattern">audit-harness-pattern</a> 的 Harness 模式高度吻合</li>
+</ul>
+<h2>模式 4：Inversion（反转模式）</h2>
+<p><strong>痛点</strong>：模糊需求（"优化审核策略"），Agent 直接开干——选错方向、认错重点。</p>
+<p><strong>解法</strong>：Agent 在执行前必须先"采访"用户，收集所有必要信息。</p>
+<pre><code>审核策略优化的 Inversion 流程：
+
+Phase 1（采访）：
+  Q1: 当前入审率是多少？目标入审率？
+  Q2: 哪些通道的误报率最高？
+  Q3: 有哪些安全红线不可触碰？
+  Q4: 预算和时间约束？
+
+Phase 2（执行）：
+  基于收集的信息制定具体优化方案
+
+核心规则：
+  DO NOT start building until all phases are complete
+</code></pre>
+<p><strong>⚠️ 限制</strong>：纯靠 Prompt 约束，GPT-4 级模型在 3-5 轮内通常能遵守，5-10 轮后可能跳过阶段。</p>
+<h2>模式 5：Pipeline（流水线）⭐ 审核系统架构</h2>
+<p><strong>痛点</strong>：复杂工作流一步到位容易出错。</p>
+<p><strong>解法</strong>：拆分为多步骤串行执行，每步之间设置<strong>质量门禁</strong>。</p>
+<pre><code>审核系统的 Pipeline 模式：
+
+Step 1: 关键词过滤（&lt;1ms）
+  → 门禁：P0 命中直接 REJECT，不进后续
+  
+Step 2: 规则引擎（1-10ms）
+  → 门禁：高置信度命中触发短路
+  
+Step 3: AI 模型审核（10ms-10s）
+  → 门禁：置信度路由（≥0.9 直通 / 0.5-0.9 升级 / &lt;0.5 人工）
+  
+Step 4: 人工审核
+  → 门禁：终审确认审核尺度
+</code></pre>
+<p><strong>这就是 <a href="#/wiki-three-model-cascade">three-model-cascade</a> 的本质</strong>——一个 Pipeline 模式的实现，每层模型就是一个 Step，置信度路由就是质量门禁。</p>
+<h2>5 种模式的组合使用</h2>
+<p>审核系统实际上<strong>同时使用了多种模式</strong>：</p>
+<pre><code>整体架构 = Pipeline（三模型级联 + 四层漏斗）
+  ├── Step 1 关键词 = Tool Wrapper（封装 AC 自动机）
+  ├── Step 2 规则 = Reviewer（按 Checklist 逐条检查）
+  ├── Step 3 AI = Reviewer（16 类分类 Checklist）
+  │   └── 修改建议 = Generator（模板化输出）
+  └── Step 4 人工 = Inversion（AI 提供辅助信息，人做最终决策）
+</code></pre>
+<h2>模式可靠性评估</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模式</th>
+<th style="text-align:left">框架级代码保障</th>
+<th style="text-align:left">纯靠 Prompt</th>
+<th style="text-align:left">实际可靠性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Tool Wrapper</td>
+<td style="text-align:left">✅ 有 <code>LoadSkillResourceTool</code></td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">Generator</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">⚠️ 框架不校验输出是否覆盖模板所有 section</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">Reviewer</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">⚠️ 依赖 LLM 逐条检查的能力</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">Inversion</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">⚠️ 5-10 轮后注意力稀释可能跳过阶段</td>
+<td style="text-align:left">⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">Pipeline</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">⚠️ 需要自行实现阶段管理</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Reviewer 模式是审核系统的天然匹配</strong>——Checklist 化的审核标准 = 可维护、可扩展</li>
+<li><strong>Pipeline 模式就是三模型级联的设计哲学</strong>——每步一个质量门禁</li>
+<li><strong>Tool Wrapper 保障最强</strong>——有框架级代码支撑，不是纯靠 Prompt</li>
+<li><strong>5 种模式可自由组合</strong>——审核系统实际上同时使用了全部 5 种</li>
+<li><strong>模式思维比 Prompt 技巧更重要</strong>——选对模式比调 Prompt 的 ROI 高 10 倍</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-agent-framework">audit-agent-framework</a> — Java 实现的审核 Agent（Pipeline + Reviewer）</li>
+<li><a href="#/wiki-audit-harness-pattern">audit-harness-pattern</a> — Harness 模式 ≈ Reviewer + Pipeline</li>
+<li><a href="#/wiki-hermes-agent">hermes-agent</a> — Hermes 的技能系统 ≈ Tool Wrapper + Generator</li>
+<li><a href="#/wiki-mcp-protocol">mcp-protocol</a> — MCP 是 Tool Wrapper 的标准化协议</li>
+<li><a href="#/wiki-karpathy-views-2026">karpathy-views-2026</a> — Karpathy 提到的"Agent 编排"</li>
+</ul>
+<h2>来源</h2>
+
+<p>（198 行 Google Cloud 5 种模式）</p>

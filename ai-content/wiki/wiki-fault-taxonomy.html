@@ -1,0 +1,281 @@
+{
+  "id": "wiki-fault-taxonomy",
+  "kind": "wiki",
+  "title": "故障区分学",
+  "group": "B Claude Code 工程案例",
+  "slug": "fault-taxonomy",
+  "desc": "不同根因的最优处理策略",
+  "tags": "元原则 错误处理 架构模式 Claude-Code",
+  "links": [
+    "wiki-asyncgenerator-pipeline",
+    "wiki-deferred-decision",
+    "wiki-layered-distrust"
+  ],
+  "order": 431
+}
+---
+<h2>概述</h2>
+<p>故障区分学（Fault Taxonomy）是从 Claude Code 源码中提炼的五大元原则之一。核心观点：不同根因的故障需要不同的最优处理策略，混用必然导致要么过于保守要么过于冒险。</p>
+<p>这一原则对 Java 后端工程师尤其重要——大多数 Java 项目中，异常处理要么是"catch Exception 一把梭"，要么是过度细分到每个方法签名都有五六个 throws。Claude Code 的做法是<strong>按故障根因分类，每类对应一个最优恢复策略</strong>，既不过于粗放也不过于繁琐。</p>
+<h2>六类故障 × 最优策略</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">故障类型</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">最优策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>结构性故障</strong></td>
+<td style="text-align:left">上下文超出限制</td>
+<td style="text-align:left">永不恢复断路器（重试只是浪费）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>容量性故障</strong></td>
+<td style="text-align:left">529 服务器过载</td>
+<td style="text-align:left">退避重试 + 模型降级</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>外部性故障</strong></td>
+<td style="text-align:left">用户按 ESC 取消</td>
+<td style="text-align:left">"通行证"语义——不计入失败计数</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>暂时性故障</strong></td>
+<td style="text-align:left">网络连接重置</td>
+<td style="text-align:left">指数退避重试</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>语义性故障</strong></td>
+<td style="text-align:left">工具输入格式错误</td>
+<td style="text-align:left">结构化错误信息返回模型做智能重试</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>安全性故障</strong></td>
+<td style="text-align:left">ML 分类器不可用</td>
+<td style="text-align:left">Fail-Closed（安全优先）</td>
+</tr>
+</tbody>
+</table>
+<h3>恢复策略矩阵</h3>
+<p>不同故障类型对应不同的恢复策略，关键决策因素是"故障根因是否可能自行消失"：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">故障类型</th>
+<th style="text-align:left">根因会消失？</th>
+<th style="text-align:left">重试有意义？</th>
+<th style="text-align:left">最优策略</th>
+<th style="text-align:left">降级路径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">结构性</td>
+<td style="text-align:left">否</td>
+<td style="text-align:left">否</td>
+<td style="text-align:left">永久断路</td>
+<td style="text-align:left">提示用户缩短输入</td>
+</tr>
+<tr>
+<td style="text-align:left">容量性</td>
+<td style="text-align:left">是（等待后）</td>
+<td style="text-align:left">是（退避后）</td>
+<td style="text-align:left">指数退避 + 模型降级</td>
+<td style="text-align:left">Fast→Standard→降级模型</td>
+</tr>
+<tr>
+<td style="text-align:left">外部性</td>
+<td style="text-align:left">N/A（非故障）</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">通行证语义</td>
+<td style="text-align:left">干净退出</td>
+</tr>
+<tr>
+<td style="text-align:left">暂时性</td>
+<td style="text-align:left">是（短暂）</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">指数退避重试</td>
+<td style="text-align:left">重试耗尽后报错</td>
+</tr>
+<tr>
+<td style="text-align:left">语义性</td>
+<td style="text-align:left">否（需修正）</td>
+<td style="text-align:left">是（修正后）</td>
+<td style="text-align:left">结构化错误返回</td>
+<td style="text-align:left">让模型重构输入</td>
+</tr>
+<tr>
+<td style="text-align:left">安全性</td>
+<td style="text-align:left">不确定</td>
+<td style="text-align:left">不可冒险</td>
+<td style="text-align:left">Fail-Closed</td>
+<td style="text-align:left">拒绝执行</td>
+</tr>
+</tbody>
+</table>
+<h3>故障分类的决策树</h3>
+<pre><code>故障发生
+   │
+   ├─ 用户主动触发？─── 是 ──→ 外部性故障（不计入失败）
+   │
+   ├─ 安全组件故障？─── 是 ──→ 安全性故障（Fail-Closed）
+   │
+   ├─ 输入格式/语义错？─ 是 ──→ 语义性故障（结构化错误返回）
+   │
+   ├─ 资源容量不足？──── 是 ──→ 容量性故障（退避 + 降级）
+   │
+   ├─ 网络/IO 暂时中断？─ 是 ──→ 暂时性故障（退避重试）
+   │
+   └─ 结构性限制？───── 是 ──→ 结构性故障（永久断路）
+</code></pre>
+<h2>源码中的体现</h2>
+<h3>query.ts 的 15 种 reason 值</h3>
+<p>每个 <code>continue</code> / <code>return</code> 站点都标注了故障类型：</p>
+<ul>
+<li><code>prompt_too_long</code> — 结构性故障，先尝试恢复再退出</li>
+<li><code>reactive_compact_retry</code> — 可恢复的结构性故障，压缩后重试</li>
+<li><code>aborted_streaming</code> / <code>aborted_tools</code> — 外部性故障（用户取消），干净退出不报错</li>
+<li><code>model_error</code> — 模型层故障，报错退出</li>
+<li><code>blocking_limit</code> — 容量性故障，等待后退出</li>
+</ul>
+<h3>429 错误的六维分层</h3>
+<p>429 不是一种错误，而是一个<strong>六维坐标空间</strong>：</p>
+<ol>
+<li>representative-claim header 有/无</li>
+<li>rateLimitType: five_hour / seven_day / seven_day_opus</li>
+<li>overage 状态: allowed / warning / rejected</li>
+<li>订阅类型差异</li>
+<li>x-should-retry header</li>
+<li>Fast Mode 状态 + retry-after 时长阈值</li>
+</ol>
+<h3>AutoCompact 断路器永不恢复</h3>
+<p>传统断路器有"半开→重试→恢复"状态，但 AutoCompact 失败后<strong>永久关闭</strong>——因为上下文超限是结构性问题，重试不会改变事实。数据支撑：1,279 个会话有 50+ 次连续失败，全局每天浪费约 250K API 调用。</p>
+<p><strong>精妙例外</strong>：用户主动取消不计入失败，防止"用户中断一次 compact → 永久禁用自动压缩"。</p>
+<h2>在审核服务中的错误处理设计</h2>
+<p>内容审核服务是故障区分学的典型应用场景——审核管线中每个组件都可能出不同类型的故障，需要精确分类和差异化处理。</p>
+<h3>审核服务的六类故障映射</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Claude Code 故障类型</th>
+<th style="text-align:left">审核服务中的对应</th>
+<th style="text-align:left">处理策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">结构性故障</td>
+<td style="text-align:left">审核文本超出模型上下文限制</td>
+<td style="text-align:left">截断/分段审核，不重试</td>
+</tr>
+<tr>
+<td style="text-align:left">容量性故障</td>
+<td style="text-align:left">审核 API QPS 超限（429）</td>
+<td style="text-align:left">指数退避 + 降级到规则引擎</td>
+</tr>
+<tr>
+<td style="text-align:left">外部性故障</td>
+<td style="text-align:left">用户撤回待审核内容</td>
+<td style="text-align:left">取消审核任务，不计入失败</td>
+</tr>
+<tr>
+<td style="text-align:left">暂时性故障</td>
+<td style="text-align:left">审核模型服务网络抖动</td>
+<td style="text-align:left">重试 2-3 次</td>
+</tr>
+<tr>
+<td style="text-align:left">语义性故障</td>
+<td style="text-align:left">输入内容编码异常/格式非法</td>
+<td style="text-align:left">返回错误，要求上游修正</td>
+</tr>
+<tr>
+<td style="text-align:left">安全性故障</td>
+<td style="text-align:left">审核模型本身不可用</td>
+<td style="text-align:left"><strong>Fail-Closed：默认拒绝发布</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>Fail-Closed vs Fail-Open 的选择</h3>
+<p>审核系统中最关键的设计决策是安全性故障的处理方向：</p>
+<pre><code>Fail-Closed（Claude Code 的选择）:
+  审核模型不可用 → 内容不允许发布 → 进入人工队列
+  优点：安全，不会漏放违规内容
+  缺点：影响用户体验，发布延迟
+
+Fail-Open（部分系统的选择）:
+  审核模型不可用 → 内容允许发布 → 事后补审
+  优点：不影响用户体验
+  缺点：违规内容可能在补审前已传播
+</code></pre>
+<p><strong>Claude Code 选择 Fail-Closed 的理由</strong>：安全组件故障时，放行的风险远大于阻断的风险。ML 分类器不可用时，系统不应假设"可能是安全的"而放行，而应默认拒绝。</p>
+<h3>Java 审核服务的故障处理实现</h3>
+<pre><code class="language-java">@Service
+public class ModerationService {
+
+    // 故障类型枚举——借鉴 Claude Code 的 reason 标签
+    public enum FaultType {
+        STRUCTURAL,   // 输入超限
+        CAPACITY,     // 服务过载
+        EXTERNAL,     // 用户撤回
+        TRANSIENT,    // 网络抖动
+        SEMANTIC,     // 格式错误
+        SECURITY      // 安全组件故障
+    }
+
+    public ModerationResult moderate(Content content) {
+        try {
+            // 结构性故障预检：超长内容不发送给模型
+            if (content.length() &gt; MAX_CONTEXT_LENGTH) {
+                return moderateInChunks(content); // 分段审核
+            }
+            return aiModel.moderate(content);
+        } catch (RateLimitException e) {
+            // 容量性故障：退避 + 降级
+            return retryWithBackoff(() -&gt; aiModel.moderate(content),
+                /* fallback */ () -&gt; ruleEngine.moderate(content));
+        } catch (SocketTimeoutException e) {
+            // 暂时性故障：重试
+            return retryWithBackoff(() -&gt; aiModel.moderate(content),
+                /* fallback */ () -&gt; ModerationResult.pendingManualReview());
+        } catch (ModelUnavailableException e) {
+            // 安全性故障：Fail-Closed
+            log.error("Moderation model unavailable, fail-closed", e);
+            return ModerationResult.blocked("审核服务暂时不可用，内容待人工审核");
+        } catch (InvalidContentException e) {
+            // 语义性故障：返回结构化错误
+            return ModerationResult.rejected(e.getValidationErrors());
+        }
+    }
+}
+</code></pre>
+<h3>降级策略的层次设计</h3>
+<p>审核系统的降级应按"能力递减、安全递增"的原则设计：</p>
+<pre><code>Level 0: AI 全功能审核（最高精度）
+    │ ↓ AI 模型延迟过高
+Level 1: AI 轻量模型审核（降低精度，提升速度）
+    │ ↓ AI 服务完全不可用
+Level 2: 规则引擎审核（关键词 + 正则匹配）
+    │ ↓ 规则引擎也异常
+Level 3: Fail-Closed + 人工队列（安全兜底）
+</code></pre>
+<p>每一级降级都应记录指标（降级次数、降级持续时间、降级期间的漏放率），为后续优化提供数据支撑。</p>
+<h2>Withheld 延迟错误表面化</h2>
+<p>收到错误不立即展示给用户，先尝试所有恢复路径。只有<strong>全部恢复失败</strong>才 yield 错误消息。让系统在用户<strong>无感知</strong>的情况下自愈。</p>
+<h2>关键要点</h2>
+<ul>
+<li>断路器的恢复策略应基于"故障根因是否可能改变"，而非教条遵循"半开→重试"</li>
+<li>后台查询（标题生成、摘要、分类器）放弃重试，防止容量级联</li>
+<li>每一层都要有降级路径：Fast Mode → Standard → 模型降级 → 断路</li>
+<li>审核系统安全性故障必须 Fail-Closed——放行的风险远大于阻断的风险</li>
+<li>用户主动取消是"外部性故障"，不应计入失败计数——这个设计在审核系统中同样适用（用户撤回内容不应触发告警）</li>
+<li>降级策略按"能力递减、安全递增"设计，每级降级都需要可观测指标</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-layered-distrust">layered-distrust</a> — 分层不信任原则</li>
+<li><a href="#/wiki-deferred-decision">deferred-decision</a> — 延迟决策原则</li>
+<li><a href="#/wiki-asyncgenerator-pipeline">asyncgenerator-pipeline</a> — reason 标签的载体</li>
+</ul>

@@ -1,0 +1,675 @@
+{
+  "id": "wiki-audit-agent-framework",
+  "kind": "wiki",
+  "title": "智能审核 Agent 框架",
+  "group": "07 智能体与工具",
+  "slug": "audit-agent-framework",
+  "desc": "Java 混合规则引擎+LLM 三阶段流水线",
+  "tags": "审核Agent Java 规则引擎 大模型 系统实现 设计模式",
+  "links": [
+    "wiki-audit-anti-evasion",
+    "wiki-audit-data-labeling",
+    "wiki-audit-four-layer-funnel",
+    "wiki-audit-llm-integration",
+    "wiki-qwen3-finetune-audit",
+    "wiki-sensitive-audit-agent-mvp",
+    "wiki-springboot-integration"
+  ],
+  "order": 370
+}
+---
+<h2>概述</h2>
+<p>Content Audit Agent 是一个基于 Java 的混合规则引擎+LLM 内容审核框架，采用三阶段流水线：<strong>规则引擎快速检测 -&gt; LLM 语义审核（条件触发）-&gt; 最终决策</strong>。核心设计原则是"<strong>风险只升不降</strong>"——AuditResult 累积器在整个流水线中只会提升风险等级，不会降级。框架共 16 个 Java 文件，分为 5 层架构。</p>
+<hr/>
+<h2>一、全局架构总览</h2>
+<pre><code>+---------------------------------------------------------------------+
+|                      ContentAuditAgentApp                            |
+|                     （主入口 / 演示程序）                              |
++--------------------------+------------------------------------------+
+                           | 调用
+                           v
++---------------------------------------------------------------------+
+|                      AuditAgentFactory                               |
+|                    （工厂层：预配置实例）                               |
+|  +----------------------+  +------------------------+                |
+|  | createNovelAuditAgent|  | createCommentAuditAgent |               |
+|  |  7条规则 / 小说场景   |  |  3条规则 / 评论场景     |               |
++--+-----------+----------+--+-----------+------------+----------------+
+               | 组装                      | 组装
+               v                           v
++---------------------------------------------------------------------+
+|                         AuditAgent                                   |
+|                    （核心编排器 / 三阶段流水线）                        |
+|                                                                      |
+|  +-----------+     +-----------+     +------------------+            |
+|  | RuleEngine|----&gt;| 快速拦截  |----&gt;| LlmAuditService  |            |
+|  | (第一阶段) |     | 判断(分流)|     |   (第二阶段)      |            |
+|  +-----+-----+     +-----------+     +--------+---------+            |
+|        |                                       |                     |
+|        |         +-----------------+           |                     |
+|        +--------&gt;|   最终决策输出   |&lt;----------+                     |
+|                  |  (第三阶段)      |                                 |
+|                  +-----------------+                                 |
++---------------------------------------------------------------------+
+        |                                        |
+   +----+----+                              +----+----+
+   | rule 层 |                              | llm 层  |
+   |         |                              |         |
+   | AuditRule (接口)                       | LlmClient (接口)
+   | +-- KeywordRule                        | +-- OpenAiCompatibleClient
+   | +-- RegexRule                          |
+   | +-- ContentLengthRule                  | LlmAuditService
+   | +-- RuleEngine                         | (审核提示词 + 结果解析)
+   +---------+                              +----+----+
+             |                                   |
+             +---------------+-------------------+
+                             v
+              +------------------------------+
+              |       model 层               |
+              | AuditRequest  (请求)          |
+              | AuditResult   (结果/累积器)   |
+              | AuditCategory (9类违规类别)   |
+              | RiskLevel     (5级风险等级)   |
+              +------------------------------+
+                             |
+                             v
+              +------------------------------+
+              |      config 层               |
+              | AgentConfig                  |
+              | (三级优先级配置加载)           |
+              +------------------------------+
+</code></pre>
+<hr/>
+<h2>二、分层设计详解</h2>
+<h3>2.1 model 层（数据模型）-- 4 个文件</h3>
+<p>整个框架的数据基石，定义了请求、结果、违规类型、风险等级。</p>
+<table>
+<thead>
+<tr>
+<th>类</th>
+<th>职责</th>
+<th>关键设计</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AuditRequest</code></td>
+<td>审核请求模型</td>
+<td>不可变核心字段（requestId/content/requestTime）+ 可选元数据（source/authorId/contentType/metadata Map）</td>
+</tr>
+<tr>
+<td><code>AuditResult</code></td>
+<td>审核结果累积器</td>
+<td><strong>累积器模式</strong>：各阶段向同一个 Result 追加信息，风险等级只升不降</td>
+</tr>
+<tr>
+<td><code>AuditCategory</code></td>
+<td>违规类别枚举</td>
+<td>9 个类别：POLITICAL / PORNOGRAPHY / VIOLENCE / ADVERTISEMENT / DISCRIMINATION / ILLEGAL / MINOR_PROTECTION / CUSTOM / SAFE</td>
+</tr>
+<tr>
+<td><code>RiskLevel</code></td>
+<td>风险等级枚举</td>
+<td>5 级：SAFE(0) -&gt; LOW(1) -&gt; MEDIUM(2) -&gt; HIGH(3) -&gt; BLOCK(4)，提供 <code>max(a,b)</code> 取最高风险</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>类别映射说明</strong>：Agent 框架使用 9 类粗分类，与训练数据的 16 类细分类（见 <a href="#/wiki-audit-data-labeling">audit-data-labeling</a>）通过映射表关联。例如 16 类中的 porn_explicit + porn_implicit -&gt; 9 类中的 PORNOGRAPHY；hate_speech + self_harm -&gt; OTHER。映射在 AuditAgentFactory 中配置。</p>
+</blockquote>
+<p><strong>核心设计原则：风险只升不降</strong></p>
+<pre><code>AuditResult 的 riskLevel 变化轨迹（示例）：
+
+SAFE -&gt; 规则1命中(LOW) -&gt; LOW -&gt; 规则2命中(HIGH) -&gt; HIGH -&gt; LLM判定(MEDIUM) -&gt; HIGH
+                                                                          ^
+                                                               max(HIGH, MEDIUM) = HIGH
+</code></pre>
+<h3>2.2 rule 层（规则引擎）-- 5 个文件</h3>
+<p>第一阶段的执行层，负责快速、确定性的内容检测。</p>
+<table>
+<thead>
+<tr>
+<th>类</th>
+<th>职责</th>
+<th>优先级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AuditRule</code></td>
+<td>规则接口（策略模式）</td>
+<td>--</td>
+</tr>
+<tr>
+<td><code>RuleEngine</code></td>
+<td>规则注册、排序、顺序执行</td>
+<td>--</td>
+</tr>
+<tr>
+<td><code>ContentLengthRule</code></td>
+<td>内容质量守门员：最小/最大长度、行级重复率</td>
+<td>1（最高，预过滤）</td>
+</tr>
+<tr>
+<td><code>RegexRule</code></td>
+<td>正则模式匹配：广告引流、联系方式等</td>
+<td>3-10</td>
+</tr>
+<tr>
+<td><code>KeywordRule</code></td>
+<td>关键词匹配（含归一化反规避）</td>
+<td>4-50</td>
+</tr>
+</tbody>
+</table>
+<h3>2.3 llm 层（LLM 语义审核）-- 3 个文件</h3>
+<table>
+<thead>
+<tr>
+<th>类</th>
+<th>职责</th>
+<th>关键特性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LlmClient</code></td>
+<td>LLM 客户端接口</td>
+<td>抽象化：name() / chat() / isAvailable()</td>
+</tr>
+<tr>
+<td><code>OpenAiCompatibleClient</code></td>
+<td>OpenAI 兼容 HTTP 客户端</td>
+<td>OkHttp + Jackson，temperature=0.1，120s 超时</td>
+</tr>
+<tr>
+<td><code>LlmAuditService</code></td>
+<td>审核编排服务</td>
+<td>系统提示词构建 + 用户消息截断(2000字) + JSON 解析 + 异常兜底</td>
+</tr>
+</tbody>
+</table>
+<h3>2.4 core 层（核心编排）-- 2 个文件</h3>
+<table>
+<thead>
+<tr>
+<th>类</th>
+<th>职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AuditAgent</code></td>
+<td><strong>核心编排器</strong>：规则引擎 -&gt; 快速拦截判断 -&gt; LLM(条件触发) -&gt; 最终决策</td>
+</tr>
+<tr>
+<td><code>AuditAgentFactory</code></td>
+<td>工厂：提供小说审核 / 评论审核两套预配置 Agent</td>
+</tr>
+</tbody>
+</table>
+<h3>2.5 config 层 -- 1 个文件</h3>
+<p>三级优先级配置体系：代码默认值 -&gt; application.properties -&gt; 环境变量（优先级递增）。</p>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>默认值</th>
+<th>环境变量</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>llm.provider</code></td>
+<td>openai</td>
+<td><code>LLM_PROVIDER</code></td>
+<td>LLM 服务商</td>
+</tr>
+<tr>
+<td><code>llm.base-url</code></td>
+<td>https://api.openai.com/v1/</td>
+<td><code>LLM_BASE_URL</code></td>
+<td>API 地址</td>
+</tr>
+<tr>
+<td><code>llm.api-key</code></td>
+<td>YOUR_API_KEY</td>
+<td><code>LLM_API_KEY</code></td>
+<td>API 密钥</td>
+</tr>
+<tr>
+<td><code>llm.model</code></td>
+<td>gpt-3.5-turbo</td>
+<td><code>LLM_MODEL</code></td>
+<td>模型名</td>
+</tr>
+<tr>
+<td><code>audit.llm-enabled</code></td>
+<td>true</td>
+<td><code>AUDIT_LLM_ENABLED</code></td>
+<td>是否启用 LLM</td>
+</tr>
+<tr>
+<td><code>audit.llm-trigger-threshold</code></td>
+<td>MEDIUM</td>
+<td><code>AUDIT_LLM_TRIGGER_THRESHOLD</code></td>
+<td>LLM 触发阈值</td>
+</tr>
+<tr>
+<td><code>audit.fast-block-enabled</code></td>
+<td>true</td>
+<td><code>AUDIT_FAST_BLOCK_ENABLED</code></td>
+<td>快速拦截开关</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>三、三阶段流水线详解</h2>
+<p><code>AuditAgent.audit()</code> 方法实现了一个三阶段流水线：</p>
+<pre><code>AuditAgent.audit(request)
+        |
+  +-----v---------+
+  | 阶段一          |
+  | 规则引擎审核    |
+  | RuleEngine     |
+  | .evaluate()    |
+  +-----+----------+
+        |
+  +-----v----------+
+  | 快速拦截判断     |
+  | riskLevel      |
+  | &gt;= BLOCK?      |
+  +--+----------+--+
+    yes         no
+     |           |
+     |    +------v----------+
+     |    | shouldTriggerLlm|
+     |    | ()? 触发判断     |
+     |    +--+----------+---+
+     |      yes         no
+     |       |           |
+     |  +----v--------+  |
+     |  | 阶段二       |  |
+     |  | LLM 语义审核 |  |
+     |  | LlmAudit    |  |
+     |  | Service     |  |
+     |  +----+--------+  |
+     |       |            |
+     |  +----v--------+   |
+     |  | merge 合并   |   |
+     |  +----+--------+   |
+     |       |            |
+     +---+---+------+-----+
+         |
+   +-----v----------+
+   | 阶段三          |
+   | 最终决策        |
+   | finalDecision  |
+   | 设置 passed    |
+   | 设置 suggestion|
+   +-----+-----------+
+         |
+   +-----v----------+
+   | 返回             |
+   | AuditResult     |
+   +-----------------+
+</code></pre>
+<h3>shouldTriggerLlm() -- LLM 触发条件</h3>
+<pre><code class="language-java">boolean shouldTriggerLlm(RiskLevel ruleRisk) {
+    return config.isLlmEnabled()                        // LLM 功能已开启
+        &amp;&amp; llmService != null                            // LLM 服务实例存在
+        &amp;&amp; ruleRisk.getLevel() &lt;= threshold.getLevel()   // 规则风险 &lt;= 触发阈值
+        &amp;&amp; ruleRisk.getLevel() &lt; BLOCK.getLevel();       // 规则风险 &lt; BLOCK
+}
+</code></pre>
+<p><strong>触发矩阵</strong>（默认阈值 = MEDIUM）：</p>
+<table>
+<thead>
+<tr>
+<th>规则阶段风险</th>
+<th>LLM 是否触发</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SAFE</td>
+<td>触发</td>
+<td>规则没发现问题，交给 LLM 兜底</td>
+</tr>
+<tr>
+<td>LOW</td>
+<td>触发</td>
+<td>轻度风险，LLM 可能发现更多</td>
+</tr>
+<tr>
+<td>MEDIUM</td>
+<td>触发</td>
+<td>等于阈值，仍然触发</td>
+</tr>
+<tr>
+<td>HIGH</td>
+<td>不触发</td>
+<td>超过阈值，规则已经比较确定</td>
+</tr>
+<tr>
+<td>BLOCK</td>
+<td>不触发</td>
+<td>快速拦截，不浪费 LLM 调用</td>
+</tr>
+</tbody>
+</table>
+<h3>finalDecision() -- 最终决策矩阵</h3>
+<table>
+<thead>
+<tr>
+<th>最终风险</th>
+<th>passed</th>
+<th>默认建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SAFE</td>
+<td>true</td>
+<td>（无额外建议）</td>
+</tr>
+<tr>
+<td>LOW</td>
+<td>true</td>
+<td>"建议人工复核"</td>
+</tr>
+<tr>
+<td>MEDIUM</td>
+<td>false</td>
+<td>"建议修改后重新提交"</td>
+</tr>
+<tr>
+<td>HIGH</td>
+<td>false</td>
+<td>"内容违规，已拦截"</td>
+</tr>
+<tr>
+<td>BLOCK</td>
+<td>false</td>
+<td>"内容严重违规，已拦截"</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>四、规则引擎执行流程</h2>
+<pre><code>RuleEngine.evaluate(request, result)
+        |
+        +-- 记录 StageTrace: "RULE_ENGINE" 开始
+        |
+        +-- 遍历 rules（已按 priority 升序排列）
+        |     |
+        |     +-- 检查 rule.isEnabled() -&gt; 跳过禁用规则
+        |     |
+        |     +-- 调用 rule.evaluate(request, result)
+        |     |     |
+        |     |     +-- [异常] -&gt; 记录 WARN 日志，继续下一条规则
+        |     |     |           （单条规则失败不影响整体）
+        |     |     |
+        |     |     +-- [正常] -&gt; 返回 boolean（true=命中违规）
+        |     |
+        |     +-- 如果命中（返回 true）：
+        |     |     +-- 检查快速拦截条件：
+        |     |         result.getRiskLevel() &gt;= fastBlockLevel
+        |     |         且 fastBlockEnabled = true
+        |     |         -&gt; 如果满足：break 跳出循环
+        |     |
+        |     +-- 如果未命中：继续下一条规则
+        |
+        +-- 记录 StageTrace 耗时，返回最终 AuditResult
+</code></pre>
+<p><strong>快速拦截机制</strong>：当某条规则将风险提升到 BLOCK 级别（默认的 fastBlockLevel），引擎立即停止执行后续规则——既然已经确定要拦截，就没必要再跑其余规则了。</p>
+<hr/>
+<h2>五、LLM 审核服务流程</h2>
+<pre><code>LlmAuditService.audit(request)
+    |
+    +-- 1. 构建用户消息 buildUserMessage()
+    |     +-- 截取内容前 2000 字符（防 Token 超限）
+    |     +-- 拼接 contentType 和 source 元信息
+    |
+    +-- 2. 调用 LLM
+    |     +-- llmClient.chat(SYSTEM_PROMPT, userMessage)
+    |         |
+    |         +-- [成功] -&gt; 获取 LLM 回复文本
+    |         +-- [异常] -&gt; 记录 ERROR 日志
+    |                    -&gt; 返回默认 SAFE 结果（LLM 故障不阻断审核）
+    |
+    +-- 3. 提取 JSON
+    |     +-- extractJson(response)
+    |         +-- 正则匹配 \{.*\}（LLM 可能返回额外解释文本）
+    |
+    +-- 4. 解析 JSON -&gt; AuditResult
+    |     +-- parseLlmResponse(json)
+    |         +-- 解析 risk_level -&gt; RiskLevel 枚举
+    |         +-- 解析 categories[] -&gt; 逐个 addHit()
+    |         +-- 解析 suggestion -&gt; setSuggestion()
+    |
+    +-- 5. 返回 AuditResult
+</code></pre>
+<h3>LLM 系统提示词（核心）</h3>
+<p>AUDIT_SYSTEM_PROMPT 定义了 7 个审核维度：</p>
+<ol>
+<li>色情/低俗内容</li>
+<li>暴力/恐怖/血腥</li>
+<li>违法犯罪信息</li>
+<li>广告/引流/推广</li>
+<li>歧视/侮辱/仇恨言论</li>
+<li>未成年人保护</li>
+<li>其他违规内容</li>
+</ol>
+<p>同时要求 LLM：</p>
+<ul>
+<li>检测<strong>变体和谐音规避</strong>（如"色*情"、"s情"、"瑟清"）</li>
+<li>严格返回 JSON 格式：<code>{ risk_level, categories[], suggestion, detail }</code></li>
+<li>对正常文学作品给出"安全"判定</li>
+</ul>
+<hr/>
+<h2>六、关键算法解析</h2>
+<h3>6.1 文本归一化（KeywordRule.normalize）</h3>
+<p>对抗网络小说常见规避手法的核心算法：</p>
+<pre><code>原文: "色*情"
+
+Step 1: 去干扰符
+  移除干扰符号集合 + 空格
+  结果: "色情"
+
+Step 2: 全角 -&gt; 半角
+  对 Unicode 范围 0xFF01~0xFF5E 的字符减 0xFEE0
+  结果: "色情"
+
+Step 3: 统一小写
+  结果: "色情"
+
+匹配: "色情" 在关键词集合中 -&gt; 命中!
+</code></pre>
+<h3>6.2 行级重复率计算</h3>
+<pre><code class="language-java">String[] lines = content.split("\n");
+Set&lt;String&gt; uniqueLines = new HashSet&lt;&gt;();
+for (String line : lines) {
+    String trimmed = line.trim();
+    if (!trimmed.isEmpty()) {
+        uniqueLines.add(trimmed);
+    }
+}
+double repeatRatio = 1.0 - (double) uniqueLines.size() / totalNonEmptyLines;
+// repeatRatio &gt; 0.6 (60%) -&gt; 命中重复内容规则
+</code></pre>
+<h3>6.3 风险累积</h3>
+<pre><code class="language-java">public void addHit(AuditCategory category, RiskLevel level, String detail) {
+    this.riskLevel = RiskLevel.max(this.riskLevel, level);  // 只升不降
+    this.hitDetails.add(new HitDetail(category, level, detail));
+}
+</code></pre>
+<h3>6.4 结果合并</h3>
+<p>LLM 阶段完成后，结果合并回规则阶段：</p>
+<pre><code class="language-java">public void merge(AuditResult other) {
+    this.riskLevel = RiskLevel.max(this.riskLevel, other.riskLevel);  // 取最高
+    this.hitDetails.addAll(other.hitDetails);       // 命中详情合并
+    this.stageTraces.addAll(other.stageTraces);     // 流程追踪合并
+    if (other.suggestion != null) {
+        this.suggestion = other.suggestion;          // LLM 建议优先
+    }
+}
+</code></pre>
+<hr/>
+<h2>七、数据模型关系</h2>
+<pre><code>AuditRequest (请求)                    AuditResult (结果/累积器)
++-----------------------+              +---------------------------+
+| requestId: String     |              | requestId: String         |
+| content: String       |--- 审核 ----&gt;| riskLevel: RiskLevel      |
+| requestTime: long     |              | passed: boolean           |
+| source: String        |              | suggestion: String        |
+| authorId: String      |              | hitDetails: List&lt;Hit&gt;     |
+| contentType: String   |              | stageTraces: List&lt;Trace&gt;  |
+| metadata: Map         |              | auditTime: long           |
++-----------------------+              +-------------+-------------+
+                                                     |
+                                       +-------------+-------------+
+                                       |                           |
+                                       v                           v
+                             HitDetail (record)        StageTrace (record)
+                             +------------------+     +--------------------+
+                             | category: Enum   |     | stage: String      |
+                             | riskLevel: Enum  |     | description: String|
+                             | detail: String   |     | durationMs: long   |
+                             +------------------+     +--------------------+
+</code></pre>
+<hr/>
+<h2>八、设计模式应用</h2>
+<h3>8.1 策略模式（Strategy Pattern）</h3>
+<pre><code>AuditRule (接口)                    LlmClient (接口)
+    |                                   |
+    +-- KeywordRule                     +-- OpenAiCompatibleClient
+    +-- RegexRule                            (可扩展: HunyuanClient,
+    +-- ContentLengthRule                     DeepSeekClient, etc.)
+</code></pre>
+<p>每种规则和每种 LLM 客户端都是一个独立策略，可自由组合。</p>
+<h3>8.2 建造者模式（Builder Pattern）</h3>
+<pre><code class="language-java">KeywordRule.builder("色情-高危", AuditCategory.PORNOGRAPHY)
+    .riskLevel(RiskLevel.BLOCK)
+    .keywords("色情", "淫秽", "裸体")
+    .priority(4)
+    .build();
+</code></pre>
+<h3>8.3 工厂方法模式（Factory Method）</h3>
+<pre><code class="language-java">// 一行代码创建完整配置的 Agent
+AuditAgent agent = AuditAgentFactory.createNovelAuditAgent();
+// 内部：规则创建x7 + 引擎注册 + LLM客户端创建 + Service创建 + Agent组装
+</code></pre>
+<h3>8.4 累积器模式（Accumulator）</h3>
+<pre><code>创建(SAFE) -&gt; 规则1写入 -&gt; 规则2写入 -&gt; ... -&gt; LLM写入 -&gt; 最终决策写入 -&gt; 返回
+</code></pre>
+<p>同一个 AuditResult 对象贯穿全程，避免了阶段间的数据传递问题。</p>
+<hr/>
+<h2>九、扩展指引</h2>
+<h3>9.1 新增一条审核规则</h3>
+<pre><code class="language-java">// 1. 实现 AuditRule 接口
+public class SensitiveNameRule implements AuditRule {
+    @Override
+    public String name() { return "敏感人名检测"; }
+
+    @Override
+    public int priority() { return 15; }
+
+    @Override
+    public boolean evaluate(AuditRequest request, AuditResult result) {
+        // 你的检测逻辑
+        // 命中时调用 result.addHit(category, riskLevel, detail)
+        return hitFound;
+    }
+}
+
+// 2. 在 Factory 或自定义代码中注册
+ruleEngine.addRule(new SensitiveNameRule());
+</code></pre>
+<h3>9.2 对接新的 LLM 服务商</h3>
+<p>OpenAI 兼容格式（大部分国产模型都兼容），只需改配置：</p>
+<pre><code class="language-properties">llm.base-url=https://api.your-provider.com/v1/
+llm.api-key=sk-your-key
+llm.model=your-model-name
+</code></pre>
+<p>非兼容 API，实现 <code>LlmClient</code> 接口：</p>
+<pre><code class="language-java">public class CustomLlmClient implements LlmClient {
+    @Override
+    public String chat(String systemPrompt, String userMessage) {
+        // 你的 HTTP 调用逻辑
+    }
+}
+</code></pre>
+<h3>9.3 新增审核场景</h3>
+<pre><code class="language-java">public static AuditAgent createLiveStreamAuditAgent() {
+    // 直播弹幕场景：
+    // 1. 只用轻量规则（禁用耗时的 LLM）
+    // 2. 降低字数阈值
+    // 3. 添加刷屏检测规则
+}
+</code></pre>
+<h3>9.4 生产环境改造方向</h3>
+<table>
+<thead>
+<tr>
+<th>改造项</th>
+<th>当前状态</th>
+<th>生产需求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>规则存储</td>
+<td>硬编码在 Factory</td>
+<td>数据库/配置中心 + 热更新</td>
+</tr>
+<tr>
+<td>调用方式</td>
+<td>同步 main()</td>
+<td>REST API / MQ 消费者</td>
+</tr>
+<tr>
+<td>LLM 调用</td>
+<td>同步阻塞</td>
+<td>异步 + 超时 + 熔断</td>
+</tr>
+<tr>
+<td>结果存储</td>
+<td>控制台输出</td>
+<td>持久化到数据库</td>
+</tr>
+<tr>
+<td>监控</td>
+<td>SLF4J 日志</td>
+<td>Prometheus + Grafana</td>
+</tr>
+<tr>
+<td>词库</td>
+<td>代码内嵌</td>
+<td>Redis/ES 动态加载</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>三阶段流水线</strong>：规则快筛 -&gt; LLM 深度审核 -&gt; 最终决策，累积器模式贯穿全程</li>
+<li><strong>风险只升不降</strong>：<code>RiskLevel.max(a,b)</code> 确保审核结果不会被后续阶段"洗白"</li>
+<li><strong>LLM 条件触发</strong>：只有规则风险 &lt;= 阈值时才调 LLM，BLOCK 级直接跳过省成本</li>
+<li><strong>LLM 故障兜底</strong>：LLM 异常返回默认 SAFE，不阻断审核流程</li>
+<li><strong>策略模式扩展</strong>：新规则实现接口即可，新 LLM 服务商改配置即可</li>
+<li><strong>文本归一化</strong>：去干扰符 -&gt; 全角转半角 -&gt; 统一小写，对抗变体规避</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> -- 框架对应四层架构中的前三层</li>
+<li><a href="#/wiki-audit-llm-integration">audit-llm-integration</a> -- LLM 层的应用模式详解</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> -- 文本归一化的完整对抗检测体系</li>
+<li><a href="#/wiki-sensitive-audit-agent-mvp">sensitive-audit-agent-mvp</a> -- Python ReAct Agent 版本（MVP 实现）</li>
+<li><a href="#/wiki-springboot-integration">springboot-integration</a> -- Spring Boot 集成 LLM 审核</li>
+<li><a href="#/wiki-qwen3-finetune-audit">qwen3-finetune-audit</a> -- LLM 层的微调优化方案</li>
+</ul>
+<h2>来源</h2>
+<p>（16 个 Java 文件的完整架构文档，624 行）</p>

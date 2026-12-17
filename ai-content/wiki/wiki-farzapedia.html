@@ -1,0 +1,291 @@
+{
+  "id": "wiki-farzapedia",
+  "kind": "wiki",
+  "title": "Farzapedia",
+  "group": "C 知识库维护",
+  "slug": "farzapedia",
+  "desc": "2500 条 → 400 篇百科实战案例",
+  "tags": "案例 实践 最佳实践",
+  "links": [
+    "wiki-community-repos",
+    "wiki-knowledge-compounding",
+    "wiki-llm-wiki-pattern",
+    "wiki-three-layer-architecture"
+  ],
+  "order": 466
+}
+---
+<h2>概述</h2>
+<p>Farzapedia 是 Nick Dobos 基于 Karpathy LLM Wiki 模式搭建的个人百科全书。从 2500 条个人材料（日记、笔记、iMessage）出发，由 LLM 编译生成了 400 篇互联的百科文章。核心洞察：<strong>Wiki 不是给人看的，是给 Agent 用的</strong>。本文深入分析 Farzapedia 的技术实现、与我们审核知识库的异同，以及可借鉴之处。</p>
+<h2>详细内容</h2>
+<h3>规模</h3>
+<ul>
+<li>输入：2500 条个人资料</li>
+<li>输出：400 篇互联百科文章</li>
+<li>覆盖：个人审美偏好、竞品记录、决策历史</li>
+</ul>
+<h3>核心用法</h3>
+<p>不是人直接阅读 Wiki，而是让 AI Agent 基于 Wiki 做决策：</p>
+<ul>
+<li>Agent 读取 Wiki 中的审美偏好 → 自动生成产品 Landing Page 设计方向</li>
+<li>Agent 读取竞品记录 → 辅助战略决策</li>
+<li>Agent 从 index.md 开始 → 层层钻取到具体页面</li>
+</ul>
+<h3>关键启示</h3>
+<ol>
+<li>知识库的终极用户可以是 Agent 而非人类</li>
+<li>个人化数据（日记、笔记）也可以被"编译"为结构化知识</li>
+<li>400 篇互联文章的规模完全在 LLM 上下文窗口承载范围内</li>
+</ol>
+<h2>Farzapedia 技术实现分析</h2>
+<h3>数据摄入流程</h3>
+<pre><code>个人数据源                        编译流程                     输出
+┌─────────────┐
+│ iMessage    │──┐
+│ 日记/Journal │──┤  ┌──────────────┐    ┌──────────────┐
+│ 笔记/Notes  │──┼──│  LLM 编译器   │───→│  400 篇 Wiki │
+│ 书签/Links  │──┤  │  (Claude)     │    │  互联文章     │
+│ 照片描述    │──┘  └──────────────┘    └──────────────┘
+└─────────────┘
+</code></pre>
+<p><strong>关键技术点</strong>：</p>
+<ol>
+<li><strong>原始数据预处理</strong>：将非结构化个人数据（聊天记录、日记）转为 Markdown 片段</li>
+<li><strong>LLM 编译</strong>：用 Claude 将片段合并、去重、结构化为百科文章</li>
+<li><strong>交叉引用生成</strong>：自动识别文章间的关联，生成 <code>wiki-link</code></li>
+<li><strong>索引构建</strong>：生成 <code>index.md</code> 作为 Agent 的入口导航</li>
+</ol>
+<h3>知识组织结构</h3>
+<pre><code>farzapedia/
+├── index.md                    # 全局索引，Agent 入口
+├── categories/
+│   ├── design-preferences/     # 设计审美偏好
+│   ├── competitive-analysis/   # 竞品分析
+│   ├── decision-history/       # 决策历史
+│   ├── people-network/         # 人脉关系
+│   └── project-context/        # 项目上下文
+├── entities/                   # 具体实体页面
+└── meta/                       # 元数据和统计
+</code></pre>
+<h3>Agent 消费模式</h3>
+<p>Farzapedia 的核心创新在于 Wiki 的消费者不是人，而是 Agent：</p>
+<pre><code>Agent 工作流：
+1. Agent 接收任务："设计一个新的 Landing Page"
+2. Agent 读取 index.md → 了解知识库结构
+3. Agent 定位到 design-preferences/ → 读取审美偏好
+4. Agent 定位到 competitive-analysis/ → 读取竞品设计
+5. Agent 综合以上信息 → 生成设计方案
+</code></pre>
+<p>这比传统的"人工整理需求文档"效率高出数个量级。</p>
+<h2>与我们审核知识库的对比</h2>
+<h3>结构对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">Farzapedia</th>
+<th style="text-align:left">审核知识库（aikb）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>定位</strong></td>
+<td style="text-align:left">个人百科全书</td>
+<td style="text-align:left">领域专业知识库</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据来源</strong></td>
+<td style="text-align:left">个人数据（日记、聊天）</td>
+<td style="text-align:left">技术文章、法规、审核规则</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>页面数量</strong></td>
+<td style="text-align:left">~400 篇</td>
+<td style="text-align:left">持续增长中</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>目标用户</strong></td>
+<td style="text-align:left">Agent（辅助个人决策）</td>
+<td style="text-align:left">Agent + 人类（辅助审核工作）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>知识类型</strong></td>
+<td style="text-align:left">偏好、经验、关系</td>
+<td style="text-align:left">规则、模式、工具、方法论</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>更新频率</strong></td>
+<td style="text-align:left">低（个人积累）</td>
+<td style="text-align:left">高（审核规则频繁更新）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>编译方式</strong></td>
+<td style="text-align:left">批量一次性编译</td>
+<td style="text-align:left">持续增量编译</td>
+</tr>
+</tbody>
+</table>
+<h3>技术实现对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">技术点</th>
+<th style="text-align:left">Farzapedia</th>
+<th style="text-align:left">审核知识库</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>存储格式</strong></td>
+<td style="text-align:left">Markdown + Wiki links</td>
+<td style="text-align:left">Markdown + YAML frontmatter + Wiki links</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>元数据</strong></td>
+<td style="text-align:left">简单分类标签</td>
+<td style="text-align:left">丰富 frontmatter（confidence/sources/related）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>索引方式</strong></td>
+<td style="text-align:left">index.md 手动维护</td>
+<td style="text-align:left">Dataview 动态查询 + index.md</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>质量控制</strong></td>
+<td style="text-align:left">人工审查</td>
+<td style="text-align:left">lint 自动检查 + 人工复审</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>版本管理</strong></td>
+<td style="text-align:left">Git</td>
+<td style="text-align:left">Git</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Agent 集成</strong></td>
+<td style="text-align:left">Claude Code</td>
+<td style="text-align:left">WorkBuddy / Claude Code</td>
+</tr>
+</tbody>
+</table>
+<h3>差异的根本原因</h3>
+<ol>
+<li><strong>Farzapedia 是个人知识库</strong>：数据来源单一（个人），更新频率低，主要解决"让 Agent 了解我"的问题</li>
+<li><strong>审核知识库是专业领域知识库</strong>：数据来源多元（法规、技术文章、审核经验），更新频率高，需要解决"让审核系统更智能"的问题</li>
+</ol>
+<h2>可借鉴之处</h2>
+<h3>1. Agent-First 设计理念</h3>
+<p>Farzapedia 最大的贡献是确立了 <strong>Agent-First</strong> 的知识库设计理念。对我们审核知识库的启示：</p>
+<pre><code>传统思路：人写文档 → 人读文档 → 人做决策
+Farzapedia：人提供素材 → LLM 编译文档 → Agent 读文档 → Agent 辅助决策
+
+应用到审核场景：
+审核员提供规则/案例 → LLM 编译为结构化 Wiki → 审核 Agent 读取 Wiki → 自动审核
+</code></pre>
+<p><strong>实操建议</strong>：</p>
+<ul>
+<li>在每篇 Wiki 页面设计时，问自己："Agent 能理解这个页面吗？"</li>
+<li>使用明确的 YAML frontmatter，让 Agent 可以程序化地过滤和定位页面</li>
+<li>为 Agent 设计"阅读路径"：从 index.md → 分类页 → 具体页面</li>
+</ul>
+<h3>2. 索引即导航</h3>
+<p>Farzapedia 的 <code>index.md</code> 不是简单的目录，而是 Agent 的导航地图。可借鉴：</p>
+<pre><code class="language-markdown"># 审核知识库索引（Agent 优化版）
+
+## 快速定位
+- 需要审核规则？→ moderation-rules-index
+- 需要违规案例？→ violation-cases-index
+- 需要技术方案？→ technical-solutions-index
+- 需要法规引用？→ legal-references-index
+
+## 按审核类型
+- 文本审核 → text-moderation/
+- 图像审核 → image-moderation/
+- 视频审核 → video-moderation/
+- 多模态审核 → multimodal-moderation/
+
+## 按紧急程度
+- 高优先级（违法内容）→ high-priority-rules
+- 中优先级（违规内容）→ medium-priority-rules
+- 低优先级（低质内容）→ low-priority-rules
+</code></pre>
+<h3>3. 个人数据编译模式</h3>
+<p>Farzapedia 证明了"非正式数据"也能编译为有价值的结构化知识。对审核场景：</p>
+<ul>
+<li><strong>审核员的口头经验</strong> → 编译为"审核经验 Wiki"</li>
+<li><strong>内部聊天中的讨论</strong> → 提取为"边界 case 决策记录"</li>
+<li><strong>审核工单评论</strong> → 聚合为"常见误判模式"</li>
+</ul>
+<h3>4. 规模控制策略</h3>
+<p>Farzapedia 的 400 篇文章规模是一个有参考意义的数字：</p>
+<ul>
+<li>足够覆盖一个领域的核心知识</li>
+<li>不至于超出 LLM 的上下文承载能力</li>
+<li>Agent 可以在合理步数内定位到目标页面</li>
+</ul>
+<p><strong>对审核知识库的启示</strong>：每个子领域控制在 100-500 篇，超出则拆分为独立的子知识库。</p>
+<h3>5. 可复制的方法论</h3>
+<p>Farzapedia 的成功验证了 LLM Wiki 模式的通用性。同样的方法可以应用于：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">输入素材</th>
+<th style="text-align:left">编译产物</th>
+<th style="text-align:left">Agent 用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">个人百科（Farzapedia）</td>
+<td style="text-align:left">日记、笔记</td>
+<td style="text-align:left">个人偏好 Wiki</td>
+<td style="text-align:left">辅助个人决策</td>
+</tr>
+<tr>
+<td style="text-align:left">审核知识库</td>
+<td style="text-align:left">规则、案例、法规</td>
+<td style="text-align:left">审核规则 Wiki</td>
+<td style="text-align:left">辅助内容审核</td>
+</tr>
+<tr>
+<td style="text-align:left">技术团队 Wiki</td>
+<td style="text-align:left">设计文档、ADR</td>
+<td style="text-align:left">技术决策 Wiki</td>
+<td style="text-align:left">辅助架构设计</td>
+</tr>
+<tr>
+<td style="text-align:left">产品知识库</td>
+<td style="text-align:left">PRD、用户反馈</td>
+<td style="text-align:left">产品知识 Wiki</td>
+<td style="text-align:left">辅助产品决策</td>
+</tr>
+<tr>
+<td style="text-align:left">客服知识库</td>
+<td style="text-align:left">FAQ、工单</td>
+<td style="text-align:left">问答 Wiki</td>
+<td style="text-align:left">辅助客服回复</td>
+</tr>
+</tbody>
+</table>
+<h2>实践路线图：从 Farzapedia 到审核知识库</h2>
+<pre><code>Phase 1（当前）：手动收集审核素材 → LLM 编译为 Wiki 页面
+Phase 2：建立审核 Agent 消费 Wiki 的工作流
+Phase 3：审核 Agent 基于 Wiki 做初步判定
+Phase 4：审核 Agent 的判定结果反馈回 Wiki，形成闭环
+Phase 5：多 Agent 协作审核，Wiki 作为共享知识层
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>知识库的终极消费者可以是 Agent 而非人类</strong> — Farzapedia 的核心创新是 Agent-First 设计理念</li>
+<li><strong>个人非结构化数据也能编译为结构化知识</strong> — 日记、聊天记录、笔记经 LLM 编译后可成为高质量百科</li>
+<li><strong>400 篇是一个有参考意义的规模上限</strong> — 足够覆盖领域核心知识，同时不超出 LLM 上下文承载能力</li>
+<li><strong>index.md 是 Agent 的导航地图</strong> — 不是简单的目录，而是 Agent 层层钻取的起点</li>
+<li><strong>LLM Wiki 模式具有通用性</strong> — 同样的编译方法可应用于审核知识库、技术团队 Wiki、产品知识库、客服知识库等多种场景</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> — 基于的方法论</li>
+<li><a href="#/wiki-knowledge-compounding">knowledge-compounding</a> — 知识复利效应</li>
+<li><a href="#/wiki-community-repos">community-repos</a> — 社区实现仓库</li>
+<li><a href="#/wiki-three-layer-architecture">three-layer-architecture</a> — 知识库的三层架构</li>
+</ul>

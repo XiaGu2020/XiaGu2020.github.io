@@ -1,0 +1,372 @@
+{
+  "id": "wiki-ms-aafb-15-browser-use-cua",
+  "kind": "wiki",
+  "title": "L15 Computer Use Agent：Browser-Use + Playwright",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-15-browser-use-cua",
+  "desc": "CUA 新前沿，Agent vs Actor 决策",
+  "tags": "Claude-Code Playwright CDP",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-agent-engineering-practice",
+    "wiki-multimodal-models-overview",
+    "wiki-fullstack-frontend-for-ai",
+    "wiki-ms-aafb-07-planning",
+    "wiki-prompt-injection-defense"
+  ],
+  "order": 367
+}
+---
+<h2>概述</h2>
+<p><strong>Computer Use Agent (CUA) = 让 AI 像人一样使用电脑/浏览器</strong>：打开页面、看截图、决策点哪、填表单。本课用 <strong>Browser-Use（视觉+决策）+ Playwright（浏览器自动化）+ CDP（共享 Chrome）+ Azure OpenAI 视觉模型 + Pydantic 结构化提取</strong> 做了一个"找 Stockholm 最便宜 Airbnb"的完整 demo。代表 2025-2026 Agent 的新前沿。</p>
+<blockquote>
+<p><strong>核心</strong>：当 API 不够用（动态 UI / 反爬 / 没开放接口），CUA 就是终极方案。</p>
+</blockquote>
+<hr/>
+<h2>1. 为什么要 CUA</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>API 方案</th>
+<th>CUA 方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>网站没开放 API</td>
+<td>❌ 抓不了</td>
+<td>✅ 看页面</td>
+</tr>
+<tr>
+<td>动态 JS 渲染</td>
+<td>难</td>
+<td>自然</td>
+</tr>
+<tr>
+<td>反爬严</td>
+<td>容易封</td>
+<td>像真人浏览</td>
+</tr>
+<tr>
+<td>多步交互（登录+筛选+下单）</td>
+<td>复杂</td>
+<td>直接走流程</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务直接命中</strong>：网文站点封禁了 API，要审核线上发布的内容怎么办？→ 直接看页面。</p>
+<hr/>
+<h2>2. CUA 技术栈（本课组合）</h2>
+<pre><code>┌──────────────────────────────────────────────┐
+│  AI Layer                                      │
+│  ├─ Azure OpenAI（视觉 LLM）                    │
+│  └─ Pydantic（结构化输出 schema）                │
+├──────────────────────────────────────────────┤
+│  Agent Layer                                   │
+│  └─ Browser-Use（AI 驱动浏览决策）              │
+├──────────────────────────────────────────────┤
+│  Browser Control Layer                         │
+│  ├─ Playwright（浏览器自动化 SDK）              │
+│  └─ CDP (Chrome DevTools Protocol)             │
+└──────────────────────────────────────────────┘
+</code></pre>
+<p><strong>关键创新</strong>：用 CDP 让 Playwright 和 Browser-Use <strong>共享同一 Chrome 会话</strong>——既保留 AI 适应性，又有确定性控制。</p>
+<hr/>
+<h2>3. Demo 工作流（Stockholm Airbnb 找最便宜）</h2>
+<pre><code>1. Chrome 启动（开 CDP）
+2. Playwright 与 Browser-Use 共享会话
+3. Browser-Use Agent 处理开放任务：
+   - 打开 Airbnb
+   - 处理弹窗
+   - 搜索 Stockholm
+4. 用 Pydantic Schema 提取列表数据：
+   - title / nightly_price / rating / url
+5. Python 比价 → 输出最便宜的
+</code></pre>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text">class Listing(BaseModel):
+    title: str
+    nightly_price: float
+    rating: float
+    url: str
+
+# Browser-Use 视觉提取
+listings: List[Listing] = await agent.extract(schema=Listing, ...)
+cheapest = min(listings, key=lambda x: x.nightly_price)
+</code></pre>
+<hr/>
+<h2>4. Agent vs Actor（核心决策）</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>用 Agent（AI 决策）</th>
+<th>用 Actor（直接控制）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>动态布局</td>
+<td>✅ AI 适应变化</td>
+<td>❌ 选择器易碎</td>
+</tr>
+<tr>
+<td>已知结构</td>
+<td>❌ 慢</td>
+<td>✅ 快、精准</td>
+</tr>
+<tr>
+<td>找元素</td>
+<td>✅ 自然语言</td>
+<td>❌ 要精确选择器</td>
+</tr>
+<tr>
+<td>时序控制</td>
+<td>❌ 不可预测</td>
+<td>✅ 完全控制</td>
+</tr>
+<tr>
+<td>复杂工作流</td>
+<td>✅ 适应未预期 UI</td>
+<td>❌ 必须显式分支</td>
+</tr>
+</tbody>
+</table>
+<p><strong>最佳实践 = 混合</strong>：Agent 探索，Actor 精控。</p>
+<hr/>
+<h2>5. Browser-Use 7 大最佳实践</h2>
+<ol>
+<li><strong>从 Agent 起步</strong>：先探索动态导航</li>
+<li><strong>变 Actor 精控</strong>：交互稳定后切直接控制</li>
+<li><strong>结构化输出</strong>：Pydantic 校验 + 类型安全</li>
+<li><strong>加策略性延时</strong>：UI 变更后等</li>
+<li><strong>截图迭代</strong>：失败可视化</li>
+<li><strong>预期网站会变</strong>：弹窗 / 布局漂移设 fallback</li>
+<li><strong>混合 Agent + Actor</strong>：兼得灵活性和精度</li>
+</ol>
+<hr/>
+<h2>6. 真实场景</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>应用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>旅行 + 价格监测</td>
+<td>同 demo</td>
+</tr>
+<tr>
+<td>电商比价 + 库存检查</td>
+<td>价格变动报警</td>
+</tr>
+<tr>
+<td>动态网站结构化提取</td>
+<td>数据采集</td>
+</tr>
+<tr>
+<td>视觉 UI 测试</td>
+<td>端到端测试</td>
+</tr>
+<tr>
+<td>网站监控告警</td>
+<td>内容变更/可用性</td>
+</tr>
+<tr>
+<td>智能填表</td>
+<td>多步表单流</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. 与本知识库映射</h2>
+<table>
+<thead>
+<tr>
+<th>本课主题</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CUA 概念</td>
+<td>全新主题，本页第一手</td>
+</tr>
+<tr>
+<td>Browser-Use vs Agent 框架</td>
+<td><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a></td>
+</tr>
+<tr>
+<td>视觉 LLM</td>
+<td><a href="#/wiki-multimodal-models-overview">multimodal-models-overview</a></td>
+</tr>
+<tr>
+<td>网页前端理解</td>
+<td><a href="#/wiki-fullstack-frontend-for-ai">fullstack-frontend-for-ai</a></td>
+</tr>
+<tr>
+<td>任务编排</td>
+<td><a href="#/wiki-ms-aafb-07-planning">ms-aafb-07-planning</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. CUA 主流方案对比（2026.4）</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>出品</th>
+<th>强项</th>
+<th>弱项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Browser-Use</strong></td>
+<td>开源（Browser-Use 公司）</td>
+<td>易用，与 Playwright 集成好</td>
+<td>视觉模型成本</td>
+</tr>
+<tr>
+<td><strong>OpenAI Operator</strong></td>
+<td>OpenAI</td>
+<td>GPT-4o 自带 CUA</td>
+<td>闭源，按量付费</td>
+</tr>
+<tr>
+<td><strong>Claude Computer Use</strong></td>
+<td>Anthropic</td>
+<td>Claude 4 自带 CUA</td>
+<td>闭源</td>
+</tr>
+<tr>
+<td><strong>Anthropic Skills</strong></td>
+<td>Anthropic</td>
+<td>针对桌面应用</td>
+<td>早期</td>
+</tr>
+<tr>
+<td><strong>Auto-GPT / AgentGPT</strong></td>
+<td>社区</td>
+<td>通用 Agent 含 browser</td>
+<td>CUA 弱</td>
+</tr>
+<tr>
+<td><strong>Selenium / 传统自动化</strong></td>
+<td>老牌</td>
+<td>稳定</td>
+<td>无 AI 适应</td>
+</tr>
+<tr>
+<td><strong>手撸 Playwright + LLM</strong></td>
+<td>自定义</td>
+<td>可控</td>
+<td>工作量大</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 审核业务的 CUA 应用</h2>
+<h3>9.1 场景一：网站违规巡检</h3>
+<ul>
+<li>需求：定期巡查公司发布的章节在多个分发平台是否被改 / 被举报</li>
+<li>方案：Browser-Use + Pydantic 抓页面 → 比对原文 → 报告差异</li>
+</ul>
+<h3>9.2 场景二：竞品监测</h3>
+<ul>
+<li>需求：监测竞品平台是否上架同类违规内容（合规对比）</li>
+<li>方案：CUA 自动登录 + 搜索 + 抽取 → 入库 + 通知</li>
+</ul>
+<h3>9.3 场景三：作者投诉申诉处理</h3>
+<ul>
+<li>需求：作者在第三方反馈我们误判</li>
+<li>方案：CUA 打开第三方系统 → 抓申诉详情 → 联动审核 Agent 复核</li>
+</ul>
+<h3>9.4 场景四：AI 巡查机器人对抗</h3>
+<ul>
+<li>需求：测试自家审核能否被绕过</li>
+<li>方案：CUA 模拟攻击者 → 上传变体 → 看是否漏审</li>
+</ul>
+<hr/>
+<h2>10. 安全与合规要点</h2>
+<table>
+<thead>
+<tr>
+<th>风险</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>对接外部网站需授权</td>
+<td>仅访问公司账号下能访问的资源</td>
+</tr>
+<tr>
+<td>速率与反爬</td>
+<td>加延时 + 模拟真人节奏</td>
+</tr>
+<tr>
+<td>凭据存储</td>
+<td>用 Vault / 环境变量，不硬编码</td>
+</tr>
+<tr>
+<td>操作可逆性</td>
+<td>写操作必须 HITL（参考 L06）</td>
+</tr>
+<tr>
+<td>截图存证</td>
+<td>全程截图入审计日志</td>
+</tr>
+<tr>
+<td>Prompt Injection</td>
+<td>网页内容视为不可信，参考 <a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>11. 安装与启动（参考）</h2>
+<pre><code class="language-bash">pip install browser_use playwright python-dotenv
+playwright install chromium
+
+# 环境变量
+AZURE_OPENAI_ENDPOINT=...
+AZURE_OPENAI_API_KEY=...
+AZURE_OPENAI_CHAT_DEPLOYMENT_NAME=...
+</code></pre>
+<hr/>
+<h2>12. CUA 是 Agent 的下一波浪潮</h2>
+<ul>
+<li>2024 年中：OpenAI / Anthropic 都推出原生 Computer Use API</li>
+<li>2025 年：成为 GPT-5 / Claude 4.5 标准能力</li>
+<li>2026 年：CUA 进入企业生产，专门 Computer Use 模型出现（如 OpenAI 的"操作员"）</li>
+</ul>
+<p>→ 读者关注：未来 1-2 年内，CUA 会从"前沿"变成"必备"。</p>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>CUA = 让 AI 像人一样用浏览器/电脑</strong>，是 API 不可达场景的终极方案</li>
+<li><strong>Browser-Use + Playwright + CDP</strong> 是 2026 主流开源组合</li>
+<li><strong>Agent ↔ Actor 混合模式</strong>兼得灵活与精确</li>
+<li><strong>Pydantic 结构化提取</strong>让 CUA 输出可信</li>
+<li><strong>审核业务</strong>：网站巡检 + 竞品监测 + 申诉处理是三大快速胜场</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Agent 框架对比</li>
+<li><a href="#/wiki-multimodal-models-overview">multimodal-models-overview</a> — 视觉 LLM</li>
+<li><a href="#/wiki-fullstack-frontend-for-ai">fullstack-frontend-for-ai</a> — 网页前端理解</li>
+<li><a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a> — 网页内容注入风险</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（104 行）</li>
+<li>关联：Browser-Use Playwright integration template / OpenAI Operator</li>
+</ul>

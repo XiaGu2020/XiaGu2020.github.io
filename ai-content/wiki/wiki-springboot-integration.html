@@ -1,0 +1,505 @@
+{
+  "id": "wiki-springboot-integration",
+  "kind": "wiki",
+  "title": "Spring Boot 集成 LLM 审核",
+  "group": "09 推理与部署",
+  "slug": "springboot-integration",
+  "desc": "Java WebClient、熔断降级、编排",
+  "tags": "Spring-Boot Java 集成 大模型 Ollama HTTP客户端 审核系统",
+  "links": [
+    "wiki-audit-agent-framework",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-deployment-guide",
+    "wiki-fastapi-audit-service",
+    "wiki-three-model-cascade"
+  ],
+  "order": 393
+}
+---
+<h2>概述</h2>
+<p>Java Spring Boot 后端集成 LLM 审核服务的完整方案。覆盖 HTTP 客户端调用、异步编排、熔断降级、缓存策略、结果处理等实战内容。作为现有审核系统的"AI 升级层"，最小化侵入改造。</p>
+<h2>集成架构</h2>
+<pre><code>┌─────────────────────────────────────────────────────────┐
+│                    Spring Boot (8080)                    │
+│                                                         │
+│  ┌─────────┐    ┌──────────────┐    ┌───────────────┐  │
+│  │ 审核入口 │───→│ 审核编排服务  │───→│ 结果处理服务  │  │
+│  │Controller│    │ AuditOrchestrator│  │ ResultHandler │  │
+│  └─────────┘    └──────┬───────┘    └───────────────┘  │
+│                        │                                 │
+│          ┌─────────────┼─────────────┐                  │
+│          ↓             ↓             ↓                  │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐             │
+│  │规则引擎   │  │AI审核客户端│  │人工审核队列│             │
+│  │RuleEngine│  │AIClient  │  │HumanQueue│             │
+│  └──────────┘  └────┬─────┘  └──────────┘             │
+│                     │                                    │
+└─────────────────────┼────────────────────────────────────┘
+                      │ HTTP / gRPC
+                      ↓
+          ┌──────────────────────┐
+          │ FastAPI 审核服务      │
+          │ (8000)               │
+          │ ┌────────────────┐  │
+          │ │ RoBERTa &lt;10ms  │  │
+          │ │ Qwen3Guard 2-5s│  │
+          │ │ Qwen3-8B 5-10s │  │
+          │ └────────────────┘  │
+          └──────────────────────┘
+</code></pre>
+<h2>1. 依赖配置</h2>
+<pre><code class="language-xml">&lt;!-- pom.xml 关键依赖 --&gt;
+&lt;dependencies&gt;
+    &lt;!-- HTTP 客户端 --&gt;
+    &lt;dependency&gt;
+        &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+        &lt;artifactId&gt;spring-boot-starter-webflux&lt;/artifactId&gt;
+    &lt;/dependency&gt;
+    
+    &lt;!-- 熔断降级 --&gt;
+    &lt;dependency&gt;
+        &lt;groupId&gt;io.github.resilience4j&lt;/groupId&gt;
+        &lt;artifactId&gt;resilience4j-spring-boot3&lt;/artifactId&gt;
+        &lt;version&gt;2.2.0&lt;/version&gt;
+    &lt;/dependency&gt;
+    
+    &lt;!-- 缓存 --&gt;
+    &lt;dependency&gt;
+        &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+        &lt;artifactId&gt;spring-boot-starter-data-redis&lt;/artifactId&gt;
+    &lt;/dependency&gt;
+    
+    &lt;!-- JSON --&gt;
+    &lt;dependency&gt;
+        &lt;groupId&gt;com.fasterxml.jackson.core&lt;/groupId&gt;
+        &lt;artifactId&gt;jackson-databind&lt;/artifactId&gt;
+    &lt;/dependency&gt;
+&lt;/dependencies&gt;
+</code></pre>
+<h2>2. 配置类</h2>
+<pre><code class="language-yaml"># application.yml
+audit:
+  ai:
+    base-url: http://localhost:8000
+    timeout:
+      connect: 2s
+      read: 30s        # RoBERTa 快
+      long-read: 120s  # LLM 慢
+    retry:
+      max-attempts: 3
+      backoff: 1s
+    circuit-breaker:
+      failure-rate-threshold: 50
+      wait-duration-in-open-state: 30s
+      sliding-window-size: 10
+    cache:
+      ttl: 3600        # 1小时缓存
+      max-size: 10000
+</code></pre>
+<pre><code class="language-java">// AuditAiConfig.java
+@Configuration
+@ConfigurationProperties(prefix = "audit.ai")
+@Data
+public class AuditAiConfig {
+    private String baseUrl;
+    private TimeoutConfig timeout = new TimeoutConfig();
+    private RetryConfig retry = new RetryConfig();
+    private CircuitBreakerConfig circuitBreaker = new CircuitBreakerConfig();
+    private CacheConfig cache = new CacheConfig();
+    
+    @Data
+    public static class TimeoutConfig {
+        private Duration connect = Duration.ofSeconds(2);
+        private Duration read = Duration.ofSeconds(30);
+        private Duration longRead = Duration.ofSeconds(120);
+    }
+    
+    @Data
+    public static class RetryConfig {
+        private int maxAttempts = 3;
+        private Duration backoff = Duration.ofSeconds(1);
+    }
+    
+    @Data
+    public static class CircuitBreakerConfig {
+        private float failureRateThreshold = 50;
+        private Duration waitDurationInOpenState = Duration.ofSeconds(30);
+        private int slidingWindowSize = 10;
+    }
+    
+    @Data
+    public static class CacheConfig {
+        private long ttl = 3600;
+        private int maxSize = 10000;
+    }
+}
+</code></pre>
+<h2>3. 数据模型</h2>
+<pre><code class="language-java">// AuditRequest.java
+@Data
+@Builder
+public class AuditRequest {
+    @NotBlank
+    @Size(min = 1, max = 100000)
+    private String text;
+    
+    private String contentType = "novel_text";
+    private String contentId;
+    private List&lt;String&gt; skipLayers = Collections.emptyList();
+}
+
+// AuditResponse.java
+@Data
+@Builder
+public class AuditResponse {
+    private String requestId;
+    private AuditResult result;
+    private Map&lt;String, String&gt; modelVersions;
+}
+
+// AuditResult.java
+@Data
+@Builder
+public class AuditResult {
+    private String contentId;
+    private String label;          // safe, violence, porn_explicit...
+    private String severity;       // P0-P4
+    private Double confidence;     // 0.0-1.0
+    private String reason;
+    private String auditLayer;     // roberta, qwen3guard, qwen3_8b
+    private Double processingTimeMs;
+    private LocalDateTime timestamp;
+}
+</code></pre>
+<h2>4. AI 审核客户端</h2>
+<pre><code class="language-java">// AuditAiClient.java
+@Service
+@Slf4j
+public class AuditAiClient {
+    
+    private final WebClient webClient;
+    private final AuditAiConfig config;
+    
+    public AuditAiClient(AuditAiConfig config) {
+        this.config = config;
+        this.webClient = WebClient.builder()
+            .baseUrl(config.getBaseUrl())
+            .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+            .build();
+    }
+    
+    /**
+     * 单条审核 — 异步调用
+     * 类似 FastAPI 的 await service.audit(request)
+     */
+    public Mono&lt;AuditResponse&gt; auditSingle(AuditRequest request) {
+        return webClient.post()
+            .uri("/api/v1/audit")
+            .bodyValue(request)
+            .retrieve()
+            .onStatus(
+                HttpStatusCode::isError,
+                response -&gt; response.bodyToMono(String.class)
+                    .flatMap(body -&gt; Mono.error(new AuditAiException(
+                        "AI审核服务异常: " + body
+                    )))
+            )
+            .bodyToMono(AuditResponse.class)
+            .timeout(config.getTimeout().getLongRead())
+            .doOnNext(resp -&gt; log.info(
+                "审核完成: contentId={}, label={}, confidence={}, layer={}, time={}ms",
+                resp.getResult().getContentId(),
+                resp.getResult().getLabel(),
+                resp.getResult().getConfidence(),
+                resp.getResult().getAuditLayer(),
+                resp.getResult().getProcessingTimeMs()
+            ))
+            .doOnError(e -&gt; log.error("AI审核调用失败: {}", e.getMessage()));
+    }
+    
+    /**
+     * 批量审核 — 异步调用
+     */
+    public Mono&lt;BatchAuditResponse&gt; auditBatch(List&lt;AuditRequest&gt; requests) {
+        BatchAuditRequest batchRequest = BatchAuditRequest.builder()
+            .items(requests)
+            .build();
+        
+        return webClient.post()
+            .uri("/api/v1/audit/batch")
+            .bodyValue(batchRequest)
+            .retrieve()
+            .bodyToMono(BatchAuditResponse.class)
+            .timeout(Duration.ofSeconds(300))  // 批量给更长超时
+            .doOnError(e -&gt; log.error("批量审核调用失败: {}", e.getMessage()));
+    }
+    
+    /**
+     * 健康检查
+     */
+    public Mono&lt;Boolean&gt; healthCheck() {
+        return webClient.get()
+            .uri("/health")
+            .retrieve()
+            .bodyToMono(Map.class)
+            .map(resp -&gt; "healthy".equals(resp.get("status")))
+            .onErrorReturn(false);
+    }
+}
+</code></pre>
+<h2>5. 熔断降级</h2>
+<pre><code class="language-java">// AuditAiClientWithCircuitBreaker.java
+@Service
+@Slf4j
+public class AuditAiClientWithCircuitBreaker {
+    
+    private final AuditAiClient delegate;
+    private final CircuitBreaker circuitBreaker;
+    
+    public AuditAiClientWithCircuitBreaker(
+            AuditAiClient delegate,
+            AuditAiConfig config) {
+        this.delegate = delegate;
+        
+        // 配置熔断器
+        CircuitBreakerConfig cbConfig = CircuitBreakerConfig.custom()
+            .failureRateThreshold(config.getCircuitBreaker().getFailureRateThreshold())
+            .waitDurationInOpenState(config.getCircuitBreaker().getWaitDurationInOpenState())
+            .slidingWindowSize(config.getCircuitBreaker().getSlidingWindowSize())
+            .build();
+        
+        CircuitBreakerRegistry registry = CircuitBreakerRegistry.of(cbConfig);
+        this.circuitBreaker = registry.circuitBreaker("auditAi");
+    }
+    
+    /**
+     * 带熔断的审核调用
+     * 熔断开启时走降级逻辑（仅规则引擎审核）
+     */
+    public Mono&lt;AuditResponse&gt; auditWithFallback(AuditRequest request) {
+        return Mono.fromCallable(() -&gt; circuitBreaker.getState())
+            .flatMap(state -&gt; {
+                if (state == CircuitBreaker.State.OPEN) {
+                    log.warn("熔断器开启，走降级逻辑");
+                    return fallbackAudit(request);
+                }
+                
+                return delegate.auditSingle(request)
+                    .transform(CircuitBreakerOperator.of(circuitBreaker))
+                    .onErrorResume(e -&gt; {
+                        log.error("AI审核异常，走降级: {}", e.getMessage());
+                        return fallbackAudit(request);
+                    });
+            });
+    }
+    
+    /**
+     * 降级方案：仅用规则引擎 + 标记人工复审
+     */
+    private Mono&lt;AuditResponse&gt; fallbackAudit(AuditRequest request) {
+        // 规则引擎快速审核
+        RuleResult ruleResult = ruleEngine.check(request.getText());
+        
+        return Mono.just(AuditResponse.builder()
+            .requestId(UUID.randomUUID().toString())
+            .result(AuditResult.builder()
+                .contentId(request.getContentId())
+                .label(ruleResult.getLabel())
+                .severity(ruleResult.getSeverity())
+                .confidence(ruleResult.getConfidence())
+                .reason("降级审核：AI服务不可用，仅规则引擎+建议人工复审")
+                .auditLayer("rule_engine_fallback")
+                .processingTimeMs((double) ruleResult.getElapsedMs())
+                .timestamp(LocalDateTime.now())
+                .build())
+            .build());
+    }
+}
+</code></pre>
+<h2>6. 审核编排服务</h2>
+<pre><code class="language-java">// AuditOrchestrator.java
+@Service
+@Slf4j
+public class AuditOrchestrator {
+    
+    private final RuleEngine ruleEngine;
+    private final AuditAiClientWithCircuitBreaker aiClient;
+    private final AuditCacheService cacheService;
+    private final HumanReviewQueue humanQueue;
+    
+    /**
+     * 完整审核流程：规则 → AI → 人工
+     */
+    public Mono&lt;AuditResult&gt; audit(AuditRequest request) {
+        // Step 1：查缓存
+        Optional&lt;AuditResult&gt; cached = cacheService.get(request.getText());
+        if (cached.isPresent()) {
+            log.debug("命中审核缓存: contentId={}", request.getContentId());
+            return Mono.just(cached.get());
+        }
+        
+        // Step 2：规则引擎（同步，&lt;1ms）
+        RuleResult ruleResult = ruleEngine.check(request.getText());
+        
+        // 规则引擎高置信度命中 → 直接返回
+        if (ruleResult.isHighConfidence()) {
+            AuditResult result = convertRuleResult(ruleResult);
+            cacheService.put(request.getText(), result);
+            return Mono.just(result);
+        }
+        
+        // Step 3：AI 审核（异步，2-30s）
+        return aiClient.auditWithFallback(request)
+            .map(AuditResponse::getResult)
+            .flatMap(aiResult -&gt; {
+                // Step 4：置信度低于阈值 → 人工审核队列
+                if (aiResult.getConfidence() &lt; 0.7 
+                        || "P3".equals(aiResult.getSeverity())) {
+                    humanQueue.submit(request, aiResult);
+                    aiResult.setReason(aiResult.getReason() + " [已提交人工复审]");
+                }
+                
+                // 缓存结果
+                cacheService.put(request.getText(), aiResult);
+                
+                return Mono.just(aiResult);
+            });
+    }
+    
+    /**
+     * 批量审核 — 并发编排
+     */
+    public Flux&lt;AuditResult&gt; auditBatch(List&lt;AuditRequest&gt; requests) {
+        return Flux.fromIterable(requests)
+            .flatMap(this::audit, 10);  // 并发度 10
+    }
+}
+</code></pre>
+<h2>7. 缓存服务</h2>
+<pre><code class="language-java">// AuditCacheService.java
+@Service
+@Slf4j
+public class AuditCacheService {
+    
+    private final RedisTemplate&lt;String, String&gt; redisTemplate;
+    private final ObjectMapper objectMapper;
+    private final AuditAiConfig config;
+    
+    private static final String KEY_PREFIX = "audit:cache:";
+    
+    public Optional&lt;AuditResult&gt; get(String text) {
+        String key = KEY_PREFIX + DigestUtils.md5Hex(text);
+        String json = redisTemplate.opsForValue().get(key);
+        if (json == null) return Optional.empty();
+        
+        try {
+            return Optional.of(objectMapper.readValue(json, AuditResult.class));
+        } catch (Exception e) {
+            log.warn("缓存反序列化失败: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+    
+    public void put(String text, AuditResult result) {
+        String key = KEY_PREFIX + DigestUtils.md5Hex(text);
+        try {
+            String json = objectMapper.writeValueAsString(result);
+            redisTemplate.opsForValue().set(key, json, 
+                Duration.ofSeconds(config.getCache().getTtl()));
+        } catch (Exception e) {
+            log.warn("缓存写入失败: {}", e.getMessage());
+        }
+    }
+}
+</code></pre>
+<h2>8. Controller</h2>
+<pre><code class="language-java">// AuditController.java
+@RestController
+@RequestMapping("/api/v1/audit")
+@Slf4j
+public class AuditController {
+    
+    private final AuditOrchestrator orchestrator;
+    
+    @PostMapping
+    public Mono&lt;ResponseEntity&lt;AuditResult&gt;&gt; audit(
+            @Valid @RequestBody AuditRequest request) {
+        return orchestrator.audit(request)
+            .map(ResponseEntity::ok)
+            .onErrorResume(e -&gt; {
+                log.error("审核失败: {}", e.getMessage());
+                return Mono.just(ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .build());
+            });
+    }
+    
+    @PostMapping("/batch")
+    public Flux&lt;AuditResult&gt; auditBatch(
+            @Valid @RequestBody List&lt;AuditRequest&gt; requests) {
+        return orchestrator.auditBatch(requests);
+    }
+}
+</code></pre>
+<h2>9. 异常处理</h2>
+<pre><code class="language-java">// AuditAiException.java
+public class AuditAiException extends RuntimeException {
+    private final int statusCode;
+    
+    public AuditAiException(String message) {
+        super(message);
+        this.statusCode = 500;
+    }
+    
+    public AuditAiException(String message, int statusCode) {
+        super(message);
+        this.statusCode = statusCode;
+    }
+}
+
+// GlobalExceptionHandler.java
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    
+    @ExceptionHandler(AuditAiException.class)
+    public ResponseEntity&lt;Map&lt;String, Object&gt;&gt; handleAuditAiException(AuditAiException e) {
+        return ResponseEntity.status(e.getStatusCode())
+            .body(Map.of(
+                "error", "AI审核服务异常",
+                "message", e.getMessage(),
+                "timestamp", LocalDateTime.now()
+            ));
+    }
+    
+    @ExceptionHandler(WebClientRequestException.class)
+    public ResponseEntity&lt;Map&lt;String, Object&gt;&gt; handleTimeout(WebClientRequestException e) {
+        return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
+            .body(Map.of(
+                "error", "AI审核服务超时",
+                "message", e.getMessage()
+            ));
+    }
+}
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>WebClient &gt; RestTemplate</strong>：异步非阻塞，适合调用慢速 LLM 服务</li>
+<li><strong>熔断降级必须做</strong>：AI 服务不稳定时自动降级到规则引擎</li>
+<li><strong>超时分级</strong>：RoBERTa 30s，LLM 120s，批量 300s</li>
+<li><strong>缓存减少重复调用</strong>：MD5 文本做 key，相同内容不重复推理</li>
+<li><strong>编排三阶段</strong>：规则引擎（&lt;1ms）→ AI 审核（2-30s）→ 人工复审（异步）</li>
+<li><strong>并发控制</strong>：Flux.flatMap 并发度限制，避免压垮 AI 服务</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> — 本服务调用的 Python 审核服务</li>
+<li><a href="#/wiki-audit-deployment-guide">audit-deployment-guide</a> — 完整部署方案</li>
+<li><a href="#/wiki-audit-agent-framework">audit-agent-framework</a> — 混合规则引擎+LLM 架构</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 三模型级联设计</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> — 置信度路由逻辑</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li> — 审核系统完整方案中的集成设计</li>
+<li> — Agent 架构中的编排逻辑</li>
+</ul>

@@ -1,0 +1,516 @@
+{
+  "id": "wiki-promptschat-overview",
+  "kind": "wiki",
+  "title": "prompts.chat 资源总览",
+  "group": "05 文本审核模型",
+  "slug": "promptschat-overview",
+  "desc": "按本地快照浏览提示词库和配套教材。",
+  "tags": "Prompt-Engineering prompts-chat prompt-库",
+  "links": [
+    "wiki-promptschat-book-25ch",
+    "wiki-promptschat-themes-index",
+    "wiki-promptschat-audit-curated",
+    "wiki-promptschat-8-principles",
+    "wiki-prompt-engineering-patterns",
+    "wiki-audit-prompt-templates",
+    "wiki-ms-aafb-overview",
+    "wiki-ms-aafb-12-context-engineering",
+    "wiki-ms-aafb-06-trustworthy",
+    "wiki-ai-prompting-methodology",
+    "wiki-function-calling-tool-use",
+    "wiki-ms-aafb-15-browser-use-cua"
+  ],
+  "order": 317
+}
+---
+<h2>概述</h2>
+<p><strong>prompts.chat（前身 Awesome ChatGPT Prompts）</strong> 是 GitHub 历史上最受欢迎的 Prompt 资源，<strong>143k+ ⭐</strong>，由 fka 维护，于 2022 年 12 月发布——<strong>业内第一个公开 prompt 库</strong>。本仓库 <code>f/prompts.chat</code>（旧名 <code>f/awesome-chatgpt-prompts</code>）包含 <strong>1731 条精选 prompts</strong> + 一本 <strong>25 章 Prompt Engineering 交互式教科书</strong> + 多语言译本 + 自托管基础设施。被 OpenAI 联创 Greg Brockman、HuggingFace CEO、前 GitHub CEO 公开推荐，被 Forbes / Harvard / Columbia 引用，已有 40+ 学术引用。</p>
+<blockquote>
+<p><strong>本质</strong>：业内最权威的 prompt 资源 + 最系统的 prompt engineering 教程，2022~2026 持续更新。</p>
+</blockquote>
+<hr/>
+<h2>1. 仓库基本信息</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GitHub</strong></td>
+<td>https://github.com/f/prompts.chat</td>
+</tr>
+<tr>
+<td><strong>网站</strong></td>
+<td>https://prompts.chat</td>
+</tr>
+<tr>
+<td><strong>HuggingFace 数据集</strong></td>
+<td>fka/prompts.chat（最受欢迎数据集之一）</td>
+</tr>
+<tr>
+<td><strong>Star</strong></td>
+<td>143k+（业内 prompt 类目第一）</td>
+</tr>
+<tr>
+<td><strong>License</strong></td>
+<td>CC0 + MIT 双协议（可商用）</td>
+</tr>
+<tr>
+<td><strong>本库路径</strong></td>
+<td>raw/prompts.chat/</td>
+</tr>
+<tr>
+<td><strong>拉取日期</strong></td>
+<td>2026-04-29</td>
+</tr>
+<tr>
+<td><strong>核心数据</strong></td>
+<td>prompts.csv（1731 条 / 4.7MB）</td>
+</tr>
+<tr>
+<td><strong>教科书</strong></td>
+<td>src/content/book/（25+ 章 .mdx）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 资源 4 大支柱</h2>
+<pre><code>┌─────────────────────────────────────────────────────┐
+│  prompts.chat                                         │
+│  ├─ 1) 1731 Prompts 集合（prompts.csv）               │
+│  ├─ 2) The Art of Prompting 教科书（25 章 .mdx）      │
+│  ├─ 3) Prompting for Kids（8-14 岁互动游戏）          │
+│  └─ 4) Self-Hosting 基础设施（Next.js + Docker）       │
+└─────────────────────────────────────────────────────┘
+</code></pre>
+<hr/>
+<h2>3. Prompts 数据集分析</h2>
+<h3>3.1 类型分布</h3>
+<table>
+<thead>
+<tr>
+<th>type</th>
+<th>数量</th>
+<th>占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TEXT</strong>（自由文本输出）</td>
+<td>1428</td>
+<td>82%</td>
+</tr>
+<tr>
+<td><strong>STRUCTURED</strong>（结构化输出）</td>
+<td>282</td>
+<td>16%</td>
+</tr>
+<tr>
+<td><strong>IMAGE</strong>（图像生成提示）</td>
+<td>21</td>
+<td>1%</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 受众标记</h3>
+<table>
+<thead>
+<tr>
+<th>for_devs</th>
+<th>数量</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TRUE</td>
+<td>152</td>
+<td>开发者向（含代码）</td>
+</tr>
+<tr>
+<td>FALSE</td>
+<td>1579</td>
+<td>通用 / 商业 / 创意 / 生活</td>
+</tr>
+</tbody>
+</table>
+<h3>3.3 主题分类（本库归桶统计）</h3>
+<blockquote>
+<p>经主题词软分类（每条只归一桶）：</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>主题域</th>
+<th>条数</th>
+<th>代表 prompt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>写作 / 编辑</strong></td>
+<td>229</td>
+<td>Writer / Copywriter / Novelist / Tech Writer</td>
+</tr>
+<tr>
+<td><strong>教学 / 学习</strong></td>
+<td>163</td>
+<td>Tutor / Math Teacher / Philosophy Teacher</td>
+</tr>
+<tr>
+<td><strong>面试 / 职业</strong></td>
+<td>139</td>
+<td>Interviewer / Recruiter / Resume Writer</td>
+</tr>
+<tr>
+<td><strong>商业 / 营销</strong></td>
+<td>127</td>
+<td>SEO Expert / Startup Idea Generator / Sales</td>
+</tr>
+<tr>
+<td><strong>代码 / 开发</strong></td>
+<td>118</td>
+<td>Linux Terminal / SQL / RegEx / Code Reviewer</td>
+</tr>
+<tr>
+<td><strong>数据 / 分析</strong></td>
+<td>87</td>
+<td>Data Scientist / Analyst / Excel</td>
+</tr>
+<tr>
+<td><strong>创意 / 设计</strong></td>
+<td>53</td>
+<td>UI/UX / Logo / Midjourney Prompt</td>
+</tr>
+<tr>
+<td><strong>角色扮演</strong></td>
+<td>52</td>
+<td>Stand-up Comedian / Dungeon Master</td>
+</tr>
+<tr>
+<td><strong>生活咨询</strong></td>
+<td>50</td>
+<td>Doctor / Therapist / Nutritionist / Lawyer</td>
+</tr>
+<tr>
+<td><strong>Agent / 自动化</strong></td>
+<td>18</td>
+<td>Various Agent personas</td>
+</tr>
+<tr>
+<td><strong>效率工具</strong></td>
+<td>10</td>
+<td>Planner / Summarizer</td>
+</tr>
+<tr>
+<td><strong>审核相关</strong></td>
+<td>8</td>
+<td>Plagiarism Checker / Fact Checker / Code Reviewer</td>
+</tr>
+<tr>
+<td><strong>AI/Prompt 工程</strong></td>
+<td>4</td>
+<td>Prompt Enhancer / Prompt Generator</td>
+</tr>
+<tr>
+<td><strong>其他/未归类</strong></td>
+<td>463</td>
+<td>涵盖 Linguist / Etymologist 等长尾</td>
+</tr>
+</tbody>
+</table>
+<h3>3.4 长度分布</h3>
+<ul>
+<li>平均：<strong>2625 字符</strong>（一段中等大小 system prompt）</li>
+<li>中位：<strong>946 字符</strong></li>
+<li>最长：<strong>144260 字符</strong>（极少数巨型角色扮演）</li>
+<li>最短：<strong>29 字符</strong>（如简单 trigger）</li>
+</ul>
+<p>→ 多数 prompt 是 <strong>500~3000 字符</strong> 的"中等结构化角色扮演"。</p>
+<hr/>
+<h2>4. The Art of Prompting 教科书（25 章）</h2>
+<h3>4.1 章节地图</h3>
+<pre><code>第零部分：起源与基础
+  00a Preface | 00b History | 00c Introduction
+第一部分：基础（共 8 章）
+  01 Understanding AI Models
+  02 Anatomy of Effective Prompt
+  03 Core Prompting Principles
+  04 Role-Based Prompting
+  05 Structured Output
+  06 Chain of Thought
+  07 Few-Shot Learning
+  08 Iterative Refinement
+第二部分：进阶（共 9 章）
+  09 JSON / YAML Prompting
+  10 System Prompts &amp; Personas
+  11 Prompt Chaining
+  12 Handling Edge Cases
+  13 Multimodal Prompting
+  14 Context Engineering
+  15 Common Pitfalls
+  16 Ethics &amp; Responsible Use
+  17 Prompt Optimization
+第三部分：应用（共 6 章）
+  18 Writing Content
+  19 Programming &amp; Development
+  20 Education &amp; Learning
+  21 Business &amp; Productivity
+  22 Creative Arts
+  23 Research &amp; Analysis
+  24 Future of Prompting
+  25 Agents and Skills
+</code></pre>
+<h3>4.2 多语言版本</h3>
+<p>中文 / 日文 / 韩文 / 阿拉伯文 / 西班牙文 / 法文 / 德文 / 俄文 / 葡文 / 意大利文 / 土耳其文 / 希腊文 / 希伯来文 / 波斯文 / 阿塞拜疆文 / 荷兰文 …… 共 17+ 种。</p>
+<p>详细解读：<a href="#/wiki-promptschat-book-25ch">promptschat-book-25ch</a></p>
+<hr/>
+<h2>5. 资源价值定位</h2>
+<h3>5.1 对读者而言</h3>
+<table>
+<thead>
+<tr>
+<th>用途</th>
+<th>优先级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>学 Prompt Engineering 系统理论</strong></td>
+<td>🔴 P0（25 章教科书）</td>
+</tr>
+<tr>
+<td><strong>复用现成 prompt 加速业务</strong></td>
+<td>🔴 P0（1731 条精选）</td>
+</tr>
+<tr>
+<td><strong>审核业务的 prompt 灵感</strong></td>
+<td>🟡 P1（Plagiarism/Fact Checker/Code Reviewer 可改造）</td>
+</tr>
+<tr>
+<td><strong>培训团队</strong></td>
+<td>🟢 P2（Prompting for Kids 概念可延伸）</td>
+</tr>
+<tr>
+<td><strong>自托管自家 prompt 库</strong></td>
+<td>🟢 P3（Next.js + Docker 已就绪）</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 与本知识库相比的差异化</h3>
+<table>
+<thead>
+<tr>
+<th>本库</th>
+<th>prompts.chat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>审核业务深度</strong> ⭐⭐⭐⭐⭐</td>
+<td>通用</td>
+</tr>
+<tr>
+<td><strong>AI 工程理论深度</strong> ⭐⭐⭐⭐</td>
+<td>仅 Prompt 维度</td>
+</tr>
+<tr>
+<td><strong>Prompt 数量</strong> 6 篇模板</td>
+<td>1731 条</td>
+</tr>
+<tr>
+<td><strong>Prompt 教科书</strong> 0 篇系统书</td>
+<td>25 章完整书</td>
+</tr>
+</tbody>
+</table>
+<p>→ 高度互补：本库做"业务深度 + 工程广度"，prompts.chat 补"prompt 数量 + 系统理论"。</p>
+<hr/>
+<h2>6. 本次 ingest 新建 Wiki 页面</h2>
+<table>
+<thead>
+<tr>
+<th>页面</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#/wiki-promptschat-overview">promptschat-overview</a></td>
+<td>本页（资源总览）</td>
+</tr>
+<tr>
+<td><a href="#/wiki-promptschat-book-25ch">promptschat-book-25ch</a></td>
+<td>Art of Prompting 25 章逐章解读</td>
+</tr>
+<tr>
+<td><a href="#/wiki-promptschat-themes-index">promptschat-themes-index</a></td>
+<td>1731 条 prompts 主题分类索引</td>
+</tr>
+<tr>
+<td><a href="#/wiki-promptschat-audit-curated">promptschat-audit-curated</a></td>
+<td>可移植到审核业务的 30+ 条 prompt 精选</td>
+</tr>
+<tr>
+<td><a href="#/wiki-promptschat-8-principles">promptschat-8-principles</a></td>
+<td>8 大核心 prompt 写作原则速查</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. 与本知识库已有 wiki 关联</h2>
+<table>
+<thead>
+<tr>
+<th>既有 wiki</th>
+<th>关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a></td>
+<td>Claude Code 视角的 prompt 模式，与本资源互为补充</td>
+</tr>
+<tr>
+<td><a href="#/wiki-audit-prompt-templates">audit-prompt-templates</a></td>
+<td>业务专用 6 类模板，可借鉴 prompts.chat 1731 条扩展</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ms-aafb-12-context-engineering">ms-aafb-12-context-engineering</a></td>
+<td>微软课程的 Context Engineering，prompts.chat L14 章可对照</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ms-aafb-06-trustworthy">ms-aafb-06-trustworthy</a></td>
+<td>微软的 Meta+Basic 框架，prompts.chat L10 System Prompts &amp; Personas 章可对照</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a></td>
+<td>五阶段提问法，与 prompts.chat L08 Iterative Refinement 互证</td>
+</tr>
+<tr>
+<td><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a></td>
+<td>prompts.chat L05 Structured Output / L09 JSON-YAML 可补充</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ms-aafb-15-browser-use-cua">ms-aafb-15-browser-use-cua</a>（关联）</td>
+<td>prompts.chat L25 Agents and Skills 是 prompt → agent 桥梁</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. 直接可下载的衍生资源</h2>
+<table>
+<thead>
+<tr>
+<th>资源</th>
+<th>链接</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HuggingFace 数据集</td>
+<td>https://huggingface.co/datasets/fka/prompts.chat</td>
+</tr>
+<tr>
+<td>PROMPTS.md（122k 行）</td>
+<td>raw/prompts.chat/PROMPTS.md</td>
+</tr>
+<tr>
+<td>prompts.csv（1731 行）</td>
+<td>raw/prompts.chat/prompts.csv</td>
+</tr>
+<tr>
+<td>自托管模板</td>
+<td>raw/prompts.chat/（完整 Next.js 项目）</td>
+</tr>
+<tr>
+<td>Promi（儿童版）</td>
+<td>https://prompts.chat/kids</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 学习与使用建议（对读者）</h2>
+<h3>9.1 阶段 1（1 周）：读教科书</h3>
+<ul>
+<li>重点章节：02 Anatomy / 03 Principles / 04 Role-based / 05 Structured / 06 CoT / 07 Few-shot / 14 Context Engineering / 25 Agents</li>
+<li>跳过章节：00 Preface 类、22 Creative Arts（与业务远）</li>
+<li>中文译本可对照 <code>src/content/book/zh/</code></li>
+</ul>
+<h3>9.2 阶段 2（持续）：建审核 prompt 库</h3>
+<ul>
+<li>从 1731 条中挑出 30~50 条相关 → 改写为审核场景版本（参考 <a href="#/wiki-promptschat-audit-curated">promptschat-audit-curated</a>）</li>
+<li>入库到 <a href="#/wiki-audit-prompt-templates">audit-prompt-templates</a></li>
+</ul>
+<h3>9.3 阶段 3（可选）：自托管</h3>
+<ul>
+<li>npx prompts.chat new my-prompt-library 一行起项目</li>
+<li>给团队搭内部 prompt 共享平台</li>
+</ul>
+<hr/>
+<h2>10. 仓库元数据</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主分支</td>
+<td>main</td>
+</tr>
+<tr>
+<td>文件总数</td>
+<td>~3000+（含 docs/components/scripts）</td>
+</tr>
+<tr>
+<td>维护者</td>
+<td>fka（Fatih Kadir Akın）</td>
+</tr>
+<tr>
+<td>首发</td>
+<td>2022-12</td>
+</tr>
+<tr>
+<td>出版物</td>
+<td>配套书《Art of ChatGPT Prompting》</td>
+</tr>
+<tr>
+<td>Discord</td>
+<td>Microsoft Foundry Community Discord</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>prompts.chat = 业内最权威 prompt 资源</strong>，143k+ ⭐，2022 年起持续更新</li>
+<li><strong>1731 条精选 + 25 章教科书 + 多语言</strong>，覆盖广度和系统深度兼具</li>
+<li><strong>数据集 CC0 + MIT 双协议</strong>，可商用</li>
+<li><strong>审核业务最值得搬的 30+ 条 prompt</strong>已挑出（参考 <a href="#/wiki-promptschat-audit-curated">promptschat-audit-curated</a>）</li>
+<li><strong>本仓库还提供完整自托管基础设施</strong>，团队可建内部 prompt 平台</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-promptschat-book-25ch">promptschat-book-25ch</a> — 教科书逐章解读</li>
+<li><a href="#/wiki-promptschat-themes-index">promptschat-themes-index</a> — 主题分类索引</li>
+<li><a href="#/wiki-promptschat-audit-curated">promptschat-audit-curated</a> — 审核业务精选</li>
+<li><a href="#/wiki-promptschat-8-principles">promptschat-8-principles</a> — 8 大原则速查</li>
+<li><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> — Claude Code 视角</li>
+<li><a href="#/wiki-audit-prompt-templates">audit-prompt-templates</a> — 业务模板库</li>
+<li><a href="#/wiki-ms-aafb-12-context-engineering">ms-aafb-12-context-engineering</a> — Context Engineering</li>
+<li><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> — 五阶段提问法</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li>（1731 条）</li>
+<li>raw/prompts.chat/src/content/book/（25+ 章）</li>
+<li>仓库 commit hash：2026-04-29 拉取的 main 分支</li>
+</ul>

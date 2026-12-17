@@ -1,0 +1,596 @@
+{
+  "id": "wiki-visualize-ml-book4-matrix",
+  "kind": "wiki",
+  "title": "Visualize-ML Book4《矩阵力量》",
+  "group": "02 编程与数学",
+  "slug": "visualize-ml-book4-matrix",
+  "desc": "线性代数，56 个 Notebook",
+  "tags": "线性代数 矩阵 SVD 矩阵微积分 鸢尾花书 数学基础",
+  "links": [
+    "wiki-visualize-ml-book3-mathematics",
+    "wiki-visualize-ml-series-overview",
+    "wiki-visualize-ml-linear-algebra"
+  ],
+  "order": 280
+}
+---
+<blockquote>
+<p>鸢尾花书系列 Book4 | 作者：生姜 DrGinger | ⭐ <strong>9.8k</strong>（系列最热门）|  GitHub: Visualize-ML/Book4_Power-of-Matrix</p>
+</blockquote>
+<h2>概述</h2>
+<p>从向量运算走到矩阵变换、分解与统计。第 13–14 章是特征值分解，奇异值分解在第 15–16 章。</p>
+<h2>原书章名与配套文件</h2>
+<p>按本机 PDF 原件顺序列出。右栏取同章编号的首份笔记本。章号只用于此表的原书导航。下面的知识整理按专题重排，含拓展应用。</p>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>打开原章</th>
+<th>同章示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01</td>
+<td>向量</td>
+<td>见本章 PDF</td>
+</tr>
+<tr>
+<td>02</td>
+<td>向量运算</td>
+<td>Bk4_Ch02_01.ipynb</td>
+</tr>
+<tr>
+<td>03</td>
+<td>向量范数</td>
+<td>Bk4_Ch03_01.ipynb</td>
+</tr>
+<tr>
+<td>04</td>
+<td>矩阵</td>
+<td>Bk4_Ch04_01.ipynb</td>
+</tr>
+<tr>
+<td>05</td>
+<td>矩阵乘法</td>
+<td>Bk4_Ch05_01.ipynb</td>
+</tr>
+<tr>
+<td>06</td>
+<td>分块矩阵</td>
+<td>Bk4_Ch06_01.ipynb</td>
+</tr>
+<tr>
+<td>07</td>
+<td>向量空间</td>
+<td>见本章 PDF</td>
+</tr>
+<tr>
+<td>08</td>
+<td>几何变换</td>
+<td>Bk4_Ch08_01.ipynb</td>
+</tr>
+<tr>
+<td>09</td>
+<td>正交投影</td>
+<td>Bk4_Ch09_01.ipynb</td>
+</tr>
+<tr>
+<td>10</td>
+<td>数据投影</td>
+<td>Bk4_Ch10_01.ipynb</td>
+</tr>
+<tr>
+<td>11</td>
+<td>矩阵分解</td>
+<td>Bk4_Ch11_01.ipynb</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Cholesky分解</td>
+<td>Bk4_Ch12_01.ipynb</td>
+</tr>
+<tr>
+<td>13</td>
+<td>特征值分解</td>
+<td>Bk4_Ch13_01.ipynb</td>
+</tr>
+<tr>
+<td>14</td>
+<td>深入特征值分解</td>
+<td>Bk4_Ch14_01.ipynb</td>
+</tr>
+<tr>
+<td>15</td>
+<td>奇异值分解</td>
+<td>Bk4_Ch15_01.ipynb</td>
+</tr>
+<tr>
+<td>16</td>
+<td>深入奇异值分解</td>
+<td>Bk4_Ch16_01.ipynb</td>
+</tr>
+<tr>
+<td>17</td>
+<td>多元函数微分</td>
+<td>Bk4_Ch17_01.ipynb</td>
+</tr>
+<tr>
+<td>18</td>
+<td>拉格朗日乘子法</td>
+<td>见本章 PDF</td>
+</tr>
+<tr>
+<td>19</td>
+<td>直线到超平面</td>
+<td>Bk4_Ch19_01.ipynb</td>
+</tr>
+<tr>
+<td>20</td>
+<td>再谈圆锥曲线</td>
+<td>Bk4_Ch20_01.ipynb</td>
+</tr>
+<tr>
+<td>21</td>
+<td>曲面和正定性</td>
+<td>Bk4_Ch21_01.ipynb</td>
+</tr>
+<tr>
+<td>22</td>
+<td>数据与统计</td>
+<td>Bk4_Ch22_01.ipynb</td>
+</tr>
+<tr>
+<td>23</td>
+<td>数据空间</td>
+<td>见本章 PDF</td>
+</tr>
+<tr>
+<td>24</td>
+<td>数据分解</td>
+<td>Bk4_Ch24_01.ipynb</td>
+</tr>
+<tr>
+<td>25</td>
+<td>数据应用</td>
+<td>见本章 PDF</td>
+</tr>
+</tbody>
+</table>
+<h2>延伸专题与应用</h2>
+<h3>模块 1：线性代数基础</h3>
+<ul>
+<li>标量 /  向量 /  矩阵基础</li>
+<li>行列式 /  线性方程组 /  秩</li>
+<li>特征值与特征向量、对角化</li>
+<li><strong>定位</strong>：线性代数「第一轮学习」，配合《线性代数不难》使用效果最佳</li>
+</ul>
+<p><strong>专题详解</strong>：</p>
+<ul>
+<li><strong>标量/向量/矩阵</strong>：从最基础的概念讲起，建立线性代数的语言</li>
+<li><strong>行列式</strong>：几何意义是体积缩放因子；行列式 = 0 意味着矩阵奇异</li>
+<li><strong>线性方程组</strong>：高斯消元、LU 分解，求解 $Ax = b$</li>
+<li><strong>秩</strong>：矩阵列空间的维数，秩 = 列向量组的最大线性无关组大小</li>
+<li><strong>特征值与特征向量</strong>：非零向量 v 满足 Av=λv，λ 为对应特征值</li>
+<li><strong>审核业务价值</strong>：理解线性代数基础是理解神经网络的基础；秩的概念用于理解模型的自由度</li>
+</ul>
+<h3>模块 2：矩阵分解★核心</h3>
+<ul>
+<li><strong>Cholesky 分解</strong> /  <strong>特征值分解（EVD）</strong></li>
+<li><strong>奇异值分解（SVD）</strong> /  广义逆</li>
+<li><strong>ML 核心应用</strong>：SVD 用于 PCA 降维、推荐系统、数据压缩；EVD 是协方差矩阵分析的基础</li>
+</ul>
+<p><strong>专题详解</strong>：</p>
+<ul>
+<li><strong>Cholesky 分解</strong>：实对称正定矩阵可写成 $A = LL^T$，L 是下三角矩阵</li>
+<li><strong>特征值分解（EVD）</strong>：$A = PDP^{-1}$，要求 A 可对角化</li>
+<li><strong>奇异值分解（SVD）</strong>：$A = U\Sigma V^T$，适用于任意矩阵，是矩阵分解的巅峰</li>
+<li><strong>广义逆</strong>：$A^+ = V\Sigma^+ U^T$，用于求解欠定/过定方程组</li>
+<li><strong>审核业务价值</strong>：SVD 是 PCA 的底层实现；广义逆用于求解线性回归的解析解</li>
+</ul>
+<h3>模块 3：矩阵微积分★最核心</h3>
+<ul>
+<li>矩阵微积分基础 /  <strong>梯度（Gradient）</strong></li>
+<li><strong>海森矩阵（Hessian）</strong> /  <strong>雅可比矩阵（Jacobian）</strong></li>
+<li><strong>二次型（Quadratic Form）</strong></li>
+<li><strong>DL 直接应用</strong>：梯度 → 反向传播；海森矩阵 → 二阶优化（牛顿法）；雅可比 → 激活函数微分</li>
+</ul>
+<p><strong>专题详解</strong>：</p>
+<ul>
+<li><strong>矩阵微积分基础</strong>：标量对向量求导、标量对矩阵求导的基本规则</li>
+<li><strong>梯度</strong>：$\nabla f = [\frac{\partial f}{\partial x_1}, ..., \frac{\partial f}{\partial x_n}]^T$，指向函数增长最快的方向</li>
+<li><strong>海森矩阵</strong>：$H_{ij} = \frac{\partial^2 f}{\partial x_i \partial x_j}$，描述函数的局部曲率</li>
+<li><strong>雅可比矩阵</strong>：向量值函数的偏导数矩阵，$\frac{\partial \mathbf{y}}{\partial \mathbf{x}}$，用于链式法则</li>
+<li><strong>二次型</strong>：$\mathbf{x}^T A \mathbf{x}$，用于判断函数的凸性</li>
+<li><strong>审核业务价值</strong>：矩阵微积分是理解反向传播的基础；海森矩阵用于二阶优化（如牛顿法）</li>
+</ul>
+<h3>模块 4：进阶主题</h3>
+<ul>
+<li>瑞利商Rayleigh Quotient→ <strong>PCA 理论推导</strong></li>
+<li><strong>张量（Tensor）</strong> → 深度学习数据表示（批次×通道×高×宽）</li>
+<li>矩阵范数 /  条件数 /  数值稳定性</li>
+<li><strong>AI 工程应用</strong>：张量是 PyTorch/TensorFlow 的核心数据结构；条件数影响优化算法的收敛性</li>
+</ul>
+<p><strong>专题详解</strong>：</p>
+<ul>
+<li><strong>瑞利商</strong>：$R(A, \mathbf{x}) = \frac{\mathbf{x}^T A \mathbf{x}}{\mathbf{x}^T \mathbf{x}}$，用于推导 PCA</li>
+<li><strong>张量</strong>：多维数组，深度学习中用于表示批次数据（如图像批次：批次×通道×高×宽）</li>
+<li><strong>矩阵范数</strong>：衡量矩阵大小的度量，如 Frobenius 范数、谱范数</li>
+<li><strong>条件数</strong>：$\kappa(A) = |A| |A^{-1}|$，衡量矩阵求逆对误差的敏感度</li>
+<li><strong>数值稳定性</strong>：条件数过大时，数值计算不稳定，需要正则化</li>
+<li><strong>审核业务价值</strong>：条件数影响优化算法的收敛性；数值稳定性在长文本审核（如 Qwen3Guard）中很重要</li>
+</ul>
+<h2>与深度学习/Transformer 的直接映射</h2>
+<table>
+<thead>
+<tr>
+<th>数学概念（Book4）</th>
+<th>深度学习对应</th>
+<th>审核模型应用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>梯度</td>
+<td>反向传播算法</td>
+<td>RoBERTa/Qwen3Guard 训练优化</td>
+</tr>
+<tr>
+<td>海森矩阵</td>
+<td>二阶优化（牛顿法/拟牛顿）</td>
+<td>小模型（RoBERTa）可用二阶方法加速</td>
+</tr>
+<tr>
+<td>雅可比矩阵</td>
+<td>激活函数微分 / Attention 梯度</td>
+<td>Transformer 的 Self-Attention 梯度计算</td>
+</tr>
+<tr>
+<td>SVD</td>
+<td>PCA 降维 / 低秩近似</td>
+<td>敏感词向量压缩、用户行为降维</td>
+</tr>
+<tr>
+<td>张量</td>
+<td>四维张量（批次×头×序列×维度）</td>
+<td>Multi-Head Attention 的数据结构</td>
+</tr>
+<tr>
+<td>条件数</td>
+<td>数值稳定性 / 梯度爆炸/消失</td>
+<td>长文本审核（Qwen3Guard）的数值稳定性</td>
+</tr>
+</tbody>
+</table>
+<h2>矩阵运算核心概念速查</h2>
+<h3>基础运算与几何意义</h3>
+<table>
+<thead>
+<tr>
+<th>运算</th>
+<th>数学符号</th>
+<th>几何意义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>矩阵乘法</td>
+<td>C = AB</td>
+<td>复合线性变换（先 B 后 A）</td>
+</tr>
+<tr>
+<td>转置</td>
+<td>Aᵀ</td>
+<td>沿主对角线翻转</td>
+</tr>
+<tr>
+<td>逆矩阵</td>
+<td>A⁻¹</td>
+<td>逆变换（撤销 A 的效果）</td>
+</tr>
+<tr>
+<td>行列式</td>
+<td>det(A)</td>
+<td>变换导致的体积缩放因子</td>
+</tr>
+<tr>
+<td>特征值分解</td>
+<td>A = PΛP⁻¹</td>
+<td>在特征方向上的独立缩放</td>
+</tr>
+<tr>
+<td>SVD</td>
+<td>A = UΣVᵀ</td>
+<td>旋转 → 缩放 → 旋转</td>
+</tr>
+<tr>
+<td>梯度</td>
+<td>∇f(x)</td>
+<td>函数增长最快的方向</td>
+</tr>
+<tr>
+<td>海森矩阵</td>
+<td>H = ∂²f/∂x∂xᵀ</td>
+<td>曲率信息（凹凸性判断）</td>
+</tr>
+</tbody>
+</table>
+<h3>SVD 的三大应用场景</h3>
+<p><strong>奇异值分解 A = UΣVᵀ</strong> 是线性代数中最强大的工具，在审核系统中有直接应用：</p>
+<ol>
+<li><strong>数据压缩/低秩近似</strong>：保留前 k 个奇异值，丢弃其余。用于敏感词向量的存储压缩——原始 10000 维词向量可压缩到 200 维，精度损失 &lt;5%</li>
+<li><strong>PCA 降维</strong>：PCA 的底层就是对中心化数据矩阵做 SVD。用于高维用户行为特征降维，降低审核模型复杂度</li>
+<li><strong>推荐系统/协同过滤</strong>：用户-物品评分矩阵的 SVD 分解，可用于「类似违规内容推荐」（发现相似违规模式）</li>
+</ol>
+<h3>词向量与矩阵的关系</h3>
+<p>在内容审核中，文本内容首先被转化为向量表示，这一过程与矩阵运算密切相关：</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>矩阵视角</th>
+<th>审核应用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Word2Vec 训练</td>
+<td>权重矩阵 W ∈ R^{V×d} 的优化</td>
+<td>敏感词的语义向量化</td>
+</tr>
+<tr>
+<td>文本相似度</td>
+<td>向量内积 cosine(a,b) = aᵀb/(‖a‖‖b‖)</td>
+<td>判断用户文本与违规模板的相似度</td>
+</tr>
+<tr>
+<td>Attention 机制</td>
+<td>Q·Kᵀ/√d → softmax → V，全是矩阵乘法</td>
+<td>BERT/RoBERTa 审核模型的核心计算</td>
+</tr>
+<tr>
+<td>降维可视化</td>
+<td>PCA: X_reduced = X·V_k</td>
+<td>将审核特征映射到 2D/3D 做可视化分析</td>
+</tr>
+<tr>
+<td>Embedding 层</td>
+<td>查表操作 = 独热向量 × 嵌入矩阵</td>
+<td>LLM 审核模型的第一层</td>
+</tr>
+</tbody>
+</table>
+<h2>典型代码示例</h2>
+<h3>示例 1：SVD 图像压缩</h3>
+<pre><code class="language-python">import numpy as np
+from PIL import Image
+
+# 读取图像并转为灰度
+img = Image.open('test_image.jpg').convert('L')
+A = np.array(img, dtype=float)
+
+# 执行 SVD
+U, S, Vt = np.linalg.svd(A, full_matrices=False)
+
+# 保留前 k 个奇异值进行压缩
+def svd_compress(U, S, Vt, k):
+    """使用 SVD 进行图像压缩"""
+    U_k = U[:, :k]
+    S_k = np.diag(S[:k])
+    Vt_k = Vt[:k, :]
+    return U_k @ S_k @ Vt_k
+
+# 对比不同 k 值的压缩效果
+for k in [10, 50, 100]:
+    compressed = svd_compress(U, S, Vt, k)
+    mse = np.mean((A - compressed) ** 2)
+    compression_ratio = A.shape[0] * A.shape[1] / (k * (A.shape[0] + A.shape[1] + 1))
+    print(f"k={k}, MSE={mse:.2f}, 压缩比={compression_ratio:.2f}")
+</code></pre>
+<h3>示例 2：PCA 降维实现</h3>
+<pre><code class="language-python">def pca(X, k):
+    """使用 SVD 实现 PCA 降维"""
+    # 1. 中心化数据
+    X_mean = np.mean(X, axis=0)
+    X_centered = X - X_mean
+    
+    # 2. 对中心化数据矩阵执行 SVD
+    U, S, Vt = np.linalg.svd(X_centered, full_matrices=False)
+    
+    # 3. 取前 k 个主成分（Vt 的前 k 行）
+    W = Vt[:k, :].T  # 投影矩阵
+    
+    # 4. 将数据投影到低维空间
+    X_pca = X_centered @ W
+    
+    return X_pca, W
+
+# 使用示例
+X = np.random.randn(100, 50)  # 100 个样本，50 维特征
+X_pca, W = pca(X, k=10)  # 降到 10 维
+print(f"降维后形状: {X_pca.shape}")
+</code></pre>
+<h3>示例 3：矩阵微积分 - 梯度计算</h3>
+<pre><code class="language-python">import numpy as np
+
+# MSE 损失函数: L(w) = (1/n) * ||Xw - y||^2
+def mse_loss(w, X, y):
+    """计算 MSE 损失"""
+    n = X.shape[0]
+    y_pred = X @ w
+    loss = (1/n) * np.sum((y_pred - y) ** 2)
+    return loss
+
+def mse_gradient(w, X, y):
+    """计算 MSE 损失对 w 的梯度: dL/dw = (2/n) * X^T (Xw - y)"""
+    n = X.shape[0]
+    grad = (2/n) * X.T @ (X @ w - y)
+    return grad
+
+# 验证梯度计算（数值梯度检查）
+def numerical_gradient(f, w, eps=1e-5):
+    """使用数值方法计算梯度，用于验证"""
+    grad = np.zeros_like(w)
+    for i in range(len(w)):
+        w_plus = w.copy()
+        w_minus = w.copy()
+        w_plus[i] += eps
+        w_minus[i] -= eps
+        grad[i] = (f(w_plus) - f(w_minus)) / (2 * eps)
+    return grad
+
+# 测试
+np.random.seed(42)
+X = np.random.randn(10, 3)
+y = np.random.randn(10)
+w = np.random.randn(3)
+
+# 解析梯度
+grad_analytic = mse_gradient(w, X, y)
+# 数值梯度
+grad_numerical = numerical_gradient(lambda w: mse_loss(w, X, y), w)
+
+print(f"解析梯度: {grad_analytic}")
+print(f"数值梯度: {grad_numerical}")
+print(f"梯度误差: {np.max(np.abs(grad_analytic - grad_numerical)):.6f}")
+</code></pre>
+<h2>审核业务实战建议</h2>
+<h3>1. 使用 SVD 进行敏感词向量压缩</h3>
+<p>在内容审核中，敏感词库可能包含数万甚至数十万个词，每个词用 768 维（BERT）或 1024 维（RoBERTa）的向量表示，存储和计算开销都很大。使用 SVD 可以压缩这些向量：</p>
+<pre><code class="language-python"># 敏感词向量压缩
+sensitive_words_embeddings = np.random.randn(10000, 768)  # 假设有 10000 个敏感词
+U, S, Vt = np.linalg.svd(sensitive_words_embeddings, full_matrices=False)
+
+# 保留前 200 个奇异值，压缩比 = 768/200 = 3.84 倍
+k = 200
+compressed = U[:, :k] @ np.diag(S[:k])  # 不需要存储 Vt
+
+print(f"原始大小: {sensitive_words_embeddings.nbytes / 1024 / 1024:.2f} MB")
+print(f"压缩后大小: {compressed.nbytes / 1024 / 1024:.2f} MB")
+</code></pre>
+<h3>2. 使用 PCA 进行用户行为降维</h3>
+<p>在用户行为分析中，每个用户可能有数百个特征（点击、评论、分享等），这些特征之间可能存在高度相关。使用 PCA 可以降维，去除冗余特征：</p>
+<pre><code class="language-python"># 用户行为特征降维
+user_features = np.random.randn(10000, 200)  # 10000 个用户，200 个特征
+user_features_pca, W = pca(user_features, k=50)  # 降到 50 维
+
+# 使用降维后的特征训练审核模型（更快，更鲁棒）
+from sklearn.linear_model import LogisticRegression
+model = LogisticRegression()
+model.fit(user_features_pca, user_labels)
+</code></pre>
+<h3>3. 矩阵微积分在自定义损失函数中的应用</h3>
+<p>在审核模型中，有时需要自定义损失函数。理解矩阵微积分有助于正确实现损失函数的梯度：</p>
+<pre><code class="language-python"># 自定义损失函数：带 L2 正则化的交叉熵
+def custom_loss_and_grad(w, X, y, lambda_reg):
+    """计算自定义损失和梯度"""
+    # 前向传播
+    z = X @ w
+    y_pred = 1 / (1 + np.exp(-z))  # sigmoid
+    
+    # 损失 = 交叉熵 + L2 正则化
+    loss = -np.mean(y * np.log(y_pred + 1e-8) + (1-y) * np.log(1-y_pred + 1e-8))
+    loss = loss + 0.5 * lambda_reg * np.sum(w ** 2)
+    
+    # 梯度 = 交叉熵梯度 + L2 正则化梯度
+    grad = X.T @ (y_pred - y) / len(y)
+    grad = grad + lambda_reg * w
+    
+    return loss, grad
+</code></pre>
+<h3>4. 监控条件数，保证数值稳定性</h3>
+<p>在训练深度学习模型时，如果数据矩阵的条件数过大，会导致数值计算不稳定（梯度爆炸/消失）。可以监控条件数：</p>
+<pre><code class="language-python">def check_condition_number(X):
+    """检查数据矩阵的条件数"""
+    # 计算 X^T X 的条件数
+    Gram = X.T @ X
+    cond = np.linalg.cond(Gram)
+    
+    if cond &gt; 1e10:
+        print(f"警告：条件数过大 ({cond:.2e})，数值计算可能不稳定")
+        print("建议：对特征进行标准化/归一化")
+    
+    return cond
+
+# 在训练前检查条件数
+cond = check_condition_number(X_train)
+</code></pre>
+<h2>教学风格特征</h2>
+<ol>
+<li><strong>几何直观优先</strong>：将抽象矩阵运算转化为空间变换可视化（旋转/缩放/投影）</li>
+<li><strong>SVD 分两章深入</strong>：先看矩阵分解，再看低秩重构，由浅入深</li>
+<li><strong>矩阵微积分独立成章</strong>： 是深度学习框架（PyTorch 自动微分）的理论基础，多数 ML 教材跳过此部分，本节独有</li>
+<li><strong>配套 Streamlit 交互</strong>：关键概念（如 SVD 压缩可视化）提供 Web 交互演示</li>
+</ol>
+<h2>与三大主题的关联性</h2>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>关联强度</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>审核业务</td>
+<td>★★★☆☆</td>
+<td>SVD 数据压缩、异常检测（马氏距离需逆矩阵）、数值稳定性</td>
+</tr>
+<tr>
+<td>AI 工程</td>
+<td>★★★★★</td>
+<td>神经网络 = 复合矩阵运算 + 非线性；Attention 机制核心是矩阵乘法；反向传播依赖矩阵微积分</td>
+</tr>
+<tr>
+<td>机器学习数学基础</td>
+<td>★★★★★</td>
+<td>线性代数是 ML 数学三巨头之首，本节是最系统的中文可视化教程</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ul>
+<li><strong>系列最热门原因</strong>：矩阵是 AI 的「字母表」，本节把最抽象的矩阵微积分做到了可视化，填补了中文教学的空白</li>
+<li><strong>最佳学习顺序</strong>：先读《线性代数不难》概念入门→ 再读《矩阵力量》深度应用→ 配合 PyTorch 自动微分实践</li>
+<li><strong>可直接复用</strong>： SVD 代码、 梯度计算代码、 张量操作代码均可直接用于模型优化和数据分析</li>
+</ul>
+<h2>学习路径建议</h2>
+<h3>快速入门路径（1-2 周）</h3>
+<ol>
+<li><strong>向量</strong>：掌握向量运算（点积、范数）</li>
+<li><strong>矩阵基础</strong>：理解矩阵乘法和转置</li>
+<li><strong>SVD</strong>：掌握奇异值分解（降维和压缩）</li>
+<li><strong>梯度</strong>：掌握梯度计算（反向传播基础）</li>
+</ol>
+<h3>系统学习路径（4-6 周）</h3>
+<p>按顺序学习全部 25 章，完成所有 notebook 的动手练习。重点章节建议反复阅读。</p>
+<h3>审核工程师专项路径</h3>
+<ol>
+<li>SVD→ 梯度→ 海森矩阵→ 张量→（条件数）</li>
+</ol>
+<h2>常见问题解答</h2>
+<p><strong>Q1：本节和《线性代数不难》有什么区别？</strong></p>
+<p>A：《线性代数不难》是零基础入门，《矩阵力量》是进阶应用。建议先读《线性代数不难》打基础，再读本节。</p>
+<p><strong>Q2：矩阵微积分对深度学习真的有用吗？</strong></p>
+<p>A：非常重要。理解矩阵微积分有助于理解反向传播的原理，能够自定义损失函数和梯度，调试训练问题。</p>
+<p><strong>Q3：SVD 在审核业务中具体怎么用？</strong></p>
+<p>A：SVD 可以用于敏感词向量压缩、用户行为降维、推荐系统（矩阵补全）等。本节  详细讲解了 SVD 的原理和实现。</p>
+<p><strong>Q4：张量和 PyTorch 的张量有什么关系？</strong></p>
+<p>A：PyTorch 的张量就是本节  讲的张量。理解张量的运算规则（如张量乘法）有助于理解深度学习框架的底层实现。</p>
+<h2>更新记录</h2>
+<ul>
+<li>2026-04-26：扩充章节详细描述、添加代码示例、审核业务实战建议、公式直观解释</li>
+<li>2026-04-24：初始版本创建</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p><code>raw/Visualize-ML/Book4_Power-of-Matrix/</code> 全目录</p>
+</li>
+
+</ul>
+<h2>相关页面</h2>
+<ul>
+<li><a href="#/wiki-visualize-ml-book3-mathematics">visualize-ml-book3-mathematics</a></li>
+</ul>

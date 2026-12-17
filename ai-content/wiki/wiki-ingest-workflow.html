@@ -1,0 +1,217 @@
+{
+  "id": "wiki-ingest-workflow",
+  "kind": "wiki",
+  "title": "摄取工作流",
+  "group": "C 知识库维护",
+  "slug": "ingest-workflow",
+  "desc": "将新资料编译进 Wiki",
+  "tags": "工作流 操作 Karpathy",
+  "links": [
+    "wiki-four-phase-pipeline",
+    "wiki-knowledge-compilation",
+    "wiki-toolchain",
+    "wiki-schema-config",
+    "wiki-lint-workflow"
+  ],
+  "order": 458
+}
+---
+<h2>概述</h2>
+<p>Ingest（摄取）是 LLM Wiki 四阶段工作流的第一步。用户将新资料放入 raw/ 目录，LLM 读取后提取关键概念，在 wiki/ 中创建或更新相关页面，建立交叉引用并更新索引。一份新资料通常触发 10-15 个 Wiki 页面的更新。</p>
+<h2>详细内容</h2>
+<h3>标准流程</h3>
+<pre><code>              ┌──────────────────────────────────────────────┐
+              │           Ingest 工作流全景                   │
+              └──────────────────────────────────────────────┘
+
+  ┌──────────┐   ┌───────────┐   ┌──────────────┐   ┌────────────┐
+  │ 1. 素材   │──▶│ 2. 预处理  │──▶│ 3. LLM 编译  │──▶│ 4. 索引    │
+  │   收集    │   │   清洗     │   │   概念提取    │   │   更新     │
+  └──────────┘   └───────────┘   └──────────────┘   └────────────┘
+                                        │
+                               ┌────────┼────────┐
+                               ▼        ▼        ▼
+                          ┌────────┐┌────────┐┌────────┐
+                          │创建新页││更新旧页││建立链接│
+                          └────────┘└────────┘└────────┘
+</code></pre>
+<p><strong>步骤 1：素材收集</strong></p>
+<p>用户将新源文件放入 <code>raw/</code> 目录。文件命名建议：<code>source-{主题}-{来源}.md</code>，如 <code>source-multimodal-detection-arxiv2026.md</code>。</p>
+<p><strong>步骤 2：预处理与清洗</strong></p>
+<p>LLM 读取 <code>wiki/index.md</code> 了解现有知识结构，然后阅读新源文件。预处理包括：</p>
+<ul>
+<li>识别文档类型（论文/报告/博客/会议记录/代码文档）</li>
+<li>评估文档质量和信号密度</li>
+<li>标记文档中的核心论点 vs 背景信息</li>
+</ul>
+<p><strong>步骤 3：LLM 编译与概念提取</strong></p>
+<p>LLM 从文档中提取关键概念和实体，为每个新概念创建或更新 wiki 页面。</p>
+<p><strong>步骤 4：索引更新</strong></p>
+<p>使用双向链接建立交叉引用，更新 <code>wiki/index.md</code>，在 <code>wiki/log.md</code> 追加记录。</p>
+<h3>文件类型处理策略</h3>
+<p>不同类型的源文件需要不同的处理策略：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">文件类型</th>
+<th style="text-align:left">预处理方式</th>
+<th style="text-align:left">编译重点</th>
+<th style="text-align:left">典型产出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">学术论文 (PDF)</td>
+<td style="text-align:left">Jina Reader/Marker 转 Markdown</td>
+<td style="text-align:left">方法、实验结果、结论</td>
+<td style="text-align:left">2-3 概念页 + 1 摘要页</td>
+</tr>
+<tr>
+<td style="text-align:left">技术博客</td>
+<td style="text-align:left">Web Clipper 剪藏</td>
+<td style="text-align:left">实践经验、工具用法</td>
+<td style="text-align:left">1-2 概念页 + 工具页更新</td>
+</tr>
+<tr>
+<td style="text-align:left">行业报告</td>
+<td style="text-align:left">手动提取关键章节</td>
+<td style="text-align:left">数据、趋势、政策</td>
+<td style="text-align:left">3-5 概念页 + 实体页更新</td>
+</tr>
+<tr>
+<td style="text-align:left">会议记录</td>
+<td style="text-align:left">原文入库</td>
+<td style="text-align:left">决策、行动项</td>
+<td style="text-align:left">1-2 决策页</td>
+</tr>
+<tr>
+<td style="text-align:left">代码仓库 README</td>
+<td style="text-align:left">web_fetch 抓取</td>
+<td style="text-align:left">架构、API、设计理念</td>
+<td style="text-align:left">1-2 工具页</td>
+</tr>
+<tr>
+<td style="text-align:left">政策/法规文档</td>
+<td style="text-align:left">手动分段</td>
+<td style="text-align:left">规则条款、适用范围</td>
+<td style="text-align:left">规则页 + 合规页更新</td>
+</tr>
+</tbody>
+</table>
+<h3>概念提取策略</h3>
+<p>LLM 在编译时遵循以下概念提取层次：</p>
+<pre><code>第 1 层：核心概念（必须提取）
+  └─ 文档的主题、提出的新方法、关键结论
+
+第 2 层：支撑概念（选择性提取）
+  └─ 使用的技术框架、引用的重要工作、关键术语定义
+
+第 3 层：上下文信息（一般不单独建页）
+  └─ 背景知识、常识性内容、次要细节
+</code></pre>
+<p><strong>概念去重判定</strong>：提取概念后，需检查 Wiki 中是否已存在同义概念：</p>
+<ul>
+<li>检查 <code>index.md</code> 中是否有语义相同但措辞不同的条目</li>
+<li>如 "content moderation" 和 "内容审核" 应合并为同一页面</li>
+<li>使用 frontmatter 的 <code>aliases</code> 字段处理同义词</li>
+</ul>
+<h3>冲突解决机制</h3>
+<p>当新文档与已有 Wiki 内容产生冲突时：</p>
+<p><strong>信息冲突的三种类型</strong>：</p>
+<ol>
+<li><strong>补充性冲突</strong>：新信息补充旧信息，不矛盾 → 在页面中追加新段落，标注不同来源</li>
+<li><strong>时效性冲突</strong>：新研究更新了旧结论 → 更新页面内容，将旧信息移至"历史观点"区块</li>
+<li><strong>矛盾性冲突</strong>：两个来源对同一事实有不同论述 → 保留双方观点，用 <code>&gt; [!note] 争议</code> 标注</li>
+</ol>
+<p><strong>冲突解决流程</strong>：</p>
+<pre><code>发现冲突 → 判定冲突类型
+  │
+  ├─ 补充性 → 追加内容，标注来源
+  │
+  ├─ 时效性 → 更新内容，保留历史
+  │
+  └─ 矛盾性 → 并列展示，标注争议
+              └─ 在 Lint 报告中标记为待人工裁决
+</code></pre>
+<h3>批量导入流程</h3>
+<p>当有大量文档需要一次性导入时（如项目初始化）：</p>
+<p><strong>批量导入步骤</strong>：</p>
+<ol>
+<li><strong>分批规划</strong>：将文档按主题分组，每组 5-10 篇</li>
+<li><strong>优先级排序</strong>：先导入综述性/基础性文档，再导入细节性文档</li>
+<li><strong>逐批执行</strong>：每批完成后运行 Lint 检查，确保质量再继续</li>
+<li><strong>索引校验</strong>：全部导入完成后，验证 index.md 的完整性</li>
+</ol>
+<p><strong>批量导入的注意事项</strong>：</p>
+<ul>
+<li>不要一次投入超过 20 篇文档，否则 LLM 容易遗漏概念间的关联</li>
+<li>每批导入之间预留时间做质量审查</li>
+<li>优先处理被多个文档引用的"枢纽概念"</li>
+</ul>
+<h3>素材收集工具</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">适合场景</th>
+<th style="text-align:left">输出格式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Obsidian Web Clipper</td>
+<td style="text-align:left">网页文章一键剪藏</td>
+<td style="text-align:left">Markdown</td>
+</tr>
+<tr>
+<td style="text-align:left">WorkBuddy web_fetch</td>
+<td style="text-align:left">在对话中直接抓取 URL</td>
+<td style="text-align:left">Markdown</td>
+</tr>
+<tr>
+<td style="text-align:left">手动复制</td>
+<td style="text-align:left">PDF、论文、本地文件</td>
+<td style="text-align:left">纯文本/Markdown</td>
+</tr>
+<tr>
+<td style="text-align:left">Jina Reader / Marker</td>
+<td style="text-align:left">批量 PDF → Markdown</td>
+<td style="text-align:left">Markdown</td>
+</tr>
+<tr>
+<td style="text-align:left">yt-dlp + whisper</td>
+<td style="text-align:left">视频/播客转录</td>
+<td style="text-align:left">文本</td>
+</tr>
+</tbody>
+</table>
+<h3>最佳实践</h3>
+<ul>
+<li><strong>一次处理一篇</strong>（初期）：边看边调整 Schema，确保编译质量</li>
+<li><strong>批量处理</strong>（成熟后）：建立固定的每周摄取习惯</li>
+<li><strong>图片本地化</strong>：下载到本地而非依赖外部 URL，避免链接失效</li>
+<li><strong>保持 raw/ 不可变</strong>：永远不修改已入库的源文件，保留原始出处</li>
+<li><strong>记录来源元数据</strong>：在 raw/ 文件头部记录 URL、作者、日期等</li>
+</ul>
+<h3>在审核知识库中的 Ingest 实践</h3>
+<p>AI 内容审核领域的素材有其特殊性：</p>
+<ul>
+<li><strong>政策文档更新频繁</strong>：平台审核政策可能每季度更新，Ingest 时需标注版本和生效日期</li>
+<li><strong>多语言素材</strong>：审核场景天然涉及多语言，建议在 frontmatter 中标注 <code>language</code> 字段</li>
+<li><strong>敏感内容处理</strong>：包含违规示例的文档，编译时应提取方法论而非具体违规内容</li>
+<li><strong>技术+政策双维度</strong>：每篇审核文档通常同时涉及技术方案和政策合规，编译时应分别归入对应页面</li>
+</ul>
+<h2>关键要点</h2>
+<ul>
+<li>Ingest 是知识库增长的唯一入口</li>
+<li>质量取决于原始素材的筛选（"垃圾进，垃圾出"）</li>
+<li>建议每周固定时间集中摄取本周收集的资料</li>
+<li>冲突解决和概念去重是保证知识库一致性的关键</li>
+<li>批量导入需分批执行，每批后做质量检查</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-four-phase-pipeline">four-phase-pipeline</a> — 所属的四阶段流水线</li>
+<li><a href="#/wiki-knowledge-compilation">knowledge-compilation</a> — 编译过程</li>
+<li><a href="#/wiki-toolchain">toolchain</a> — 素材收集工具详见工具链页面</li>
+</ul>

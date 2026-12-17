@@ -1,0 +1,827 @@
+{
+  "id": "wiki-audit-multi-role-review",
+  "kind": "wiki",
+  "title": "审核系统多角色审查清单",
+  "group": "10 审核系统与运营",
+  "slug": "audit-multi-role-review",
+  "desc": "安全合规/架构师/数据科学家/后端/产品五角色审查",
+  "tags": "方案审查 安全合规 架构 降级策略 监控 五角色",
+  "links": [
+    "wiki-ai-agent-design-patterns",
+    "wiki-audit-compliance-framework",
+    "wiki-audit-data-flywheel",
+    "wiki-audit-human-review",
+    "wiki-three-model-cascade"
+  ],
+  "order": 410
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>对 v3 审核系统方案的五角色交叉审查：安全合规官、架构师、数据科学家、后端工程师、产品经理。每个角色从自己的专业视角发现问题并提出补充方案，形成方案的"查漏补缺"闭环。</p>
+<p>这种多角色审查模式本身就是一种可复用的方法论——任何复杂系统设计都可以通过多视角交叉碰撞来发现盲区。</p>
+<h2>方法论：为什么需要多角色审查</h2>
+<h3>单视角盲区</h3>
+<pre><code>纯技术视角的方案容易遗漏：
+  ├── 数据脱敏、审计追溯（安全合规）
+  ├── 降级策略、限流熔断（架构可靠性）
+  ├── 数据版本管理、对比实验（数据科学）
+  ├── API 设计、监控报警（后端工程）
+  └── 用户体验、规则热更新（产品运营）
+
+五角色审查 = 5 个专业维度的交叉碰撞
+每个角色独立审查 → 汇总问题 → 提炼共识和分歧
+</code></pre>
+<h3>审查流程</h3>
+<pre><code>Step 1: 独立审查（每角色单独阅读方案）
+  ↓
+Step 2: 问题汇总（列出每角色发现的问题）
+  ↓
+Step 3: 交叉碰撞（角色之间讨论分歧点）
+  ↓
+Step 4: 补充方案（对每个问题给出解决方案）
+  ↓
+Step 5: 优先级排序（P0/P1/P2，确定落地顺序）
+</code></pre>
+<h2>🔒 安全合规官</h2>
+<h3>发现的 3 个关键问题</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">严重等级</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left">训练数据含用户隐私</td>
+<td style="text-align:left">P0</td>
+<td style="text-align:left">评论、聊天数据未脱敏即用于模型训练</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">模型偏见风险</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">对方言/少数民族语言可能产生系统性偏见</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left">缺少审计追溯机制</td>
+<td style="text-align:left">P0</td>
+<td style="text-align:left">审核结果无法回溯到模型版本和决策依据</td>
+</tr>
+</tbody>
+</table>
+<h3>补充方案</h3>
+<h4>方案 1：训练数据脱敏流程</h4>
+<pre><code class="language-python">import re
+from typing import Dict
+
+class DataDesensitizer:
+    """训练数据脱敏器——训练前必须经过此处理"""
+    
+    PATTERNS: Dict[str, str] = {
+        # 手机号 → 占位符
+        r'1[3-9]\d{9}': '[PHONE]',
+        # 身份证号 → 占位符
+        r'\d{17}[\dXx]': '[ID_CARD]',
+        # 邮箱 → 占位符
+        r'[\w.+-]+@[\w-]+\.[\w.]+': '[EMAIL]',
+        # QQ号（5-12位纯数字，前后非数字边界）
+        r'(?&lt;!\d)\d{5,12}(?!\d)': '[QQ_NUMBER]',
+        # 微信号（字母开头，6-20位）
+        r'(?i)(?:微信|vx|wx)[：:\s]*([a-zA-Z][\w-]{5,19})': '[WECHAT_ID]',
+        # IP 地址
+        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}': '[IP_ADDR]',
+    }
+    
+    def desensitize(self, text: str) -&gt; str:
+        """对训练文本做脱敏处理"""
+        for pattern, replacement in self.PATTERNS.items():
+            text = re.sub(pattern, replacement, text)
+        return text
+    
+    def validate_batch(self, texts: list) -&gt; dict:
+        """批量验证脱敏覆盖率"""
+        total = len(texts)
+        leaked = 0
+        leak_details = []
+        
+        for text in texts:
+            desensitized = self.desensitize(text)
+            if desensitized != text:  # 说明原文含隐私
+                leaked += 1
+                leak_details.append(text[:50] + "...")
+        
+        return {
+            "total": total,
+            "leaked": leaked,
+            "leak_rate": f"{leaked/total*100:.1f}%",
+            "samples": leak_details[:10]
+        }
+</code></pre>
+<h4>方案 2：审计日志设计</h4>
+<pre><code class="language-python">import hashlib
+import json
+from datetime import datetime
+
+class AuditLogger:
+    """审核审计日志——每条审核结果可追溯"""
+    
+    def log_audit_result(self, text: str, result: dict, model_info: dict) -&gt; dict:
+        """记录完整的审核审计信息"""
+        audit_record = {
+            # 文本指纹（不存原文，保护隐私）
+            "text_hash": hashlib.sha256(text.encode()).hexdigest(),
+            "text_length": len(text),
+            
+            # 审核结果
+            "category": result["category"],
+            "risk_level": result["risk_level"],
+            "confidence": result.get("confidence", 0),
+            
+            # 模型信息（关键：可追溯到具体版本）
+            "model_name": model_info["name"],        # e.g., "qwen3guard-audit-v2.1"
+            "model_version": model_info["version"],   # e.g., "2026-04-25-lora-r32"
+            "pipeline_stage": model_info["stage"],    # e.g., "layer2_guard"
+            
+            # 时间和链路
+            "timestamp": datetime.now().isoformat(),
+            "request_id": result.get("request_id"),
+            "latency_ms": result.get("latency_ms"),
+            
+            # 决策链路（关键：知道经过了哪些步骤）
+            "decision_path": result.get("review_path"),  # "direct" / "llm_confirmed" / "human_needed"
+        }
+        
+        # 存入审计日志（不可篡改）
+        self._append_to_audit_log(audit_record)
+        return audit_record
+    
+    def trace_decision(self, text_hash: str) -&gt; list:
+        """根据文本哈希追溯完整决策链路"""
+        # 查询所有与该文本相关的审核记录
+        # 返回时间线：初审 → 复核 → 人工 → 最终结果
+        pass
+</code></pre>
+<h4>方案 3：偏见检测</h4>
+<pre><code class="language-python">class BiasDetector:
+    """模型偏见检测——定期评估模型公平性"""
+    
+    DIALECT_GROUPS = [
+        "标准普通话", "粤语音译", "东北方言", "四川方言",
+        "闽南语音译", "吴语音译", "少数民族语言混合"
+    ]
+    
+    def evaluate_fairness(self, model, test_cases_by_dialect: dict) -&gt; dict:
+        """
+        对同一语义、不同方言表达的文本进行审核
+        如果不同方言的误判率差异 &gt; 5%，则存在偏见风险
+        """
+        results = {}
+        for dialect, cases in test_cases_by_dialect.items():
+            predictions = [model.predict(case["text"]) for case in cases]
+            correct = sum(1 for p, c in zip(predictions, cases) 
+                         if p["category"] == c["label"])
+            results[dialect] = {
+                "accuracy": correct / len(cases),
+                "false_positive_rate": self._calc_fpr(predictions, cases),
+                "false_negative_rate": self._calc_fnr(predictions, cases),
+            }
+        
+        # 检查方言间差异
+        accuracies = [r["accuracy"] for r in results.values()]
+        max_gap = max(accuracies) - min(accuracies)
+        
+        return {
+            "dialect_results": results,
+            "max_accuracy_gap": f"{max_gap*100:.1f}%",
+            "bias_alert": max_gap &gt; 0.05,  # 差距 &gt; 5% 则告警
+        }
+</code></pre>
+<h2>🏗️ 架构师</h2>
+<h3>发现的 3 个关键问题</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">严重等级</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left">缺少降级策略</td>
+<td style="text-align:left">P0</td>
+<td style="text-align:left">Guard-4B 挂了整个审核链路断裂</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">缺少限流/熔断</td>
+<td style="text-align:left">P0</td>
+<td style="text-align:left">8B 请求突增可能打满 GPU</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left">缺少灰度发布机制</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">新模型直接全量切换风险太大</td>
+</tr>
+</tbody>
+</table>
+<h3>补充方案</h3>
+<h4>方案 1：三级降级策略</h4>
+<pre><code>降级等级和触发条件：
+
+L1 降级（模型超时）
+  触发：Guard-4B 响应时间 &gt; 10s 或超时
+  动作：直接转发给 Qwen3-8B 处理
+  兜底：8B 也超时 → L2
+
+L2 降级（GPU 不可用）
+  触发：所有 AI 模型服务不可用
+  动作：仅用规则引擎（关键词 + 正则）处理
+  标记：结果标记为"规则审核，待 AI 复核"
+  兜底：积压到队列，AI 恢复后重新审核
+
+L3 降级（系统故障）
+  触发：审核服务完全不可用
+  动作：所有内容标记为"待审核"，进入人工队列
+  原则：宁可漏放不可误删（可配置为相反策略）
+</code></pre>
+<pre><code class="language-java">// Spring Boot 降级实现（使用 Resilience4j）
+@Component
+public class AuditDegradationHandler {
+    
+    @CircuitBreaker(name = "guardModel", fallbackMethod = "degradeToQwen8B")
+    @TimeLimiter(name = "guardModel")
+    public AuditResult auditWithGuard(String text) {
+        return guardModelService.audit(text);
+    }
+    
+    // L1 降级：Guard 不可用 → 转 8B
+    @CircuitBreaker(name = "qwen8b", fallbackMethod = "degradeToRuleEngine")
+    public AuditResult degradeToQwen8B(String text, Throwable t) {
+        log.warn("Guard-4B 降级，转 Qwen3-8B: {}", t.getMessage());
+        AuditResult result = qwen8bService.audit(text);
+        result.setDegraded(true);
+        result.setDegradeLevel("L1");
+        return result;
+    }
+    
+    // L2 降级：所有 AI 不可用 → 纯规则
+    public AuditResult degradeToRuleEngine(String text, Throwable t) {
+        log.error("所有 AI 模型不可用，降级到规则引擎: {}", t.getMessage());
+        AuditResult result = ruleEngineService.audit(text);
+        result.setDegraded(true);
+        result.setDegradeLevel("L2");
+        result.setNeedsReaudit(true);  // 标记待 AI 复核
+        return result;
+    }
+}
+</code></pre>
+<h4>方案 2：限流与熔断配置</h4>
+<pre><code class="language-yaml"># application.yml — Resilience4j 配置
+resilience4j:
+  circuitbreaker:
+    instances:
+      guardModel:
+        sliding-window-size: 20           # 滑动窗口 20 次请求
+        failure-rate-threshold: 50        # 失败率 &gt; 50% 触发熔断
+        wait-duration-in-open-state: 30s  # 熔断后 30s 尝试恢复
+        permitted-number-of-calls-in-half-open-state: 5
+      qwen8b:
+        sliding-window-size: 10
+        failure-rate-threshold: 60
+        wait-duration-in-open-state: 60s
+  
+  ratelimiter:
+    instances:
+      qwen8b:
+        limit-for-period: 3              # 8B 最多同时 3 个请求
+        limit-refresh-period: 1s
+        timeout-duration: 5s             # 超限等 5s，还拿不到就降级
+
+  timelimiter:
+    instances:
+      guardModel:
+        timeout-duration: 10s            # Guard 超时 10s
+      qwen8b:
+        timeout-duration: 30s            # 8B 超时 30s
+</code></pre>
+<h4>方案 3：灰度发布四阶段</h4>
+<pre><code>阶段 1 — 影子模式（Shadow Mode）
+  新模型接收请求但不影响结果
+  只记录日志，与旧模型结果对比
+  持续 3-5 天
+
+阶段 2 — 小流量灰度（5%）
+  5% 流量走新模型
+  监控：准确率、延迟、异常率
+  异常则自动回滚
+
+阶段 3 — 扩大灰度（50%）
+  新旧模型各处理 50% 流量
+  所有指标全面优于旧模型才进入下一阶段
+
+阶段 4 — 全量切换（100%）
+  旧模型保留 7 天，支持快速回滚
+</code></pre>
+<h2>📊 数据科学家</h2>
+<h3>发现的 3 个关键问题</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">严重等级</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left">缺少数据版本管理</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">训练数据无法回溯，不知道哪版数据训出了哪版模型</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">缺少模型弱点分析</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">不知道模型在哪些违规类型上最容易犯错</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left">缺少对比实验框架</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">新模型没有标准化评估流程</td>
+</tr>
+</tbody>
+</table>
+<h3>补充方案</h3>
+<h4>方案 1：数据版本管理</h4>
+<pre><code class="language-python">import hashlib
+import json
+from datetime import datetime
+
+class DataVersionManager:
+    """训练数据版本管理（轻量级，适合小团队）"""
+    
+    def create_snapshot(self, data_dir: str, description: str) -&gt; dict:
+        """
+        创建数据集快照
+        不用 DVC——对小团队来说 hash + 元数据就够了
+        """
+        snapshot = {
+            "version": datetime.now().strftime("v%Y%m%d_%H%M"),
+            "description": description,
+            "created_at": datetime.now().isoformat(),
+            "files": {},
+            "stats": {}
+        }
+        
+        # 计算每个文件的 hash
+        for f in os.listdir(data_dir):
+            filepath = os.path.join(data_dir, f)
+            with open(filepath, "rb") as fp:
+                file_hash = hashlib.md5(fp.read()).hexdigest()
+            snapshot["files"][f] = {
+                "hash": file_hash,
+                "size": os.path.getsize(filepath),
+                "lines": sum(1 for _ in open(filepath))
+            }
+        
+        # 统计各类别分布
+        snapshot["stats"] = self._count_labels(data_dir)
+        
+        # 保存快照元数据
+        snapshot_path = f"data_versions/{snapshot['version']}.json"
+        with open(snapshot_path, "w") as f:
+            json.dump(snapshot, f, indent=2, ensure_ascii=False)
+        
+        return snapshot
+    
+    def compare_versions(self, v1: str, v2: str) -&gt; dict:
+        """对比两个版本的数据集差异"""
+        s1 = json.load(open(f"data_versions/{v1}.json"))
+        s2 = json.load(open(f"data_versions/{v2}.json"))
+        
+        return {
+            "added_files": set(s2["files"]) - set(s1["files"]),
+            "removed_files": set(s1["files"]) - set(s2["files"]),
+            "modified_files": [
+                f for f in set(s1["files"]) &amp; set(s2["files"])
+                if s1["files"][f]["hash"] != s2["files"][f]["hash"]
+            ],
+            "label_diff": {
+                k: s2["stats"].get(k, 0) - s1["stats"].get(k, 0)
+                for k in set(s1["stats"]) | set(s2["stats"])
+            }
+        }
+</code></pre>
+<h4>方案 2：模型弱点分析</h4>
+<pre><code class="language-python">class ModelWeaknessAnalyzer:
+    """按违规类型分析漏审率，找出模型薄弱环节"""
+    
+    def analyze(self, predictions: list, ground_truth: list) -&gt; dict:
+        """
+        输出每个违规类型的：
+        - 准确率 / 召回率 / F1
+        - 典型错误案例（最有学习价值的 bad case）
+        """
+        from collections import defaultdict
+        
+        type_metrics = defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0, "errors": []})
+        
+        for pred, truth in zip(predictions, ground_truth):
+            cat = truth["category"]
+            if pred["category"] == cat:
+                type_metrics[cat]["tp"] += 1
+            else:
+                # 记录错误案例（用于定向补充训练数据）
+                type_metrics[cat]["fn"] += 1
+                type_metrics[cat]["errors"].append({
+                    "text_preview": truth["text"][:100],
+                    "true_label": cat,
+                    "predicted": pred["category"],
+                    "confidence": pred.get("confidence", 0)
+                })
+                type_metrics[pred["category"]]["fp"] += 1
+        
+        # 输出按召回率排序（召回率低 = 漏审多 = 最需要补强）
+        result = {}
+        for cat, m in type_metrics.items():
+            recall = m["tp"] / (m["tp"] + m["fn"]) if (m["tp"] + m["fn"]) &gt; 0 else 0
+            precision = m["tp"] / (m["tp"] + m["fp"]) if (m["tp"] + m["fp"]) &gt; 0 else 0
+            f1 = 2 * precision * recall / (precision + recall) if (precision + recall) &gt; 0 else 0
+            result[cat] = {
+                "precision": round(precision, 3),
+                "recall": round(recall, 3),
+                "f1": round(f1, 3),
+                "error_count": len(m["errors"]),
+                "top_errors": sorted(m["errors"], key=lambda x: x["confidence"], reverse=True)[:5]
+            }
+        
+        return dict(sorted(result.items(), key=lambda x: x[1]["recall"]))
+</code></pre>
+<h4>方案 3：标准化评估流程</h4>
+<pre><code>新模型上线前必须完成的评估清单：
+
+□ 基础指标
+  - 整体 Accuracy ≥ 85%
+  - 各类别 F1 ≥ 0.80
+  - JSON 格式合规率 ≥ 95%
+  
+□ 安全指标（P0 红线）
+  - 涉政漏审率 &lt; 1%
+  - 涉未成年人漏审率 &lt; 1%
+  - 总漏审率 &lt; 3%
+  
+□ 性能指标
+  - P99 延迟 &lt; 阈值（RoBERTa &lt;50ms / Guard &lt;10s / 8B &lt;30s）
+  - 内存占用不超过上限
+  
+□ 对比指标（vs 旧模型）
+  - 准确率 ≥ 旧模型
+  - 延迟 ≤ 旧模型 × 1.2
+  - 人工复核率 ≤ 旧模型
+  
+□ 压力测试
+  - 100 并发持续 10 分钟无 OOM
+  - 降级机制触发正常
+</code></pre>
+<h2>👨‍💻 后端工程师</h2>
+<h3>发现的 3 个关键问题</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">严重等级</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left">缺少具体 API 接口设计</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">方案只有架构图，没有 API 规范</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">缺少监控报警</td>
+<td style="text-align:left">P0</td>
+<td style="text-align:left">线上跑着却不知道状态</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left">缺少批量审核接口</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">单条审核无法满足历史巡查需求</td>
+</tr>
+</tbody>
+</table>
+<h3>补充方案</h3>
+<h4>方案 1：API 接口设计</h4>
+<pre><code>FastAPI 统一入口（Python 审核微服务）：
+
+POST /api/v1/audit                    # 单条审核（同步）
+POST /api/v1/audit/batch              # 批量审核（异步）
+GET  /api/v1/audit/result/{task_id}   # 查询异步结果
+POST /api/v1/audit/feedback           # 人工反馈回流
+GET  /api/v1/audit/health             # 服务健康检查
+GET  /api/v1/audit/metrics            # Prometheus 指标
+
+请求示例：
+  POST /api/v1/audit
+  {
+    "text": "待审核内容",
+    "content_type": "chapter",       // chapter/comment/title/synopsis
+    "business_id": "novel_123",      // 关联业务 ID
+    "priority": "normal"             // normal/urgent
+  }
+
+响应示例：
+  {
+    "request_id": "req_abc123",
+    "category": "SAFE",
+    "risk_level": "SAFE",
+    "confidence": 0.95,
+    "review_path": "direct",         // direct/llm_confirmed/human_needed
+    "model_version": "guard-v2.1",
+    "latency_ms": 120,
+    "reason": "正常武侠战斗描写",
+    "hit_keywords": []
+  }
+</code></pre>
+<h4>方案 2：监控指标体系</h4>
+<pre><code>核心监控指标（Prometheus + Grafana）：
+
+业务指标：
+  audit_total_count             # 总审核量
+  audit_direct_pass_rate        # 直接通过率（高置信度直通）
+  audit_escalated_rate          # 升级复核率
+  audit_human_review_rate       # 人工审核率
+  audit_violation_count{type}   # 各类违规数量
+
+性能指标：
+  audit_latency_seconds{model}  # 各模型审核延迟（P50/P95/P99）
+  audit_queue_size              # 等待审核队列长度
+  model_gpu_utilization{model}  # GPU 利用率
+  model_memory_usage{model}     # 模型内存占用
+
+可靠性指标：
+  audit_error_count{type}       # 错误数量（超时/OOM/解析失败）
+  audit_degrade_count{level}    # 降级触发次数
+  circuit_breaker_state{model}  # 熔断器状态
+
+告警规则：
+  - 审核延迟 P99 &gt; 30s → 告警
+  - 降级触发频率 &gt; 10次/分钟 → 紧急告警
+  - GPU 利用率 &gt; 90% 持续 5 分钟 → 告警
+  - 人工审核堆积 &gt; 1000 条 → 告警
+</code></pre>
+<h4>方案 3：Java 调用 Python 审核微服务</h4>
+<pre><code class="language-java">// Spring Boot 中调用 Python 审核微服务
+@Service
+public class AuditApiClient {
+    
+    private final RestTemplate restTemplate;
+    private final String auditServiceUrl = "http://localhost:8080/api/v1";
+    
+    // 单条审核
+    public AuditResult auditSingle(String text, String contentType) {
+        AuditRequest request = new AuditRequest(text, contentType);
+        ResponseEntity&lt;AuditResult&gt; response = restTemplate.postForEntity(
+            auditServiceUrl + "/audit", request, AuditResult.class);
+        return response.getBody();
+    }
+    
+    // 批量异步审核
+    public String auditBatch(List&lt;String&gt; texts) {
+        BatchAuditRequest request = new BatchAuditRequest(texts);
+        ResponseEntity&lt;BatchAuditResponse&gt; response = restTemplate.postForEntity(
+            auditServiceUrl + "/audit/batch", request, BatchAuditResponse.class);
+        return response.getBody().getTaskId();  // 返回任务 ID，轮询获取结果
+    }
+}
+</code></pre>
+<h2>🎯 产品经理</h2>
+<h3>发现的 3 个关键问题</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">严重等级</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left">缺少审核结果可视化</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">运营看不到审核效果和趋势</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">缺少规则热更新</td>
+<td style="text-align:left">P1</td>
+<td style="text-align:left">新增违规类型要等模型重训</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left">缺少人工复核工作台</td>
+<td style="text-align:left">P2</td>
+<td style="text-align:left">人工审核没有高效的操作界面</td>
+</tr>
+</tbody>
+</table>
+<h3>补充方案</h3>
+<h4>方案 1：动态规则注入</h4>
+<pre><code>动态规则注入的核心价值：新增违规类型分钟级上线，不等模型重训
+
+流程：
+  运营发现新型违规 → 在管理后台添加规则描述
+  → 规则实时注入到 8B 的 system prompt 中
+  → 分钟级生效
+
+积累够数据后（100+ 标注样本）→ 再微调固化规则
+
+适用场景：
+  - 突发事件需要紧急管控
+  - 新型违规手段出现（如新的引流话术）
+  - 政策法规变更需要快速响应
+</code></pre>
+<h4>方案 2：运营看板指标</h4>
+<pre><code>日报看板需要的核心指标：
+
+入审与处理：
+  - 日审核总量 / 各管道流量分布
+  - 各管道处理时长分布
+  - AI 直通率 / 升级复核率 / 人工审核率
+
+效果指标：
+  - 各类违规命中数量和趋势
+  - 漏审率趋势（通过质检采样计算）
+  - AI 修改建议采纳率（当前 ~35%，目标 &gt;60%）
+
+运营效率：
+  - 人工审核平均耗时
+  - 人工审核积压量
+  - 审核意见一致率（多人审核同一内容的一致性）
+</code></pre>
+<h2>五角色审查汇总</h2>
+<h3>问题优先级矩阵</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">优先级</th>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">提出者</th>
+<th style="text-align:left">落地难度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>P0</strong></td>
+<td style="text-align:left">降级策略</td>
+<td style="text-align:left">架构师</td>
+<td style="text-align:left">中（需要 Resilience4j 集成）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P0</strong></td>
+<td style="text-align:left">限流/熔断</td>
+<td style="text-align:left">架构师</td>
+<td style="text-align:left">低（配置即可）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P0</strong></td>
+<td style="text-align:left">监控报警</td>
+<td style="text-align:left">后端工程师</td>
+<td style="text-align:left">中（需要 Prometheus+Grafana）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P0</strong></td>
+<td style="text-align:left">审计追溯</td>
+<td style="text-align:left">安全合规官</td>
+<td style="text-align:left">低（日志记录）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P0</strong></td>
+<td style="text-align:left">训练数据脱敏</td>
+<td style="text-align:left">安全合规官</td>
+<td style="text-align:left">低（正则替换）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P1</strong></td>
+<td style="text-align:left">灰度发布</td>
+<td style="text-align:left">架构师</td>
+<td style="text-align:left">中（需要流量分流）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P1</strong></td>
+<td style="text-align:left">数据版本管理</td>
+<td style="text-align:left">数据科学家</td>
+<td style="text-align:left">低（hash + 元数据）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P1</strong></td>
+<td style="text-align:left">API 接口设计</td>
+<td style="text-align:left">后端工程师</td>
+<td style="text-align:left">中（FastAPI 开发）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P1</strong></td>
+<td style="text-align:left">规则热更新</td>
+<td style="text-align:left">产品经理</td>
+<td style="text-align:left">低（Prompt 注入）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P1</strong></td>
+<td style="text-align:left">偏见检测</td>
+<td style="text-align:left">安全合规官</td>
+<td style="text-align:left">高（需要方言测试集）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P1</strong></td>
+<td style="text-align:left">对比实验框架</td>
+<td style="text-align:left">数据科学家</td>
+<td style="text-align:left">中（标准化评估流程）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P2</strong></td>
+<td style="text-align:left">运营看板</td>
+<td style="text-align:left">产品经理</td>
+<td style="text-align:left">中（前端开发）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P2</strong></td>
+<td style="text-align:left">人工复核工作台</td>
+<td style="text-align:left">产品经理</td>
+<td style="text-align:left">高（完整的前端系统）</td>
+</tr>
+</tbody>
+</table>
+<h3>角色间共识</h3>
+<ol>
+<li><strong>降级策略是第一版必须有的</strong>——不是"以后再加"，而是"没有降级不能上线"</li>
+<li><strong>数据脱敏是红线</strong>——涉及法律合规，必须在训练前完成</li>
+<li><strong>动态规则注入是灵活性的核心</strong>——新规则 Prompt 注入分钟级生效，不等模型重训</li>
+<li><strong>监控是生命线</strong>——没有监控的线上系统等于盲飞</li>
+</ol>
+<h3>角色间分歧</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">分歧点</th>
+<th style="text-align:left">架构师</th>
+<th style="text-align:left">数据科学家</th>
+<th style="text-align:left">决议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">数据版本管理</td>
+<td style="text-align:left">DVC 太重，hash 够用</td>
+<td style="text-align:left">DVC 功能更全</td>
+<td style="text-align:left">先 hash，后期迁 DVC</td>
+</tr>
+<tr>
+<td style="text-align:left">模型评估频率</td>
+<td style="text-align:left">上线前一次就够</td>
+<td style="text-align:left">应该定期回归测试</td>
+<td style="text-align:left">采纳数据科学家：每两周一次</td>
+</tr>
+<tr>
+<td style="text-align:left">GPU 资源分配</td>
+<td style="text-align:left">8B 限制 3 并发</td>
+<td style="text-align:left">8B 应该按需弹性</td>
+<td style="text-align:left">初期限 3，后期上 K8s 弹性</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>安全合规是最容易遗漏的</strong>——技术方案往往忽略脱敏、审计、偏见检测</li>
+<li><strong>降级策略必须在第一版就设计</strong>——不是"以后再加"，而是"没有降级不能上线"</li>
+<li><strong>动态规则注入是灵活性的核心</strong>——新规则 Prompt 注入分钟级生效，不等模型重训</li>
+<li><strong>五角色审查模式可复用</strong>——适用于 <a href="#/wiki-three-model-cascade">three-model-cascade</a> 等其他系统设计</li>
+<li><strong>问题优先级矩阵是落地的关键</strong>——P0 先做，P2 可以排到二期</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 三模型级联架构（本次审查的目标方案）</li>
+<li><a href="#/wiki-audit-compliance-framework">audit-compliance-framework</a> — 合规框架详解</li>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> — 人工审核环节</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> — 数据飞轮（数据科学家关注的持续迭代）</li>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> — Reviewer 模式与本文的 Checklist 审查高度吻合</li>
+</ul>

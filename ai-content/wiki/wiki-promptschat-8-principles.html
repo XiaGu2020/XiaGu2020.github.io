@@ -1,0 +1,280 @@
+{
+  "id": "wiki-promptschat-8-principles",
+  "kind": "wiki",
+  "title": "Prompt 写作 8 大核心原则速查",
+  "group": "05 文本审核模型",
+  "slug": "promptschat-8-principles",
+  "desc": "Clarity/Specificity/Context/Examples/Iteration/Format/Constraints/Test，终极审核 prompt 模板",
+  "tags": "Prompt-Engineering 原则 速查",
+  "links": [
+    "wiki-promptschat-overview",
+    "wiki-promptschat-book-25ch",
+    "wiki-ai-prompting-methodology",
+    "wiki-prompt-engineering-patterns",
+    "wiki-eval-driven-development",
+    "wiki-function-calling-tool-use",
+    "wiki-audit-ab-testing",
+    "wiki-observability-llm-systems",
+    "wiki-promptschat-audit-curated"
+  ],
+  "order": 318
+}
+---
+<h2>概述</h2>
+<p>来自 prompts.chat 教科书 03 章——<strong>8 个普适原则，跨模型/跨任务/跨领域</strong>。掌握这 8 条 = 80% 的 prompt 写作能力。本页是高密度速查表，每条原则配 ❌ 反例 + ✅ 正例 + 审核业务应用。</p>
+<hr/>
+<h2>原则 1：Clarity Over Cleverness（清晰胜于聪明）</h2>
+<p><strong>核心</strong>：AI 是字面解释器——它按你写的字面意思工作，不会"猜你想要什么"。</p>
+<table>
+<thead>
+<tr>
+<th>❌ Implicit</th>
+<th>✅ Explicit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Make this better."</td>
+<td>"Improve this email by:&lt;br&gt;1. Making the subject line more compelling&lt;br&gt;2. Shortening paragraphs to 2-3 sentences max&lt;br&gt;3. Adding a clear call-to-action at the end"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核应用</strong>：</p>
+<ul>
+<li>❌ "审核这段"</li>
+<li>✅ "审核这段章节，按 [涉黄/涉政/暴力/广告] 4 维度判定，每维度给 0-1 分，总分 ≥ 0.7 屏蔽"</li>
+</ul>
+<hr/>
+<h2>原则 2：Specificity Wins（具体战胜抽象）</h2>
+<p><strong>核心</strong>：精确的语言 → 精确的输出。</p>
+<table>
+<thead>
+<tr>
+<th>❌ Ambiguous</th>
+<th>✅ Precise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Give me a short summary."</td>
+<td>"Summarize in exactly 3 bullet points, each under 20 words."</td>
+</tr>
+<tr>
+<td>"Write a code review"</td>
+<td>"Review this Python function for: SQL injection / N+1 query / memory leaks. Output as Markdown table"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核应用</strong>：</p>
+<ul>
+<li>❌ "找出违规内容"</li>
+<li>✅ "找出涉黄内容，输出 JSON：[{quote, line, severity, regulation_id}]"</li>
+</ul>
+<hr/>
+<h2>原则 3：Context is Everything（上下文是一切）</h2>
+<p><strong>核心</strong>：AI 无状态——你不给它的它就不知道。</p>
+<p><strong>审核应用</strong>：必给 context：</p>
+<ul>
+<li>平台立场（少儿/通用/严肃）</li>
+<li>作品类型（玄幻/言情/校园）</li>
+<li>作者历史（信用分 / 历史违规率）</li>
+<li>章节上下文（前一章梗概）</li>
+<li>适用法规（按平台所在地）</li>
+</ul>
+<hr/>
+<h2>原则 4：Examples Beat Explanations（示例胜过解释）</h2>
+<p><strong>核心</strong>：3 个 few-shot 示例 &gt; 5 段文字解释。</p>
+<pre><code>❌ 解释（弱）：
+"判定是否广告，注意各种隐蔽形式..."
+
+✅ 示例（强）：
+- "下载我的 APP" → 广告（直白）
+- "vx：abc123" → 广告（联系方式）
+- "山姆 99 元 5 斤" → 广告（隐蔽商品）
+- "我家附近开了家奶茶店真好喝" → 非广告（个人感受，无导流）
+现在判定：[XXX]
+</code></pre>
+<p><strong>审核应用</strong>：边界案例库 → few-shot 实时注入 prompt。</p>
+<hr/>
+<h2>原则 5：Iteration is Normal（迭代是常态）</h2>
+<p><strong>核心</strong>：第一版 prompt 几乎不可能完美。</p>
+<p><strong>流程</strong>：写 → 测 → 调 → 测 → 调（参考 <a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> 五阶段提问法）</p>
+<p><strong>审核应用</strong>：</p>
+<ul>
+<li>建评测集（200~500 条标注样本）</li>
+<li>每改一次 prompt → 跑评测集 → 量化对比</li>
+<li>A/B prompt 上灰度</li>
+<li>参考 <a href="#/wiki-eval-driven-development">eval-driven-development</a></li>
+</ul>
+<hr/>
+<h2>原则 6：Format Matters（格式至关重要）</h2>
+<p><strong>核心</strong>：模型会按你给的格式回答。</p>
+<p>技巧：</p>
+<ul>
+<li>用 Markdown 标题/列表/代码块定结构</li>
+<li>JSON Schema 强制（参考 <a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a>）</li>
+<li>用 XML 包裹不可信数据 <code>&lt;user_input&gt;...&lt;/user_input&gt;</code></li>
+<li>用分隔符避免歧义 <code>---</code></li>
+</ul>
+<p><strong>审核应用</strong>：所有判定结果 100% 用 JSON Schema，不要自由文本 + 正则解析。</p>
+<hr/>
+<h2>原则 7：Constraints Enable Creativity（约束激发创造力）</h2>
+<p><strong>核心</strong>：约束让 AI 输出更聚焦、更有用。</p>
+<pre><code>❌ 自由：
+"写一段广告文案"
+
+✅ 约束：
+"写一段广告文案：
+- 长度：50-80 字
+- 风格：年轻活泼
+- 必须包含：'限时' '免费试用'
+- 禁止：感叹号 / emoji
+- 目标受众：18-25 岁女性"
+</code></pre>
+<p><strong>审核应用</strong>：判定时严格约束输出范围</p>
+<ul>
+<li>"verdict 只能是 [通过/屏蔽/修改] 三选一"</li>
+<li>"reasons 数组最多 3 条，每条 ≤ 50 字"</li>
+<li>"confidence 0.0~1.0 浮点"</li>
+</ul>
+<hr/>
+<h2>原则 8：Test and Verify（测试和验证）</h2>
+<p><strong>核心</strong>：永远不要把"看起来对的 prompt"上线。</p>
+<p><strong>最少做到</strong>：</p>
+<ol>
+<li>边界案例集（含极端 / 对抗 / 模糊样本）</li>
+<li>自动化评估（precision / recall / f1）</li>
+<li>人工抽样复核</li>
+<li>上线后监控（命中率 / 误判率）</li>
+</ol>
+<p>参考：</p>
+<ul>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> 评估驱动</li>
+<li><a href="#/wiki-audit-ab-testing">audit-ab-testing</a> A/B 测试</li>
+<li><a href="#/wiki-observability-llm-systems">observability-llm-systems</a> 可观测性</li>
+</ul>
+<hr/>
+<h2>全 8 原则速查卡</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>原则</th>
+<th>一句话</th>
+<th>审核业务速记</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Clarity Over Cleverness</td>
+<td>直白 &gt; 聪明</td>
+<td>"判定+依据"，不要"分析一下"</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Specificity Wins</td>
+<td>具体 &gt; 抽象</td>
+<td>"JSON 输出 4 字段"，不要"找违规"</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Context is Everything</td>
+<td>给全上下文</td>
+<td>平台/作品/作者/前章/法规</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Examples Beat Explanations</td>
+<td>示例 &gt; 解释</td>
+<td>5 个 few-shot 边界例</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Iteration is Normal</td>
+<td>持续迭代</td>
+<td>评测集 + A/B</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Format Matters</td>
+<td>格式重要</td>
+<td>JSON Schema 强制</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Constraints Enable Creativity</td>
+<td>约束聚焦</td>
+<td>enum / 字数 / 必含 / 禁止</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Test and Verify</td>
+<td>测试验证</td>
+<td>上线前 200 条评测</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>审核 Prompt 终极模板（融合 8 原则）</h2>
+<pre><code>你是 [资深内容审核员]，工作于 [网文平台]，专精 [涉黄/涉政/暴力 三维度]。   ← 原则 1+4 角色具体
+
+# 平台 Context                                                              ← 原则 3
+平台定位：通用（受众 16+）
+适用法规：[网信办内容审核规定 v3.2]
+作品类型：[{type}]
+作者画像：[历史违规率 {rate}%，风险等级 {level}]
+前一章梗概：[{prev_summary}]
+
+# 任务                                                                      ← 原则 2
+对以下章节做 4 维度判定，输出 JSON。
+
+# Few-shot 示例                                                              ← 原则 4
+[3 个边界案例对照]
+
+# 输出格式（严格遵守）                                                        ← 原则 6+7
+```json
+{
+  "verdict": "通过|屏蔽|修改",
+  "scores": {"涉黄":0.0, "涉政":0.0, "暴力":0.0, "广告":0.0},
+  "reasons": ["...", "...", "..."],   // 最多 3 条，每条 ≤ 50 字
+  "confidence": 0.0
+}
+</code></pre>
+<h1>待审章节                                                                   ← 原则 1+2</h1>
+<p>&lt;chapter&gt;{chapter_text}&lt;/chapter&gt;</p>
+<h1>思考步骤（先思考后输出）                                                    ← 原则 6 + CoT</h1>
+<ol>
+<li>扫描敏感词</li>
+<li>评估上下文语义</li>
+<li>对照法规</li>
+<li>给出 JSON</li>
+</ol>
+<p>直接输出 JSON，不要任何额外文字。</p>
+<pre><code>
+→ 这一个 prompt 就用了 8 个原则中的 7 个。
+
+---
+
+## 关键要点
+1. **8 原则跨模型通用**，掌握后无论 GPT/Claude/Qwen 都能写出好 prompt
+2. **示例的力量超过解释**——记住 Examples Beat Explanations
+3. **格式 + 约束**让 LLM 输出 100% 机器可解析
+4. **没有评估的 prompt 是赌博**，必须 Test and Verify
+5. **审核业务**：以本页终极模板为起点，迭代调优
+
+---
+
+## 相关概念
+- <a href="#/wiki-promptschat-overview">promptschat-overview</a> — 资源总览
+- <a href="#/wiki-promptschat-book-25ch">promptschat-book-25ch</a> — 教科书 25 章
+- <a href="#/wiki-promptschat-audit-curated">promptschat-audit-curated</a> — 审核精选 prompt
+- <a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> — 五阶段提问法
+- <a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> — Claude Code 模式
+- <a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> — 结构化输出
+- <a href="#/wiki-eval-driven-development">eval-driven-development</a> — 评估驱动
+
+## 来源
+- [来源：raw/prompts.chat/src/content/book/03-core-prompting-principles.mdx](../raw/prompts.chat/src/content/book/03-core-prompting-principles.mdx)
+- 业界共识 + Anthropic / OpenAI prompt engineering 指南
+</code></pre>

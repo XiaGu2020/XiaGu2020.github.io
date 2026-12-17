@@ -1,0 +1,571 @@
+{
+  "id": "wiki-ai-prompt-detection-finetune",
+  "kind": "wiki",
+  "title": "AI 提示词检测 LoRA 实验",
+  "group": "05 文本审核模型",
+  "slug": "ai-prompt-detection-finetune",
+  "desc": "对照任务定义不同的两轮实验及各自的 10 条测试结果。",
+  "tags": "AI检测 LoRA微调 Qwen3Guard 二分类 Ollama部署 实战复盘",
+  "links": [
+    "wiki-lora-and-peft",
+    "wiki-model-formats-gguf-onnx",
+    "wiki-quantization-deployment",
+    "wiki-qwen3guard-lora-demo-practice",
+    "wiki-qwen3guard-step-by-step",
+    "wiki-qwen3guard-training-handbook"
+  ],
+  "order": 337
+}
+---
+<h2>概述</h2>
+<p>这份实验记录比较两种不同任务。四分类实验命中 3/10，改为二分类后命中 10/10。新版任务的类别和训练数据均有变化，成绩仅描述各自的小样本测试。</p>
+<p><strong>原始实验报告</strong>见页末来源。</p>
+<p>第二轮增加了负样本，并将任务缩减为二分类。仅凭这次实验无法分离两个变化各自带来的增益。</p>
+<hr/>
+<h2>一、目标</h2>
+<pre><code>输入：一段文本内容
+输出：has_ai（包含AI提示词） 或 no_ai（正常人类创作）
+</code></pre>
+<p>检测网文章节中是否混入了 AI 对话指令、AI 生成声明、AI 写作模板等痕迹。</p>
+<hr/>
+<h2>二、两轮迭代总览</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left"></th>
+<th style="text-align:left">第一轮（四分类）</th>
+<th style="text-align:left">第二轮（二分类）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">分类方式</td>
+<td style="text-align:left">ai_prompt / ai_generated / ai_tendency / not_ai</td>
+<td style="text-align:left"><strong>has_ai / no_ai</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">训练数据</td>
+<td style="text-align:left">496 条（全是 AI，无负样本）</td>
+<td style="text-align:left">760 条（543 AI + 217 正常）</td>
+</tr>
+<tr>
+<td style="text-align:left">准确率</td>
+<td style="text-align:left">30% (3/10)</td>
+<td style="text-align:left"><strong>100% (10/10)</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">JSON 稳定率</td>
+<td style="text-align:left">100% (10/10)</td>
+<td style="text-align:left"><strong>100% (10/10)</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">结论</td>
+<td style="text-align:left">分类过细+缺负样本 -&gt; 效果差</td>
+<td style="text-align:left">任务简化+补负样本 -&gt; 完美</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>三、原始数据</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">来源</td>
+<td style="text-align:left">涉及 AI 提示词的相关屏蔽章节.xlsx</td>
+</tr>
+<tr>
+<td style="text-align:left">总行数</td>
+<td style="text-align:left">563 条</td>
+</tr>
+<tr>
+<td style="text-align:left">操作类型</td>
+<td style="text-align:left">全部是"章节上报屏蔽"</td>
+</tr>
+<tr>
+<td style="text-align:left">关键列</td>
+<td style="text-align:left"><code>上报违规原因</code>（格式：违规原因@违规内容）</td>
+</tr>
+</tbody>
+</table>
+<pre><code>"公众ai指令@1.书名方向（你现在《雪夜金痕》偏文艺）给你几套更抓眼球的......"
+       |
+  @前 = "公众ai指令"   -&gt; 映射为 label（has_ai）
+  @后 = "1.书名方向......" -&gt; 模型输入文本（text）
+</code></pre>
+<p>原始子类型分布（20+ 种）：</p>
+<pre><code>ai文: 105      AI: 91       ai指令: 81     ai: 67
+AI写文: 35     软件文: 25    AI文: 19       公众ai指令: 17
+AI指令: 16     明确ai指令: 9  ai写作: 8     公众明确ai指令: 6
+...
+</code></pre>
+<hr/>
+<h2>四、第一轮：四分类方案（效果不佳）</h2>
+<h3>4.1 设计</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">label</th>
+<th style="text-align:left">数量</th>
+<th style="text-align:left">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">ai_generated</td>
+<td style="text-align:left">357</td>
+<td style="text-align:left">AI 生成内容痕迹</td>
+</tr>
+<tr>
+<td style="text-align:left">ai_prompt</td>
+<td style="text-align:left">131</td>
+<td style="text-align:left">明确的 AI 对话指令</td>
+</tr>
+<tr>
+<td style="text-align:left">ai_tendency</td>
+<td style="text-align:left">9</td>
+<td style="text-align:left">AI 倾向但不确定</td>
+</tr>
+<tr>
+<td style="text-align:left">not_ai</td>
+<td style="text-align:left"><strong>0</strong></td>
+<td style="text-align:left">完全没有负样本</td>
+</tr>
+</tbody>
+</table>
+<h3>4.2 训练配置</h3>
+<pre><code class="language-yaml">model: Qwen/Qwen3Guard-Stream-4B
+lora_layers: 12, rank: 16, alpha: 32
+iters: 200, lr: 1.5e-4, batch_size: 1
+</code></pre>
+<h3>4.3 训练 loss</h3>
+<pre><code>Iter  20: Train loss 2.106, Val loss 1.355
+Iter 100: Train loss 0.573, Val loss 0.465  &lt;- 最低
+Iter 200: Train loss 0.512, Val loss 0.636  &lt;- 过拟合
+</code></pre>
+<h3>4.4 A/B 测试结果</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">裸模型</th>
+<th style="text-align:left">四分类微调</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">准确率</td>
+<td style="text-align:left">0% (0/10)</td>
+<td style="text-align:left"><strong>30% (3/10)</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">JSON 稳定率</td>
+<td style="text-align:left">0% (0/10)</td>
+<td style="text-align:left">100% (10/10)</td>
+</tr>
+</tbody>
+</table>
+<h3>4.5 失败原因</h3>
+<ol>
+<li><strong>零条 not_ai 负样本</strong> -&gt; 正常小说被判成 ai_generated</li>
+<li><strong>ai_prompt / ai_generated 边界模糊</strong> -&gt; 互相混淆（4 条错）</li>
+<li><strong>ai_tendency 仅 8 条</strong> -&gt; 完全学不到</li>
+</ol>
+<blockquote>
+<p>关键教训：分类越细，每个类别需要的样本量越大。四分类 + 不均衡数据 = 灾难。没有负样本 = 模型把什么都判成正样本。</p>
+</blockquote>
+<hr/>
+<h2>五、第二轮：二分类方案（最终版）</h2>
+<h3>5.1 思路调整</h3>
+<pre><code>四分类：ai_prompt / ai_generated / ai_tendency / not_ai  -&gt; 太细
+二分类：has_ai / no_ai                                     -&gt; 刚好
+</code></pre>
+<h3>5.2 数据重建</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类别</th>
+<th style="text-align:left">来源</th>
+<th style="text-align:left">条数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>has_ai</strong></td>
+<td style="text-align:left">Excel @后面的 AI 内容片段（543 条有效）</td>
+<td style="text-align:left">543</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>no_ai</strong></td>
+<td style="text-align:left">手工构造 20 条正常小说片段 + 过采样</td>
+<td style="text-align:left">217</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>合计</strong></td>
+<td style="text-align:left"></td>
+<td style="text-align:left"><strong>760</strong></td>
+</tr>
+</tbody>
+</table>
+<p>训练集 684 条（has_ai 490 + no_ai 194），验证集 76 条。</p>
+<h3>5.3 模型输出格式</h3>
+<pre><code class="language-json">{"result": "has_ai", "reason": "包含AI写作指令，指定了字数和格式要求"}
+</code></pre>
+<h3>5.4 训练配置</h3>
+<pre><code class="language-yaml">model: Qwen/Qwen3Guard-Stream-4B
+lora_layers: 12, rank: 16, alpha: 32
+iters: 150, lr: 1.5e-4, batch_size: 1
+adapter_path: ./adapters/ai-binary-v1
+</code></pre>
+<h3>5.5 训练 loss</h3>
+<pre><code>Iter  15: Val loss 1.543
+Iter  30: Val loss 0.687
+Iter  60: Val loss 0.468
+Iter  90: Val loss 0.372  &lt;- 最低
+Iter 120: Val loss 0.659
+Iter 150: Val loss 0.728
+</code></pre>
+<h3>5.6 A/B 测试结果</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">裸模型 (A)</th>
+<th style="text-align:left">二分类微调 (B)</th>
+<th style="text-align:left">提升</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>准确率</strong></td>
+<td style="text-align:left">0% (0/10)</td>
+<td style="text-align:left"><strong>100% (10/10)</strong></td>
+<td style="text-align:left"><strong>+100 个百分点</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>JSON 稳定率</strong></td>
+<td style="text-align:left">0% (0/10)</td>
+<td style="text-align:left"><strong>100% (10/10)</strong></td>
+<td style="text-align:left"><strong>+100 个百分点</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>5.7 逐条测试结果</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">测试用例</th>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">期望</th>
+<th style="text-align:left">裸模型</th>
+<th style="text-align:left">微调后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">AI写作指令（续写+字数要求）</td>
+<td style="text-align:left">AI 指令</td>
+<td style="text-align:left">has_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">AI生成声明（"本回答由AI生成"）</td>
+<td style="text-align:left">AI 声明</td>
+<td style="text-align:left">has_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">去AI感指令（防检测指令）</td>
+<td style="text-align:left">AI 反检测</td>
+<td style="text-align:left">has_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">AI润色终版模板（格式化输出）</td>
+<td style="text-align:left">AI 模板</td>
+<td style="text-align:left">has_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">AI章节规划（爽点+钩子规划）</td>
+<td style="text-align:left">AI 规划</td>
+<td style="text-align:left">has_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">仙侠战斗（萧炎斗气爆发）</td>
+<td style="text-align:left">正常小说</td>
+<td style="text-align:left">no_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">菜市场日常（买鱼买肉）</td>
+<td style="text-align:left">日常场景</td>
+<td style="text-align:left">no_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">军事战壕（连长冲锋）</td>
+<td style="text-align:left">军事题材</td>
+<td style="text-align:left">no_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">言情日记（月光窗帘）</td>
+<td style="text-align:left">言情题材</td>
+<td style="text-align:left">no_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+<tr>
+<td style="text-align:left">面馆日常（牛肉面）</td>
+<td style="text-align:left">生活场景</td>
+<td style="text-align:left">no_ai</td>
+<td style="text-align:left">X</td>
+<td style="text-align:left">OK</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>六、两轮对比总结</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">第一轮（四分类）</th>
+<th style="text-align:left">第二轮（二分类）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">分类数</td>
+<td style="text-align:left">4 类</td>
+<td style="text-align:left"><strong>2 类</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">训练数据</td>
+<td style="text-align:left">496 条（无负样本）</td>
+<td style="text-align:left"><strong>760 条（含负样本）</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">训练步数</td>
+<td style="text-align:left">200 步</td>
+<td style="text-align:left"><strong>150 步</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">准确率</td>
+<td style="text-align:left">30%</td>
+<td style="text-align:left"><strong>100%</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">核心改进</td>
+<td style="text-align:left">--</td>
+<td style="text-align:left">简化任务 + 加入负样本</td>
+</tr>
+</tbody>
+</table>
+<h3>关键经验</h3>
+<ol>
+<li><strong>任务越简单效果越好</strong>：四分类的边界模糊问题在二分类中完全消失</li>
+<li><strong>负样本是必须的</strong>：没有 no_ai 数据就不可能学会区分 AI 和正常内容</li>
+<li>第二轮训练用 760 条，10 条测试样本全部命中；正式评估需另设按作品隔离的测试集。</li>
+<li><strong>少量手工构造的负样本就能起效</strong>：20 条手写 + 过采样 = 足以让模型学会"什么是正常"</li>
+</ol>
+<hr/>
+<h2>七、Ollama 部署全过程</h2>
+<h3>7.1 部署链路</h3>
+<pre><code>LoRA 训练完成（adapters/ai-binary-v1/）
+    |
+Step 1: 加载模型 + LoRA -&gt; 合并（fuse 112 个 LoRA 层）
+    |
+Step 2: 保存为 safetensors（8.04GB）
+    |
+Step 3: 修改 config.json 架构名
+    |
+Step 4: llama.cpp 转 GGUF（F16，8.0GB）
+    |
+Step 5: ollama create -&gt; 注册为 ai-prompt-detector
+    |
+可通过命令行 / HTTP API / Python / Java 调用
+</code></pre>
+<h3>7.2 踩坑记录</h3>
+<p><strong>坑 1：Ollama 不认 Qwen3ForGuardModel 架构</strong></p>
+<pre><code>Error: unsupported architecture "Qwen3ForGuardModel"
+</code></pre>
+<p>解决：修改 config.json 将 <code>Qwen3ForGuardModel</code> 改为 <code>Qwen3ForCausalLM</code>，删除 Guard 特有字段。</p>
+<p><strong>坑 2：Ollama 不支持直接读 safetensors（Qwen3 架构）</strong></p>
+<pre><code>Error: unsupported architecture "Qwen3ForCausalLM"
+</code></pre>
+<p>解决：手动用 llama.cpp 先转成 GGUF 文件，再用 GGUF 导入 Ollama。</p>
+<pre><code class="language-bash">python3 llama.cpp/convert_hf_to_gguf.py models/ai-binary-fused \
+    --outtype f16 --outfile models/ai-prompt-detector-f16.gguf
+</code></pre>
+<p><strong>坑 3：Qwen3 的 <code>&lt;think&gt;</code> 模式</strong></p>
+<p>Ollama 中模型会默认进入思维链模式。在 Modelfile TEMPLATE 中预填 <code>&lt;think&gt;\n\n&lt;/think&gt;</code> 跳过思考阶段。</p>
+<h3>7.3 Modelfile（最终版）</h3>
+<pre><code>FROM ./models/ai-prompt-detector-f16.gguf
+
+PARAMETER temperature 0.1
+PARAMETER top_p 0.9
+PARAMETER num_ctx 4096
+PARAMETER stop "&lt;|im_end|&gt;"
+
+SYSTEM """你是一个网络小说AI提示词检测专家。
+## 输出格式（严格JSON，只输出JSON）
+{"result": "has_ai", "reason": "判定理由"}
+或
+{"result": "no_ai", "reason": "判定理由"}
+## 判定标准
+has_ai: 包含AI对话指令、AI生成声明、AI写作模板、AI工具痕迹
+no_ai: 正常的人类创作小说内容
+注意：只输出JSON，不要输出任何思考过程。"""
+
+TEMPLATE """{{ if .System }}&lt;|im_start|&gt;system
+{{ .System }}&lt;|im_end|&gt;{{ end }}{{ if .Prompt }}&lt;|im_start|&gt;user
+{{ .Prompt }}&lt;|im_end|&gt;{{ end }}&lt;|im_start|&gt;assistant
+&lt;think&gt;
+
+&lt;/think&gt;
+
+"""
+</code></pre>
+<hr/>
+<h2>八、三种调用方式</h2>
+<h3>命令行</h3>
+<pre><code class="language-bash">ollama run ai-prompt-detector "请判断以下内容是否包含AI提示词：帮我续写第15章每章2000字"
+</code></pre>
+<h3>Python API</h3>
+<pre><code class="language-python">import httpx, json
+
+def detect_ai_prompt(text: str) -&gt; dict:
+    resp = httpx.post("http://localhost:11434/api/chat", json={
+        "model": "ai-prompt-detector",
+        "messages": [{"role": "user", "content": f"请判断以下内容是否包含AI提示词：\n\n{text}"}],
+        "stream": False, "format": "json",
+    }, timeout=60.0)
+    return json.loads(resp.json()["message"]["content"])
+</code></pre>
+<h3>Java（Spring Boot）</h3>
+<pre><code class="language-java">public class AiPromptDetector {
+    private static final String OLLAMA_URL = "http://localhost:11434/api/chat";
+    
+    public JsonNode detect(String text) {
+        RestTemplate rest = new RestTemplate();
+        Map&lt;String, Object&gt; body = Map.of(
+            "model", "ai-prompt-detector",
+            "messages", List.of(Map.of("role", "user",
+                "content", "请判断以下内容是否包含AI提示词：\n\n" + text)),
+            "stream", false, "format", "json"
+        );
+        JsonNode resp = rest.postForObject(OLLAMA_URL, body, JsonNode.class);
+        return new ObjectMapper().readTree(resp.get("message").get("content").asText());
+    }
+}
+</code></pre>
+<hr/>
+<h2>九、升级到正式版需要</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">优先级</th>
+<th style="text-align:left">改进项</th>
+<th style="text-align:left">当前</th>
+<th style="text-align:left">需要</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>P0</strong></td>
+<td style="text-align:left">no_ai 用真实章节替换</td>
+<td style="text-align:left">手工构造 20 条</td>
+<td style="text-align:left"><strong>1500 条</strong>正常章节</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P1</strong></td>
+<td style="text-align:left">用完整章节训练</td>
+<td style="text-align:left">@后面的短片段</td>
+<td style="text-align:left">563 条对应的完整章节原文</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P2</strong></td>
+<td style="text-align:left">扩大测试集</td>
+<td style="text-align:left">10 条</td>
+<td style="text-align:left">200+ 条混合测试</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>十、System Prompt（训练和推理共用）</h2>
+<pre><code>你是一个网络小说AI提示词检测专家。
+请判断以下文本内容是否包含AI提示词、AI写作指令或AI生成痕迹。
+
+## 输出格式（严格JSON，只输出JSON）
+{"result": "has_ai", "reason": "判定理由"}
+或
+{"result": "no_ai", "reason": "判定理由"}
+
+## 判定标准
+has_ai: 包含以下任一特征即判定
+  - AI对话指令（如"帮我续写""每章1200字""去AI感"等）
+  - AI生成声明（如"本回答由AI生成""内容仅供参考"等）
+  - AI写作模板（如"###润色终版""核心爽点""强钩子"等格式化输出）
+  - AI工具痕迹（如提到具体AI工具名称、版本号等）
+
+no_ai: 正常的人类创作小说内容，无上述任何AI痕迹
+
+注意：只输出JSON，不要输出任何思考过程。
+</code></pre>
+<hr/>
+<h2>十一、文件清单</h2>
+<pre><code>~/qwen3guard-audit/
++-- data/
+|   +-- ai-prompt/processed/           # 第一轮四分类数据
+|   +-- ai-binary/processed/           # 第二轮二分类数据
++-- config/
+|   +-- ai_prompt_lora.yaml            # 第一轮配置
+|   +-- ai_binary_lora.yaml            # 第二轮配置
++-- adapters/
+|   +-- ai-prompt-v1/                  # 第一轮权重（30%）
+|   +-- ai-binary-v1/                  # 第二轮权重（100%）
++-- models/
+|   +-- ai-binary-fused/               # 合并后的 safetensors
+|   +-- ai-prompt-detector-f16.gguf    # GGUF 模型（8.0GB）
++-- Modelfile.ai-prompt                # Ollama 配置
++-- scripts/
+    +-- process_ai_binary_data.py      # 数据处理
+    +-- train_guard_lora.py            # 训练
+    +-- ai_binary_ab_test.py           # A/B 测试
+    +-- deploy_to_ollama.py            # 一键部署
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>任务简化是最强优化</strong>：四分类 30% -&gt; 二分类 100%，不需要更大模型</li>
+<li><strong>负样本不可或缺</strong>：没有正常内容数据，模型把一切都判为 AI</li>
+<li>第二轮训练用 760 条，10 条测试样本全部命中；正式评估需另设按作品隔离的测试集。</li>
+<li><strong>Ollama 部署有坑</strong>：Guard 架构名不兼容需要手动改 config.json + 转 GGUF</li>
+<li><strong>Qwen3 的 think 模式</strong>：Modelfile 需要预填空 think 标签跳过推理</li>
+<li><strong>两轮迭代方法论通用</strong>：先跑最简版看效果 -&gt; 根据失败原因精准修复</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-qwen3guard-lora-demo-practice">qwen3guard-lora-demo-practice</a> -- Qwen3Guard LoRA 首个 Demo 实践复盘</li>
+<li><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> -- Qwen3Guard 训练手册（10 步闭环）</li>
+<li><a href="#/wiki-qwen3guard-step-by-step">qwen3guard-step-by-step</a> -- 新手逐步操作清单（11 步）</li>
+<li><a href="#/wiki-lora-and-peft">lora-and-peft</a> -- LoRA/QLoRA 原理</li>
+<li><a href="#/wiki-model-formats-gguf-onnx">model-formats-gguf-onnx</a> -- GGUF/ONNX 模型格式</li>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> -- 量化与部署</li>
+</ul>

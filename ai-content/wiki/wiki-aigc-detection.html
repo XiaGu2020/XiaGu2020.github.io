@@ -1,0 +1,475 @@
+{
+  "id": "wiki-aigc-detection",
+  "kind": "wiki",
+  "title": "AIGC 检测",
+  "group": "08 多模态审核",
+  "slug": "aigc-detection",
+  "desc": "比较来源证据、分类器信号与人机混合样本的误判。",
+  "tags": "AIGC AI检测 生成内容 对抗 水印 困惑度 内容审核",
+  "links": [
+    "wiki-audit-anti-evasion",
+    "wiki-evaluation-metrics",
+    "wiki-llm-jailbreak-defense",
+    "wiki-roberta-short-text",
+    "wiki-synthetic-content-disclosure",
+    "wiki-content-credentials-verification",
+    "wiki-moderation-2026-10",
+    "wiki-moderation-2026-11",
+    "wiki-policy-conditioned-moderation"
+  ],
+  "order": 381
+}
+---
+<h2>概述</h2>
+<p>AIGC（AI Generated Content）检测是识别内容是否由 AI 生成的技术。对网络小说审核而言，AI 代写检测是一个日益重要的课题：大量使用 LLM 批量生产低质量内容可能损害平台生态。本文从检测原理、技术方案到网文场景的特殊挑战，提供完整的 AIGC 检测知识体系。</p>
+<h2>详细内容</h2>
+<h3>新闻配图怎样建立有正反例的测试集</h3>
+<p>WildAIGC-Bench 的首版收录经核实的生成或编辑图，11 月修订补入相近题材的真实照片。若修订前后直接比较“准确率”，样本构成已经改变。要比较两版检测器，可先在同一冻结样本上对照，再单列新增样本的表现。把原帖截图、图片裁剪、可得的编辑前原图绑定在同一个事件 ID 下。WildAIGC-Bench 的 10 月首版与 11 月修订</p>
+<p>AIGI-26 的生成器覆盖能帮助检查模型在不同来源上是否有盲点。上线阈值仍需与流量构成对应。假设某栏目取到 1,000 张逐张核实的图，其中 950 张真图有 19 张被错标，50 张生成图有 40 张被识别。此时真图误报率为 19/950，即 2%，待复核的 59 张里，生成图占 40/59，约 68%。这些教学数字说明，即使测试集上的 AP 较高，审核员队列里的命中比例仍须根据当前阈值与真实占比计算。AIGI-26 的生成器覆盖与测试分母</p>
+<h2>来源判定与内容审核</h2>
+<p>生成来源、是否已标识和是否违反内容规则要分别记录。签名元数据能提供出处线索，主动声明能触发相应提示，统计分类分数则依赖测试集、阈值和文本长度。网文场景可单列纯人工、生成后人工修订和纯生成三个子集，报告各自误报、漏报与人工复核结果。</p>
+<p>2026 年秋季备案公告可用来核对服务和模型的登记情况。针对单篇作品采用何种发布提示，见 <a href="#/wiki-synthetic-content-disclosure">synthetic-content-disclosure</a>。文本安全模型评估的是内容风险，规则变更后的回归设计见 <a href="#/wiki-policy-conditioned-moderation">policy-conditioned-moderation</a>。</p>
+<h2>为什么审核需要 AIGC 检测</h2>
+<h3>网文平台面临的 AIGC 威胁</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">威胁场景</th>
+<th style="text-align:left">风险等级</th>
+<th style="text-align:left">具体描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>AI 代写灌水</strong></td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">用 LLM 批量生产章节，稀释平台内容质量</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI 洗稿抄袭</strong></td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">用 AI 改写已有作品，逃避查重检测</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI 生成违规内容</strong></td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">利用 LLM 绕过安全对齐生成违规小说内容</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI 水军评论</strong></td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">用 AI 批量生成虚假评论和互动</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI 生成封面</strong></td>
+<td style="text-align:left">⭐⭐</td>
+<td style="text-align:left">用 AI 生成的封面可能包含隐蔽的不良内容</td>
+</tr>
+</tbody>
+</table>
+<h3>标识核验</h3>
+<p>国内传播平台按标识办法第六条核验元数据、用户声明和检测痕迹。保存系统看到的证据，再决定展示何种提示。</p>
+<h2>AIGC 检测技术原理</h2>
+<h3>检测方法全景</h3>
+<pre><code>AIGC 检测方法
+├── 📊 统计特征检测（被动检测）
+│   ├── 困惑度分析（Perplexity）
+│   ├── 词汇多样性（TTR / Hapax）
+│   ├── 句法特征（句长分布/从句嵌套深度）
+│   └── 信息熵分析
+│
+├── 🤖 分类器检测（监督学习）
+│   ├── 基于 RoBERTa 的二分类器
+│   ├── 基于 BERT 的特征提取 + 下游分类
+│   └── 多特征融合分类器
+│
+├── 💧 水印检测（主动检测）
+│   ├── 文本水印（KGW 等算法）
+│   ├── 图像隐水印
+│   └── 音频水印
+│
+└── 🔄 零样本检测（不需要训练数据）
+    ├── DetectGPT（扰动似然比较）
+    ├── DNA-GPT（divergent n-gram 分析）
+    └── Fast-DetectGPT（采样加速版）
+</code></pre>
+<h3>1. 困惑度分析（最直观的信号）</h3>
+<p><strong>原理</strong>：AI 生成的文本对 AI 来说"很容易预测"（低困惑度），人类写的文本对 AI 来说"更难预测"（高困惑度）。</p>
+<pre><code class="language-python">import math
+from transformers import GPT2LMHeadModel, GPT2Tokenizer
+
+class PerplexityDetector:
+    """基于困惑度的 AIGC 检测"""
+    
+    def __init__(self):
+        self.model = GPT2LMHeadModel.from_pretrained("uer/gpt2-chinese-cluecorpussmall")
+        self.tokenizer = GPT2Tokenizer.from_pretrained("uer/gpt2-chinese-cluecorpussmall")
+    
+    def compute_perplexity(self, text: str) -&gt; float:
+        """计算文本困惑度"""
+        inputs = self.tokenizer(text, return_tensors="pt", max_length=512, truncation=True)
+        with torch.no_grad():
+            outputs = self.model(**inputs, labels=inputs["input_ids"])
+        return math.exp(outputs.loss.item())
+    
+    def detect(self, text: str) -&gt; dict:
+        """
+        判断逻辑：
+        - 困惑度 &lt; 30  → 高度疑似 AI 生成（对模型来说太容易预测了）
+        - 困惑度 30-80 → 灰区，需要进一步分析
+        - 困惑度 &gt; 80  → 大概率人类撰写（对模型来说不太好预测）
+        
+        注意：这些阈值需要根据具体平台数据校准
+        """
+        ppl = self.compute_perplexity(text)
+        
+        if ppl &lt; 30:
+            return {"is_aigc": True, "confidence": 0.85, "perplexity": ppl}
+        elif ppl &lt; 80:
+            return {"is_aigc": "uncertain", "confidence": 0.5, "perplexity": ppl}
+        else:
+            return {"is_aigc": False, "confidence": 0.8, "perplexity": ppl}
+</code></pre>
+<p><strong>局限性</strong>：</p>
+<ul>
+<li>经过精修的 AI 文本困惑度会升高</li>
+<li>不同作者的写作风格导致困惑度差异大</li>
+<li>网文的套路化写法（模板化开头、战斗描写）本身困惑度就低</li>
+</ul>
+<h3>2. 词汇多样性特征</h3>
+<p><strong>原理</strong>：AI 生成的文本倾向于使用"安全"的常见词汇，人类写作的词汇多样性更高。</p>
+<pre><code class="language-python">from collections import Counter
+import jieba
+
+class LexicalDiversityDetector:
+    """词汇多样性检测"""
+    
+    def analyze(self, text: str) -&gt; dict:
+        words = list(jieba.cut(text))
+        total = len(words)
+        unique = len(set(words))
+        
+        # Type-Token Ratio (TTR)
+        ttr = unique / total if total &gt; 0 else 0
+        
+        # Hapax Legomena（只出现一次的词的比例）
+        word_counts = Counter(words)
+        hapax = sum(1 for w, c in word_counts.items() if c == 1) / total
+        
+        # 平均词长
+        avg_word_len = sum(len(w) for w in words) / total
+        
+        # 句长标准差（AI 生成的句子长度更均匀）
+        sentences = text.split("。")
+        sent_lengths = [len(s) for s in sentences if s.strip()]
+        sent_std = np.std(sent_lengths) if len(sent_lengths) &gt; 1 else 0
+        
+        return {
+            "ttr": ttr,
+            "hapax_ratio": hapax,
+            "avg_word_length": avg_word_len,
+            "sentence_length_std": sent_std,
+            "features_summary": {
+                "low_ttr": ttr &lt; 0.4,           # AI 倾向低多样性
+                "low_hapax": hapax &lt; 0.3,        # AI 罕见词少
+                "uniform_sentences": sent_std &lt; 5  # AI 句长更均匀
+            }
+        }
+</code></pre>
+<h3>3. 基于 RoBERTa 的分类器（最实用）</h3>
+<pre><code class="language-python">class AIGCClassifier:
+    """
+    基于 RoBERTa 的 AIGC 二分类器
+    
+    训练数据构建：
+    - 正样本（AI 生成）：用 ChatGPT/Qwen/DeepSeek 等生成的网文片段
+    - 负样本（人类撰写）：平台历史真实章节内容
+    - 数据量：各 5 万条以上
+    
+    注意：需要持续更新训练数据，因为新的 LLM 生成质量在不断提升
+    """
+    
+    def __init__(self, model_path: str):
+        self.model = AutoModelForSequenceClassification.from_pretrained(model_path)
+        self.tokenizer = AutoTokenizer.from_pretrained(model_path)
+    
+    def predict(self, text: str) -&gt; dict:
+        inputs = self.tokenizer(text, max_length=512, truncation=True, return_tensors="pt")
+        with torch.no_grad():
+            outputs = self.model(**inputs)
+        probs = torch.softmax(outputs.logits, dim=-1)[0]
+        
+        return {
+            "is_aigc": bool(probs[1] &gt; 0.5),
+            "aigc_probability": float(probs[1]),
+            "human_probability": float(probs[0])
+        }
+</code></pre>
+<h3>4. 零样本检测（DetectGPT 系列）</h3>
+<p><strong>原理</strong>：如果文本是由某个 LLM 生成的，那么对文本做微小扰动后，该 LLM 对原文的概率会高于对扰动版本的概率（原文处于 LLM 概率分布的"局部最大值"）。</p>
+<pre><code class="language-python">class DetectGPTLite:
+    """DetectGPT 简化实现"""
+    
+    def __init__(self, scoring_model, perturbation_model):
+        self.scorer = scoring_model      # 用于计算 log-probability
+        self.perturber = perturbation_model  # 用于生成扰动版本
+    
+    def detect(self, text: str, n_perturbations: int = 20) -&gt; dict:
+        # 1. 计算原文的 log-probability
+        original_logprob = self.scorer.get_logprob(text)
+        
+        # 2. 生成 n 个扰动版本
+        perturbations = [self.perturber.perturb(text) for _ in range(n_perturbations)]
+        
+        # 3. 计算每个扰动版本的 log-probability
+        perturbed_logprobs = [self.scorer.get_logprob(p) for p in perturbations]
+        
+        # 4. 计算 DetectGPT 分数
+        # 原文 logprob 显著高于扰动版本 → AI 生成
+        mean_perturbed = np.mean(perturbed_logprobs)
+        std_perturbed = np.std(perturbed_logprobs)
+        
+        score = (original_logprob - mean_perturbed) / (std_perturbed + 1e-10)
+        
+        return {
+            "detectgpt_score": float(score),
+            "is_aigc": score &gt; 1.5,  # 阈值需要校准
+            "original_logprob": original_logprob,
+            "mean_perturbed_logprob": mean_perturbed
+        }
+</code></pre>
+<h2>网文场景的特殊挑战</h2>
+<h3>误判风险</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">容易误判为 AI 的场景</th>
+<th style="text-align:left">原因</th>
+<th style="text-align:left">应对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>套路化写作</strong></td>
+<td style="text-align:left">网文本身有大量模板化描写</td>
+<td style="text-align:left">针对网文语料校准阈值</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>翻译作品</strong></td>
+<td style="text-align:left">翻译腔导致低困惑度</td>
+<td style="text-align:left">单独的翻译作品通道</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>技术性描写</strong></td>
+<td style="text-align:left">功法/装备等固定术语多</td>
+<td style="text-align:left">建立网文领域词典</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>低龄作者</strong></td>
+<td style="text-align:left">简单词汇 + 短句 = 像 AI</td>
+<td style="text-align:left">结合用户画像综合判断</td>
+</tr>
+</tbody>
+</table>
+<h3>漏判风险</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">容易漏判的场景</th>
+<th style="text-align:left">原因</th>
+<th style="text-align:left">应对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>AI 写后人改</strong></td>
+<td style="text-align:left">人类修改后特征混合</td>
+<td style="text-align:left">分段检测 + 一致性分析</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>精修 AI 文本</strong></td>
+<td style="text-align:left">刻意增加多样性</td>
+<td style="text-align:left">多特征融合而非依赖单一指标</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>短文本</strong></td>
+<td style="text-align:left">&lt;200 字统计特征不稳定</td>
+<td style="text-align:left">对短文本降低检测置信度</td>
+</tr>
+</tbody>
+</table>
+<h3>检测与反检测的军备竞赛</h3>
+<pre><code>攻击者策略（反检测）：
+├── 人工后编辑 → 降低 AI 特征
+├── 混合写作（AI 写大纲，人写细节）
+├── 多 LLM 轮换 → 分散单一模型的特征
+├── 加入刻意的"错误"和"个人风格"
+└── 使用非主流 LLM（检测器未覆盖）
+
+防御者策略（提高检测率）：
+├── 多特征融合（困惑度 + 词汇 + 句法 + 分类器）
+├── 持续更新训练数据（跟踪最新 LLM）
+├── 行为分析（发布频率异常 → 疑似批量生产）
+├── 作者历史一致性检测（风格突变 → 可疑）
+└── 水印技术（与模型提供商合作）
+</code></pre>
+<h2>多维度 AIGC 检测方案</h2>
+<h3>融合检测管道</h3>
+<pre><code class="language-python">class AIGCDetectionPipeline:
+    """多维度 AIGC 检测融合管道"""
+    
+    def __init__(self):
+        self.perplexity_detector = PerplexityDetector()
+        self.lexical_detector = LexicalDiversityDetector()
+        self.classifier = AIGCClassifier("models/aigc-roberta-v1")
+    
+    async def detect(self, text: str, author_id: str = None) -&gt; dict:
+        # 短文本不做 AIGC 检测（统计不可靠）
+        if len(text) &lt; 200:
+            return {"detectable": False, "reason": "text_too_short"}
+        
+        # 1. 三路并行检测
+        ppl_result = self.perplexity_detector.detect(text)
+        lex_result = self.lexical_detector.analyze(text)
+        cls_result = self.classifier.predict(text)
+        
+        # 2. 可选：作者行为分析
+        behavior = None
+        if author_id:
+            behavior = await self.check_author_behavior(author_id)
+        
+        # 3. 加权融合
+        score = (
+            0.3 * (1 if ppl_result["is_aigc"] else 0) +
+            0.4 * cls_result["aigc_probability"] +
+            0.2 * (1 if lex_result["features_summary"]["low_ttr"] else 0) +
+            0.1 * (1 if behavior and behavior["suspicious"] else 0)
+        )
+        
+        return {
+            "aigc_score": score,
+            "is_aigc": score &gt; 0.6,
+            "confidence": abs(score - 0.5) * 2,
+            "details": {
+                "perplexity": ppl_result,
+                "lexical": lex_result,
+                "classifier": cls_result,
+                "behavior": behavior
+            },
+            "recommendation": self.get_recommendation(score)
+        }
+    
+    def get_recommendation(self, score: float) -&gt; str:
+        if score &gt; 0.8:
+            return "高度疑似 AI 生成，建议人工复核并联系作者"
+        elif score &gt; 0.6:
+            return "疑似 AI 辅助创作，标记观察"
+        else:
+            return "大概率人类原创"
+</code></pre>
+<h3>处置策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">AIGC 评分</th>
+<th style="text-align:left">判定</th>
+<th style="text-align:left">处置</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">&gt;0.8</td>
+<td style="text-align:left">高度疑似 AI</td>
+<td style="text-align:left">标记 + 通知作者 + 人工复核</td>
+<td style="text-align:left">不直接屏蔽，避免误判</td>
+</tr>
+<tr>
+<td style="text-align:left">0.6-0.8</td>
+<td style="text-align:left">疑似 AI 辅助</td>
+<td style="text-align:left">标记 + 内部观察</td>
+<td style="text-align:left">跟踪该作者后续作品</td>
+</tr>
+<tr>
+<td style="text-align:left">0.3-0.6</td>
+<td style="text-align:left">不确定</td>
+<td style="text-align:left">正常通过</td>
+<td style="text-align:left">记录存档</td>
+</tr>
+<tr>
+<td style="text-align:left">&lt;0.3</td>
+<td style="text-align:left">人类原创</td>
+<td style="text-align:left">正常通过</td>
+<td style="text-align:left">-</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心原则</strong>：AIGC 检测结果<strong>不直接用于屏蔽</strong>，而是作为辅助信号。直接屏蔽风险太大（误判代价高），应该走人工复核通道。</p>
+<h2>评测指标</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">定义</th>
+<th style="text-align:left">目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>True Positive Rate</strong></td>
+<td style="text-align:left">正确识别 AI 文本的比例</td>
+<td style="text-align:left">&gt;85%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>False Positive Rate</strong></td>
+<td style="text-align:left">人类文本被误判为 AI 的比例</td>
+<td style="text-align:left">&lt;5%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AUC-ROC</strong></td>
+<td style="text-align:left">综合区分能力</td>
+<td style="text-align:left">&gt;0.90</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>跨模型泛化</strong></td>
+<td style="text-align:left">在未见过的 LLM 生成文本上的表现</td>
+<td style="text-align:left">&gt;75%</td>
+</tr>
+</tbody>
+</table>
+<h2>延伸阅读</h2>
+<p>传播侧可按元数据、用户声明和检测痕迹选择提示。见 <a href="#/wiki-synthetic-content-disclosure">synthetic-content-disclosure</a>。</p>
+<h2>关键要点</h2>
+<ol>
+<li><strong>AIGC 检测不是二元问题</strong> — 人类编辑过的 AI 文本、AI 辅助写作等灰色地带大量存在</li>
+<li><strong>网文的套路化写作增加误判率</strong> — 必须用网文语料专门校准检测阈值</li>
+<li><strong>多特征融合优于单一方法</strong> — 困惑度 + 词汇多样性 + 分类器 + 行为分析</li>
+<li><strong>检测结果不直接屏蔽</strong> — 作为辅助信号标记，走人工复核通道</li>
+<li>按文本长度、创作体裁及人机混合程度分层回放样本，比较模型更新前后的误报。</li>
+<li><strong>行为分析是重要补充</strong> — 发布频率异常 + 风格突变 = 强信号</li>
+<li>签名凭证、生成端水印和被动检测器有不同的证据条件。核验时记下文件来源、信任状态和检测适用范围。</li>
+</ol>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-10">10 月审核专题</a> · <a href="#/wiki-moderation-2026-11">11 月审核专题</a></p>
+<ul>
+<li><p><a href="#/wiki-content-credentials-verification">content-credentials-verification</a> — 核对资产绑定、签名和信任链。</p>
+</li>
+<li><p><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> — 对抗规避检测（AIGC 检测是其中一个子方向）</p>
+</li>
+<li><p><a href="#/wiki-llm-jailbreak-defense">llm-jailbreak-defense</a> — 利用 AI 生成违规内容的防御</p>
+</li>
+<li><p><a href="#/wiki-roberta-short-text">roberta-short-text</a> — RoBERTa 可复用于 AIGC 分类</p>
+</li>
+<li><p><a href="#/wiki-evaluation-metrics">evaluation-metrics</a> — 评测指标的详细解释</p>
+</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li><p>参考资料：WildAIGC-Bench 的 10 月首版与 11 月修订</p>
+</li>
+<li><p>参考资料：AIGI-26 的生成器覆盖与测试分母</p>
+</li>
+<li><p>（AIGC 审核要求）</p>
+</li>
+
+</ul>

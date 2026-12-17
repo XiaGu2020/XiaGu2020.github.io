@@ -1,0 +1,692 @@
+{
+  "id": "wiki-audit-compliance-framework",
+  "kind": "wiki",
+  "title": "审核合规法规体系",
+  "group": "08 多模态审核",
+  "slug": "audit-compliance-framework",
+  "desc": "12+ 部法规、12 类违规、4 级严重等级",
+  "tags": "合规 法规 内容审核 分类体系 网络文学 SLA 数据安全",
+  "links": [
+    "wiki-audit-data-labeling",
+    "wiki-audit-four-layer-funnel",
+    "wiki-audit-human-review",
+    "wiki-brainstorm-security-compliance",
+    "wiki-synthetic-content-disclosure"
+  ],
+  "order": 384
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>内容审核系统的合规基石涵盖 12+ 部核心法律法规。审核内容采用"三分类"体系（违法信息/不良信息/正能量信息），一级违规分为 12 类，配合 S1-S4 四级严重等级和对应的处置 SLA。网络文学行业还有先审后发、实名制、历史巡查等特殊要求。合规不是可选项，是审核系统的生命线。</p>
+<h2>法规全景图</h2>
+<h3>通用法规（全行业适用）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">法规名称</th>
+<th style="text-align:left">发布/修订时间</th>
+<th style="text-align:left">核心要求</th>
+<th style="text-align:left">对审核系统的直接影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>《网络安全法》</strong></td>
+<td style="text-align:left">2025 年修正</td>
+<td style="text-align:left">监测网络运行与安全事件</td>
+<td style="text-align:left">按第二十三条留存相关网络日志至少六个月</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《网络信息内容生态治理规定》</strong></td>
+<td style="text-align:left">2020.03</td>
+<td style="text-align:left">三分类体系（违法/不良/正能量）</td>
+<td style="text-align:left">审核标签需对齐三分类</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《数据安全法》</strong></td>
+<td style="text-align:left">2021.09</td>
+<td style="text-align:left">数据分类分级保护</td>
+<td style="text-align:left">审核数据需分级存储和访问控制</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《个人信息保护法》</strong></td>
+<td style="text-align:left">2021.11</td>
+<td style="text-align:left">个人信息最小必要原则</td>
+<td style="text-align:left">审核系统采集用户数据需合规</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《互联网信息服务深度合成管理规定》</strong></td>
+<td style="text-align:left">2023.01</td>
+<td style="text-align:left">深度合成内容需标识</td>
+<td style="text-align:left">需检测 AI 生成内容</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《生成式AI服务管理暂行办法》</strong></td>
+<td style="text-align:left">2023.08</td>
+<td style="text-align:left">AIGC 内容标识与审核</td>
+<td style="text-align:left">根据服务角色和生成合成内容类型核对标识要求</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《网络暴力信息治理规定》</strong></td>
+<td style="text-align:left">2024.08</td>
+<td style="text-align:left">预防和处置网络暴力</td>
+<td style="text-align:left">增加网暴类审核能力</td>
+</tr>
+</tbody>
+</table>
+<h3>行业专项法规（网络文学特供）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">法规/规定</th>
+<th style="text-align:left">核心要求</th>
+<th style="text-align:left">落地措施</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>《网络出版服务管理规定》</strong></td>
+<td style="text-align:left">网络出版物先审后发</td>
+<td style="text-align:left">内容发布前必须完成审核</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《未成年人保护法》(2021修订)</strong></td>
+<td style="text-align:left">青少年保护专项要求</td>
+<td style="text-align:left">未成年相关内容严格审核</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《出版管理条例》</strong></td>
+<td style="text-align:left">出版物内容底线</td>
+<td style="text-align:left">覆盖 12 类禁止内容</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>网络文学出版服务单位社会效益评估考核办法</strong></td>
+<td style="text-align:left">内容导向评估</td>
+<td style="text-align:left">需统计正能量内容占比</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>平台自律公约</strong></td>
+<td style="text-align:left">行业自律标准</td>
+<td style="text-align:left">标准通常高于法规底线</td>
+</tr>
+</tbody>
+</table>
+<h3>跨境合规（如有海外业务）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">法规</th>
+<th style="text-align:left">地区</th>
+<th style="text-align:left">核心关注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">GDPR</td>
+<td style="text-align:left">欧盟</td>
+<td style="text-align:left">数据处理合法性、用户同意、被遗忘权</td>
+</tr>
+<tr>
+<td style="text-align:left">DSA（数字服务法案）</td>
+<td style="text-align:left">欧盟</td>
+<td style="text-align:left">平台审核义务、透明度报告</td>
+</tr>
+<tr>
+<td style="text-align:left">Section 230</td>
+<td style="text-align:left">美国</td>
+<td style="text-align:left">平台免责条件</td>
+</tr>
+<tr>
+<td style="text-align:left">PIPA</td>
+<td style="text-align:left">韩国</td>
+<td style="text-align:left">个人信息处理规定</td>
+</tr>
+</tbody>
+</table>
+<h2>违规分类体系</h2>
+<h3>三分类总框架</h3>
+<pre><code>内容分类
+├── ❌ 违法信息（必须立即处置）
+│   ├── 涉政违规
+│   ├── 淫秽色情
+│   ├── 暴力恐怖
+│   ├── 违法犯罪
+│   ├── 未成年保护
+│   └── 民族宗教
+│
+├── ⚠️ 不良信息（应当限制/引导）
+│   ├── 谣言虚假
+│   ├── 网络暴力
+│   ├── 广告营销
+│   ├── 低俗媚俗
+│   ├── 版权侵权
+│   └── 不当价值观
+│
+└── ✅ 正能量信息（鼓励/推荐）
+    ├── 社会正能量
+    ├── 优秀传统文化
+    └── 科普教育内容
+</code></pre>
+<h3>一级违规分类 × 严重等级 × SLA</h3>
+<p>表内分类、响应目标与候选保存期限来自业务方案。含个人信息的记录须逐类核定处理目的、法定要求与到期处置。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">分类</th>
+<th style="text-align:left">编码</th>
+<th style="text-align:left">严重等级</th>
+<th style="text-align:left">响应时间</th>
+<th style="text-align:left">处置时限</th>
+<th style="text-align:left">处置方式</th>
+<th style="text-align:left">数据保留</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">涉政违规</td>
+<td style="text-align:left">POL</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">5min</td>
+<td style="text-align:left">15min</td>
+<td style="text-align:left">立即屏蔽+上报</td>
+<td style="text-align:left">按法定要求和必要期限核定</td>
+</tr>
+<tr>
+<td style="text-align:left">淫秽色情</td>
+<td style="text-align:left">POR</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">5min</td>
+<td style="text-align:left">15min</td>
+<td style="text-align:left">立即屏蔽</td>
+<td style="text-align:left">按法定要求和必要期限核定</td>
+</tr>
+<tr>
+<td style="text-align:left">暴力恐怖</td>
+<td style="text-align:left">VIO</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">5min</td>
+<td style="text-align:left">15min</td>
+<td style="text-align:left">立即屏蔽</td>
+<td style="text-align:left">按法定要求和必要期限核定</td>
+</tr>
+<tr>
+<td style="text-align:left">违法犯罪</td>
+<td style="text-align:left">CRM</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">5min</td>
+<td style="text-align:left">15min</td>
+<td style="text-align:left">屏蔽+通知法务</td>
+<td style="text-align:left">按法定要求和必要期限核定</td>
+</tr>
+<tr>
+<td style="text-align:left">未成年保护</td>
+<td style="text-align:left">MIN</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">5min</td>
+<td style="text-align:left">15min</td>
+<td style="text-align:left">立即屏蔽</td>
+<td style="text-align:left">按法定要求和必要期限核定</td>
+</tr>
+<tr>
+<td style="text-align:left">民族宗教</td>
+<td style="text-align:left">REL</td>
+<td style="text-align:left">S1-Critical</td>
+<td style="text-align:left">5min</td>
+<td style="text-align:left">15min</td>
+<td style="text-align:left">立即屏蔽+上报</td>
+<td style="text-align:left">按法定要求和必要期限核定</td>
+</tr>
+<tr>
+<td style="text-align:left">谣言虚假</td>
+<td style="text-align:left">RUM</td>
+<td style="text-align:left">S2-High</td>
+<td style="text-align:left">15min</td>
+<td style="text-align:left">30min</td>
+<td style="text-align:left">屏蔽+标记</td>
+<td style="text-align:left">≥1年</td>
+</tr>
+<tr>
+<td style="text-align:left">网络暴力</td>
+<td style="text-align:left">BUL</td>
+<td style="text-align:left">S2-High</td>
+<td style="text-align:left">15min</td>
+<td style="text-align:left">30min</td>
+<td style="text-align:left">屏蔽+警告用户</td>
+<td style="text-align:left">≥1年</td>
+</tr>
+<tr>
+<td style="text-align:left">广告营销</td>
+<td style="text-align:left">ADS</td>
+<td style="text-align:left">S3-Medium</td>
+<td style="text-align:left">30min</td>
+<td style="text-align:left">2h</td>
+<td style="text-align:left">屏蔽/降权</td>
+<td style="text-align:left">≥6月</td>
+</tr>
+<tr>
+<td style="text-align:left">低俗媚俗</td>
+<td style="text-align:left">VUL</td>
+<td style="text-align:left">S3-Medium</td>
+<td style="text-align:left">30min</td>
+<td style="text-align:left">2h</td>
+<td style="text-align:left">限流/修改</td>
+<td style="text-align:left">≥6月</td>
+</tr>
+<tr>
+<td style="text-align:left">版权侵权</td>
+<td style="text-align:left">CPR</td>
+<td style="text-align:left">S3-Medium</td>
+<td style="text-align:left">1h</td>
+<td style="text-align:left">24h</td>
+<td style="text-align:left">下架+通知</td>
+<td style="text-align:left">≥6月</td>
+</tr>
+<tr>
+<td style="text-align:left">不当价值观</td>
+<td style="text-align:left">VAL</td>
+<td style="text-align:left">S4-Low</td>
+<td style="text-align:left">2h</td>
+<td style="text-align:left">48h</td>
+<td style="text-align:left">标记/引导修改</td>
+<td style="text-align:left">≥6月</td>
+</tr>
+</tbody>
+</table>
+<h3>二级细分标签（以涉黄为例）</h3>
+<pre><code>POR（淫秽色情）
+├── POR-01 直接色情描写
+├── POR-02 性暗示/擦边描写
+├── POR-03 色情引流（加V/加群等）
+├── POR-04 涉未成年色情（零容忍）
+├── POR-05 性骚扰内容
+└── POR-06 变体绕过（谐音/拼音/emoji 暗语）
+</code></pre>
+<h2>网络文学特殊合规要求</h2>
+<h3>先审后发制度</h3>
+<pre><code>作者提交章节
+    │
+    ▼
+[机器审核] ─── 通过率 ~65% ──→ 自动发布
+    │
+    │ 未通过（~35%）
+    ▼
+[人工一审] ─── 通过 ──→ 发布
+    │
+    │ 上报
+    ▼
+[二审/终审] ─── 通过 ──→ 发布
+    │                    修改 ──→ 退回作者修改
+    └─── 屏蔽 ──→ 不可见 + 通知作者
+</code></pre>
+<p><strong>关键约束</strong>：</p>
+<ul>
+<li>内容在审核完成前<strong>不得对外展示</strong></li>
+<li>审核超时（如 24h 未处理）需有自动处理策略</li>
+<li>作者可见审核状态但不可见具体审核理由（防止反向优化绕过审核）</li>
+</ul>
+<h3>实名制要求</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">要求</th>
+<th style="text-align:left">系统措施</th>
+<th style="text-align:left">验证频率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">作者实名认证</td>
+<td style="text-align:left">对接身份认证系统，绑定手机号</td>
+<td style="text-align:left">注册时 + 年度复核</td>
+</tr>
+<tr>
+<td style="text-align:left">读者身份识别</td>
+<td style="text-align:left">未成年用户识别 + 消费限制</td>
+<td style="text-align:left">登录时</td>
+</tr>
+<tr>
+<td style="text-align:left">审核员实名</td>
+<td style="text-align:left">工号绑定，操作全程留痕</td>
+<td style="text-align:left">每次登录</td>
+</tr>
+</tbody>
+</table>
+<h3>历史巡查制度</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">巡查类型</th>
+<th style="text-align:left">频率</th>
+<th style="text-align:left">范围</th>
+<th style="text-align:left">处置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>定时巡检</strong></td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">高风险作品（标记过的作者/类别）</td>
+<td style="text-align:left">发现违规立即屏蔽</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>专项巡查</strong></td>
+<td style="text-align:left">按需</td>
+<td style="text-align:left">特定主题/关键词全库扫描</td>
+<td style="text-align:left">批量处置 + 记录</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>回扫巡查</strong></td>
+<td style="text-align:left">月度</td>
+<td style="text-align:left">历史已发布内容随机抽样</td>
+<td style="text-align:left">补充审核 + 模型迭代</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>举报驱动</strong></td>
+<td style="text-align:left">实时</td>
+<td style="text-align:left">用户举报内容</td>
+<td style="text-align:left">优先人工复核</td>
+</tr>
+</tbody>
+</table>
+<h3>版权合规</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">措施</th>
+<th style="text-align:left">实现方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>查重检测</strong></td>
+<td style="text-align:left">SimHash / MinHash 文本指纹 → 与已知作品库比对</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>署名验证</strong></td>
+<td style="text-align:left">作者实名 + 原创声明</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>投诉处理</strong></td>
+<td style="text-align:left">DMCA 式 notice-and-takedown 流程</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>历史比对</strong></td>
+<td style="text-align:left">新章节与全库已发布内容的相似度检测</td>
+</tr>
+</tbody>
+</table>
+<h2>敏感时期管理</h2>
+<h3>时期分级</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">等级</th>
+<th style="text-align:left">时期类型</th>
+<th style="text-align:left">提前天数</th>
+<th style="text-align:left">主要措施</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>一级（战时）</strong></td>
+<td style="text-align:left">特别重大事项</td>
+<td style="text-align:left">15天</td>
+<td style="text-align:left">全量人审 + 暂停部分类目发布 + 24h值班</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>二级（警戒）</strong></td>
+<td style="text-align:left">重大会议/节日</td>
+<td style="text-align:left">7天</td>
+<td style="text-align:left">提升审核标准 + 加载专项词库 + 增加人力</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>三级（关注）</strong></td>
+<td style="text-align:left">一般节日/纪念日</td>
+<td style="text-align:left">3天</td>
+<td style="text-align:left">扩充敏感词库 + 加强巡查</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>四级（日常）</strong></td>
+<td style="text-align:left">常规时段</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">标准审核流程</td>
+</tr>
+</tbody>
+</table>
+<h3>应急响应流程</h3>
+<pre><code>突发事件发生
+    │
+    ▼
+[舆情监控] 发现相关内容激增
+    │
+    ├── 自动：临时敏感词库即时生效（分钟级）
+    ├── 自动：相关类目入审率提升至 100%
+    ├── 人工：运营团队启动专项审核小组
+    └── 人工：法务评估是否需要全量回扫
+    │
+    ▼
+[持续监控] 48h 内持续评估
+    │
+    └── 事件降温后 → 逐步恢复常规审核标准
+</code></pre>
+<h2>技术合规实现</h2>
+<h3>审核数据安全</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">要求</th>
+<th style="text-align:left">技术措施</th>
+<th style="text-align:left">法规依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>网络日志留存</strong></td>
+<td style="text-align:left">监测网络运行与安全事件的相关日志至少保存六个月</td>
+<td style="text-align:left">现行《网络安全法》第二十三条第三项</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据加密</strong></td>
+<td style="text-align:left">传输 TLS 1.3 + 存储 AES-256</td>
+<td style="text-align:left">《数据安全法》</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>访问控制</strong></td>
+<td style="text-align:left">RBAC 权限模型 + 审计日志</td>
+<td style="text-align:left">《个人信息保护法》</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据脱敏</strong></td>
+<td style="text-align:left">训练数据脱敏（去除真实用户信息）</td>
+<td style="text-align:left">《个人信息保护法》</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>违规内容留存</strong></td>
+<td style="text-align:left">单独加密存储，仅授权人员可访问</td>
+<td style="text-align:left">现行《网络安全法》第四十九条（保存相关记录）</td>
+</tr>
+</tbody>
+</table>
+<h3>审核决策可追溯</h3>
+<pre><code class="language-json">{
+  "audit_id": "AUD-20260425-001",
+  "content_id": "chapter_12345",
+  "timestamp": "2026-04-25T14:30:00Z",
+  "pipeline": [
+    {
+      "stage": "keyword_filter",
+      "result": "pass",
+      "latency_ms": 2,
+      "matched_rules": []
+    },
+    {
+      "stage": "roberta_classify",
+      "result": {"label": "porn", "confidence": 0.72},
+      "latency_ms": 8,
+      "model_version": "roberta-audit-v3"
+    },
+    {
+      "stage": "qwen3guard_review",
+      "result": {"label": "porn", "confidence": 0.85, "reason": "第三段存在擦边描写"},
+      "latency_ms": 3200,
+      "model_version": "qwen3guard-audit-v2"
+    }
+  ],
+  "final_decision": "block",
+  "severity": "S1",
+  "handled_by": "auto",
+  "review_chain": "keyword→roberta→qwen3guard",
+  "data_retention_until": "9999-12-31"
+}
+</code></pre>
+<p><strong>关键原则</strong>（来自 SAFE 框架的 Flow Integrity）：</p>
+<ul>
+<li>每条审核决策必须记录完整的判断链路</li>
+<li>模型版本号必须记录，用于事后追溯</li>
+<li>人工复核意见必须关联到机审结果</li>
+<li>申诉结果可用于复盘，纳入训练数据前核对处理依据、用途与脱敏要求</li>
+</ul>
+<h3>AI 模型合规自检清单</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">检查项</th>
+<th style="text-align:left">要求</th>
+<th style="text-align:left">验证方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">模型偏见检测</td>
+<td style="text-align:left">不同类别文本的误判率差异 &lt;5%</td>
+<td style="text-align:left">定期评测 + 分类别统计</td>
+</tr>
+<tr>
+<td style="text-align:left">透明度</td>
+<td style="text-align:left">审核结果可解释</td>
+<td style="text-align:left">输出 reason 字段</td>
+</tr>
+<tr>
+<td style="text-align:left">一致性</td>
+<td style="text-align:left">相同内容相同结果</td>
+<td style="text-align:left">temperature=0.1 + 回归测试</td>
+</tr>
+<tr>
+<td style="text-align:left">时效性</td>
+<td style="text-align:left">模型对新型违规的检测能力</td>
+<td style="text-align:left">月度新增 badcase 评测</td>
+</tr>
+<tr>
+<td style="text-align:left">降级安全</td>
+<td style="text-align:left">AI 不可用时有人工兜底</td>
+<td style="text-align:left">熔断降级自动测试</td>
+</tr>
+</tbody>
+</table>
+<h2>合规审计与报告</h2>
+<h3>定期报告</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">报告类型</th>
+<th style="text-align:left">频率</th>
+<th style="text-align:left">内容</th>
+<th style="text-align:left">接收方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>审核日报</strong></td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">审核量/通过率/各类违规分布</td>
+<td style="text-align:left">运营团队</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>合规周报</strong></td>
+<td style="text-align:left">每周</td>
+<td style="text-align:left">SLA 达标率/漏审率/重大事件</td>
+<td style="text-align:left">管理层</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>透明度报告</strong></td>
+<td style="text-align:left">半年</td>
+<td style="text-align:left">处置总量/申诉率/模型准确率</td>
+<td style="text-align:left">公开/监管部门</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>专项审计报告</strong></td>
+<td style="text-align:left">按需</td>
+<td style="text-align:left">特定事件/类型的深度分析</td>
+<td style="text-align:left">法务 + 监管</td>
+</tr>
+</tbody>
+</table>
+<h3>合规指标 KPI</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">目标</th>
+<th style="text-align:left">红线</th>
+<th style="text-align:left">考核周期</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">S1 响应时间</td>
+<td style="text-align:left">&lt;5min</td>
+<td style="text-align:left">&gt;15min</td>
+<td style="text-align:left">实时</td>
+</tr>
+<tr>
+<td style="text-align:left">S1 处置时间</td>
+<td style="text-align:left">&lt;15min</td>
+<td style="text-align:left">&gt;30min</td>
+<td style="text-align:left">实时</td>
+</tr>
+<tr>
+<td style="text-align:left">整体漏审率</td>
+<td style="text-align:left">&lt;0.1%</td>
+<td style="text-align:left">&gt;0.5%</td>
+<td style="text-align:left">月度</td>
+</tr>
+<tr>
+<td style="text-align:left">申诉改判率</td>
+<td style="text-align:left">&lt;15%</td>
+<td style="text-align:left">&gt;30%</td>
+<td style="text-align:left">月度</td>
+</tr>
+<tr>
+<td style="text-align:left">日志完整率</td>
+<td style="text-align:left">&gt;99.9%</td>
+<td style="text-align:left">&lt;99%</td>
+<td style="text-align:left">月度</td>
+</tr>
+<tr>
+<td style="text-align:left">数据安全事件</td>
+<td style="text-align:left">0</td>
+<td style="text-align:left">≥1</td>
+<td style="text-align:left">年度</td>
+</tr>
+</tbody>
+</table>
+<h2>延伸阅读</h2>
+<p>对照国内标识办法及 2026 年秋季公告，区分作品标识、服务备案与应用登记。见 <a href="#/wiki-synthetic-content-disclosure">synthetic-content-disclosure</a>。</p>
+<h2>关键要点</h2>
+<ol>
+<li><strong>合规是审核系统的前提而非附加功能</strong> — 法规要求直接驱动系统架构设计</li>
+<li><strong>三分类体系是基础</strong> — 所有审核标签必须能映射到违法/不良/正能量三分类</li>
+<li><strong>SLA 分级差异巨大</strong> — S1 级 5 分钟响应 vs S4 级 2 小时响应，架构上要支持优先级队列</li>
+<li><strong>先审后发是网文行业的硬性要求</strong> — 不允许"先发后审"</li>
+<li>对网络安全日志、内容处置记录和含个人信息的工单分别确定留存期限，记录适用条款、起算点及删除条件。</li>
+<li><strong>AI 模型也要合规</strong> — 结合业务样本跟踪误判差异和可复核性</li>
+<li><strong>敏感时期管理是常态</strong> — 需要有词库热更新和审核等级动态调整机制</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> — 法规要求驱动的四层过滤架构设计</li>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> — 人工审核的合规要求和流程</li>
+<li><a href="#/wiki-brainstorm-security-compliance">brainstorm-security-compliance</a> — 安全合规官的完整风险防控策略</li>
+<li><a href="#/wiki-audit-data-labeling">audit-data-labeling</a> — 审核数据标注规范（标签与法规对齐）</li>
+</ul>

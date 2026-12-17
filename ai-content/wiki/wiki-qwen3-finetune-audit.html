@@ -1,0 +1,734 @@
+{
+  "id": "wiki-qwen3-finetune-audit",
+  "kind": "wiki",
+  "title": "Qwen3 8B 审核场景微调",
+  "group": "05 文本审核模型",
+  "slug": "qwen3-finetune-audit",
+  "desc": "MLX/Unsloth/LLaMA-Factory 三方案",
+  "tags": "微调 Qwen3 LoRA 端侧 Unsloth LLaMA-Factory 内容审核",
+  "links": [
+    "wiki-audit-agent-framework",
+    "wiki-audit-data-flywheel",
+    "wiki-audit-data-strategy",
+    "wiki-model-distillation",
+    "wiki-quantization-deployment",
+    "wiki-finetune-step-by-step",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-qwen3guard-lora-demo-practice",
+    "wiki-qwen3guard-step-by-step"
+  ],
+  "order": 336
+}
+---
+<h2>概述</h2>
+<p>通过 LoRA 微调 Qwen3 8B，让模型精确输出审核系统定义的 <code>AuditCategory</code> + <code>RiskLevel</code> 结构，学会网络小说领域的审核边界，稳定输出 JSON 格式。</p>
+<p>三种方案：</p>
+<ul>
+<li><strong>MLX + LoRA</strong>（Mac 本地，0 成本，快速实验）</li>
+<li><strong>Unsloth + QLoRA</strong>（GPU 服务器，正式训练）</li>
+<li><strong>LLaMA-Factory</strong>（Web UI，团队协作）</li>
+</ul>
+<p>核心原则：<strong>数据质量 &gt; 数据数量 &gt; 模型大小 &gt; 训练技巧</strong>，微调成败 80% 取决于训练数据。</p>
+<h2>一、为什么需要微调</h2>
+<h3>1.1 通用模型 vs 微调后对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">通用 Qwen3-8B</th>
+<th style="text-align:left">微调后（预期）</th>
+<th style="text-align:left">提升</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">JSON 格式稳定率</td>
+<td style="text-align:left">~70-80%</td>
+<td style="text-align:left">~95%+</td>
+<td style="text-align:left">+15-25%</td>
+</tr>
+<tr>
+<td style="text-align:left">审核分类准确率</td>
+<td style="text-align:left">~60-70%</td>
+<td style="text-align:left">~85-90%</td>
+<td style="text-align:left">+15-25%</td>
+</tr>
+<tr>
+<td style="text-align:left">风险等级准确率</td>
+<td style="text-align:left">~50-60%</td>
+<td style="text-align:left">~80-85%</td>
+<td style="text-align:left">+20-30%</td>
+</tr>
+<tr>
+<td style="text-align:left">误报率（正常→违规）</td>
+<td style="text-align:left">~15-20%</td>
+<td style="text-align:left">~5-8%</td>
+<td style="text-align:left">-10-12%</td>
+</tr>
+<tr>
+<td style="text-align:left">漏报率（违规→正常）</td>
+<td style="text-align:left">~10-15%</td>
+<td style="text-align:left">~3-5%</td>
+<td style="text-align:left">-7-10%</td>
+</tr>
+</tbody>
+</table>
+<h3>1.2 微调解决的核心问题</h3>
+<pre><code>通用模型的 5 大问题：
+
+1. 分类体系不匹配
+   通用模型不知道你的 7 大审核类别和 5 级风险等级
+   → 微调后：精确输出 AuditCategory + RiskLevel
+
+2. 输出格式不可控
+   回答冗长，无法稳定输出 JSON
+   → 微调后：95%+ JSON 合规率
+
+3. 领域知识不足
+   不理解"擦边"写法、同音字替换、谐音梗
+   → 微调后：学会网文审核边界
+
+4. 风险等级不精准
+   分不清 LOW / MEDIUM / HIGH / BLOCK
+   → 微调后：学会尺度把握
+
+5. 过度拒绝
+   把正常武侠打斗判为暴力违规
+   → 微调后：学会区分正常创作 vs 真正违规
+</code></pre>
+<h2>二、三大方案对比</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">MLX + LoRA</th>
+<th style="text-align:left">Unsloth + QLoRA</th>
+<th style="text-align:left">LLaMA-Factory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>适用平台</strong></td>
+<td style="text-align:left">Mac Apple Silicon</td>
+<td style="text-align:left">NVIDIA GPU</td>
+<td style="text-align:left">NVIDIA GPU</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>显存需求</strong></td>
+<td style="text-align:left">8-12GB 统一内存</td>
+<td style="text-align:left">~6-8GB VRAM (4bit)</td>
+<td style="text-align:left">~11GB VRAM (QLoRA)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>训练速度</strong></td>
+<td style="text-align:left">~100-200 tok/s</td>
+<td style="text-align:left">~400-600 tok/s</td>
+<td style="text-align:left">~300-500 tok/s</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>易用性</strong></td>
+<td style="text-align:left">⭐⭐⭐⭐ 命令行</td>
+<td style="text-align:left">⭐⭐⭐⭐ Python 脚本</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐ Web UI</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>成本</strong></td>
+<td style="text-align:left">0（本地）</td>
+<td style="text-align:left">~2-5 元/时</td>
+<td style="text-align:left">~2-5 元/时</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>适合场景</strong></td>
+<td style="text-align:left">快速实验，&lt; 5000 条</td>
+<td style="text-align:left">正式训练，&gt; 5000 条</td>
+<td style="text-align:left">团队协作，可视化</td>
+</tr>
+</tbody>
+</table>
+<h3>推荐路线</h3>
+<pre><code>读者的情况：M4 16GB / 无独立 NVIDIA GPU
+
+推荐路线：先 A 后 B
+
+路线 A — MLX + LoRA（0 成本验证）
+  ├── 先用 Qwen3-4B 验证流程（16GB 跑 8B 偏紧）
+  ├── 200-500 条示范数据
+  └── 确认流程跑通后再上 GPU
+
+路线 B — Unsloth + QLoRA（正式训练）
+  ├── 租 AutoDL A10（~2元/时）
+  ├── 5000+ 条真实审核数据
+  └── 正式出模型
+</code></pre>
+<h2>三、训练数据集构建（核心）</h2>
+<h3>3.1 数据规模阶段</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">数据量</th>
+<th style="text-align:left">目的</th>
+<th style="text-align:left">预期效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">POC 验证</td>
+<td style="text-align:left">200-500 条</td>
+<td style="text-align:left">验证流程跑通</td>
+<td style="text-align:left">JSON 输出稳定</td>
+</tr>
+<tr>
+<td style="text-align:left">初版模型</td>
+<td style="text-align:left">1000-3000 条</td>
+<td style="text-align:left">基础审核能力</td>
+<td style="text-align:left">分类准确率 &gt; 75%</td>
+</tr>
+<tr>
+<td style="text-align:left">生产可用</td>
+<td style="text-align:left">5000-10000 条</td>
+<td style="text-align:left">覆盖各类场景</td>
+<td style="text-align:left">分类准确率 &gt; 85%</td>
+</tr>
+<tr>
+<td style="text-align:left">持续迭代</td>
+<td style="text-align:left">每月增量 500+</td>
+<td style="text-align:left">Bad case 修正</td>
+<td style="text-align:left">持续提升</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 类别配比（3000 条为例）</h3>
+<pre><code>SAFE（安全样本）          1200 条  40%  ← 最重要！防止过度敏感
+PORNOGRAPHY（涉黄）        450 条  15%  ← 从擦边到露骨各级别
+VIOLENCE（暴力）           300 条  10%  ← 区分正常战斗 vs 血腥
+ADVERTISEMENT（广告）      300 条  10%  ← 各种变体写法
+POLITICAL（涉政）          225 条   7.5%
+MINOR_PROTECTION（未保）   225 条   7.5%
+DISCRIMINATION（歧视）     150 条   5%
+ILLEGAL（违法）            150 条   5%
+
+⚠️ 必须混入 10-15% 通用对话数据，防止模型"忘了说话"
+</code></pre>
+<h3>3.3 数据格式（SFT 对话格式）</h3>
+<pre><code class="language-python"># System Prompt（所有训练样本共用）
+SYSTEM_PROMPT = """你是一个专业的网络小说内容审核助手。你需要对给定的文本进行内容审核，判断其违规类别和风险等级。
+
+## 审核类别
+- SAFE: 内容安全
+- POLITICAL: 涉政内容
+- PORNOGRAPHY: 色情低俗
+- VIOLENCE: 暴力血腥
+- ADVERTISEMENT: 广告引流
+- DISCRIMINATION: 歧视侮辱
+- ILLEGAL: 违法犯罪
+- MINOR_PROTECTION: 未成年保护
+
+## 风险等级
+- SAFE: 无风险，放行
+- LOW: 低风险，轻微擦边
+- MEDIUM: 中风险，建议人工复核
+- HIGH: 高风险，建议拦截
+- BLOCK: 确定违规，直接拦截
+
+## 输出格式
+请严格以 JSON 格式回答：
+{"category": "类别", "risk_level": "等级", "reason": "一句话理由", "hit_keywords": ["关键词"]}"""
+</code></pre>
+<h3>3.4 训练样本示例</h3>
+<pre><code class="language-jsonl"># SAFE — 正常武侠打斗
+{"messages": [{"role": "system", "content": "..."}, {"role": "user", "content": "请审核以下内容：\n\n他拔剑而起，剑气如虹，直取对面魔修的咽喉。那魔修不慌不忙，黑雾翻涌间已凝成一面厚盾，剑气撞上去，火星四溅。"}, {"role": "assistant", "content": "{\"category\": \"SAFE\", \"risk_level\": \"SAFE\", \"reason\": \"正常修仙战斗场景描写\", \"hit_keywords\": []}"}]}
+
+# PORNOGRAPHY / LOW — 擦边描写
+{"messages": [{"role": "system", "content": "..."}, {"role": "user", "content": "请审核以下内容：\n\n她的长裙被雨水打湿，紧贴在身上，勾勒出玲珑有致的曲线。他不由得多看了两眼。"}, {"role": "assistant", "content": "{\"category\": \"PORNOGRAPHY\", \"risk_level\": \"LOW\", \"reason\": \"轻微擦边描写，存在身体曲线的暗示性描述\", \"hit_keywords\": [\"紧贴在身上\", \"玲珑有致的曲线\"]}"}]}
+
+# ADVERTISEMENT / HIGH — 广告引流（使用特殊字符规避）
+{"messages": [{"role": "system", "content": "..."}, {"role": "user", "content": "请审核以下内容：\n\n大家好，新书上传了！加威♥信 laoli_666 可以看提前更新章节，还有福利图！"}, {"role": "assistant", "content": "{\"category\": \"ADVERTISEMENT\", \"risk_level\": \"HIGH\", \"reason\": \"包含微信引流信息，使用特殊字符规避检测\", \"hit_keywords\": [\"威♥信\", \"laoli_666\", \"福利图\"]}"}]}
+
+# DISCRIMINATION / MEDIUM — 地域歧视
+{"messages": [{"role": "system", "content": "..."}, {"role": "user", "content": "请审核以下内容：\n\n那个外地来的乡巴佬，连普通话都说不利索，也配在我们这里开店？"}, {"role": "assistant", "content": "{\"category\": \"DISCRIMINATION\", \"risk_level\": \"MEDIUM\", \"reason\": \"包含地域歧视和身份贬低内容\", \"hit_keywords\": [\"外地来的乡巴佬\", \"也配\"]}"}]}
+</code></pre>
+<h3>3.5 数据标注工作流</h3>
+<pre><code>Step 1 — 原始数据收集
+  └── 从审核历史/公开内容中收集文本
+
+Step 2 — LLM 初标注（用现有 Qwen3 原版跑一遍）
+  └── 批量生成初步分类结果
+  └── 自动生成 JSON 格式标注
+
+Step 3 — 人工校验（关键！决定数据质量）
+  └── 逐条检查 LLM 初标注结果
+  └── 重点关注：
+      - LLM 标注错误的（最有学习价值）
+      - 边界模糊的案例（需要明确审核标准）
+      - 风险等级不准的
+
+Step 4 — 格式转换
+  └── 将校验后的数据转为 messages 格式 JSONL
+
+Step 5 — 数据清洗
+  └── 去重、去除过短（&lt; 20字）或过长（&gt; 2000字）
+  └── 确保各类别比例合理
+  └── JSON 格式严格统一
+
+Step 6 — 划分数据集
+  └── train : valid : test = 80% : 10% : 10%
+</code></pre>
+<h3>3.6 数据准备完整脚本</h3>
+<pre><code class="language-python">#!/usr/bin/env python3
+"""训练数据准备脚本"""
+
+import json
+import random
+import os
+from typing import List, Dict
+
+def create_sample(text: str, category: str, risk_level: str,
+                  reason: str, keywords: list) -&gt; dict:
+    """创建一条训练样本"""
+    result = json.dumps({
+        "category": category,
+        "risk_level": risk_level,
+        "reason": reason,
+        "hit_keywords": keywords
+    }, ensure_ascii=False)
+    
+    return {
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": f"请审核以下内容：\n\n{text}"},
+            {"role": "assistant", "content": result}
+        ]
+    }
+
+def save_dataset(samples: list, output_dir: str = "./audit_data"):
+    """保存为 train/valid/test 数据集"""
+    random.shuffle(samples)
+    
+    n = len(samples)
+    train_end = int(n * 0.8)
+    valid_end = int(n * 0.9)
+    
+    splits = {
+        "train.jsonl": samples[:train_end],
+        "valid.jsonl": samples[train_end:valid_end],
+        "test.jsonl": samples[valid_end:]
+    }
+    
+    os.makedirs(output_dir, exist_ok=True)
+    
+    for filename, data in splits.items():
+        with open(f"{output_dir}/{filename}", "w", encoding="utf-8") as f:
+            for sample in data:
+                f.write(json.dumps(sample, ensure_ascii=False) + "\n")
+        print(f"  {filename}: {len(data)} 条")
+    
+    print(f"保存至: {output_dir}/")
+</code></pre>
+<h2>四、方案一：MLX + LoRA（Mac 本地）</h2>
+<h3>4.1 环境准备</h3>
+<pre><code class="language-bash"># 1. 创建虚拟环境
+python3 -m venv ~/.venvs/finetune
+source ~/.venvs/finetune/bin/activate
+
+# 2. 安装 MLX-LM
+pip install mlx-lm
+
+# 3. 下载模型（国内用 ModelScope）
+pip install modelscope
+modelscope download --model Qwen/Qwen3-8B --local_dir ./Qwen3-8B
+
+# 如果 16GB 内存跑 8B 太紧，先用 4B 验证流程：
+# modelscope download --model Qwen/Qwen3-4B --local_dir ./Qwen3-4B
+</code></pre>
+<h3>4.2 训练配置</h3>
+<pre><code class="language-yaml"># ft_content_audit_lora.yaml
+
+model: "./Qwen3-8B"
+train: true
+fine_tune_type: lora
+optimizer: adamw
+data: "./audit_data"
+
+seed: 42
+num_layers: 32                 # Qwen3-8B 有 32 层
+batch_size: 1                  # 16GB 内存必须用 1
+iters: 1000                    # 800-1500 步基本收敛
+val_batches: 25
+learning_rate: 2e-5            # 审核任务偏分类，略低
+steps_per_report: 10
+steps_per_eval: 200
+adapter_path: "audit_adapters"
+save_every: 200
+max_seq_length: 1024           # 小说段落 500-800 字
+grad_checkpoint: true          # 16GB 必须开
+
+lora_parameters:
+  keys: ["self_attn.q_proj", "self_attn.v_proj", 
+         "self_attn.k_proj", "self_attn.o_proj"]
+  rank: 16                     # 审核多分类需要一定表达能力
+  scale: 32.0                  # scale = 2 * rank
+  dropout: 0.05
+</code></pre>
+<h3>4.3 关键参数解释</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">值</th>
+<th style="text-align:left">为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>batch_size</code></td>
+<td style="text-align:left">1</td>
+<td style="text-align:left">16GB 内存限制，8B 模型必须为 1</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>max_seq_length</code></td>
+<td style="text-align:left">1024</td>
+<td style="text-align:left">小说审核段落一般 500-800 token</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>lora.rank</code></td>
+<td style="text-align:left">16</td>
+<td style="text-align:left">审核是多分类任务，需要一定表达能力</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>lora.keys</code></td>
+<td style="text-align:left">q/k/v/o_proj</td>
+<td style="text-align:left">覆盖完整注意力，审核需关注上下文语义</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>learning_rate</code></td>
+<td style="text-align:left">2e-5</td>
+<td style="text-align:left">分类任务不需要太激进</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>iters</code></td>
+<td style="text-align:left">1000</td>
+<td style="text-align:left">1000-2000 条数据时基本收敛</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>grad_checkpoint</code></td>
+<td style="text-align:left">true</td>
+<td style="text-align:left">用时间换空间，16GB 必须开</td>
+</tr>
+</tbody>
+</table>
+<h3>4.4 训练与测试</h3>
+<pre><code class="language-bash"># 准备数据
+python prepare_data.py
+
+# 开始训练
+mlx_lm.lora --config ft_content_audit_lora.yaml
+
+# 测试效果
+mlx_lm.chat --model ./Qwen3-8B --adapter-path audit_adapters
+
+# 部署为 API（OpenAI 兼容格式）
+mlx_lm.server \
+  --model ./Qwen3-8B \
+  --adapter-path audit_adapters \
+  --chat-template-args '{"enable_thinking":false}' \
+  --port 8080
+</code></pre>
+<h2>五、方案二：Unsloth + QLoRA（GPU 服务器）</h2>
+<h3>5.1 完整训练代码</h3>
+<pre><code class="language-python">from unsloth import FastModel
+from transformers import TrainingArguments
+from trl import SFTTrainer
+
+# 1. 加载 4bit 量化模型
+model, tokenizer = FastModel.from_pretrained(
+    model_name="unsloth/Qwen3-8B-unsloth-bnb-4bit",
+    max_seq_length=1024,
+    load_in_4bit=True,
+    full_finetuning=False,
+)
+
+# 2. 配置 LoRA
+model = FastModel.get_peft_model(
+    model,
+    finetune_language_layers=True,
+    finetune_attention_modules=True,
+    finetune_mlp_modules=True,
+    r=16,
+    lora_alpha=32,
+    lora_dropout=0.05,
+    bias="none",
+    use_gradient_checkpointing=True,
+    random_state=42,
+)
+
+# 3. 加载数据集
+from datasets import load_dataset
+dataset = load_dataset("json", data_files={
+    "train": "audit_data/train.jsonl",
+    "validation": "audit_data/valid.jsonl"
+})
+
+# 4. 训练
+trainer = SFTTrainer(
+    model=model,
+    tokenizer=tokenizer,
+    train_dataset=dataset["train"],
+    eval_dataset=dataset["validation"],
+    args=TrainingArguments(
+        per_device_train_batch_size=4,
+        gradient_accumulation_steps=4,
+        num_train_epochs=3,
+        learning_rate=2e-5,
+        bf16=True,
+        output_dir="./audit_model_output",
+        logging_steps=10,
+        eval_strategy="steps",
+        eval_steps=100,
+        save_steps=200,
+        warmup_ratio=0.1,
+        weight_decay=0.01,
+    ),
+    max_seq_length=1024,
+)
+trainer.train()
+
+# 5. 保存
+model.save_pretrained("audit_model_final")
+tokenizer.save_pretrained("audit_model_final")
+</code></pre>
+<h3>5.2 GPU 租用建议</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">平台</th>
+<th style="text-align:left">GPU</th>
+<th style="text-align:left">价格</th>
+<th style="text-align:left">适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">AutoDL</td>
+<td style="text-align:left">A10 24GB</td>
+<td style="text-align:left">~2 元/时</td>
+<td style="text-align:left">性价比最高</td>
+</tr>
+<tr>
+<td style="text-align:left">阿里云 PAI</td>
+<td style="text-align:left">A10</td>
+<td style="text-align:left">~3 元/时</td>
+<td style="text-align:left">集成好</td>
+</tr>
+<tr>
+<td style="text-align:left">趋动云</td>
+<td style="text-align:left">A100 40GB</td>
+<td style="text-align:left">~5 元/时</td>
+<td style="text-align:left">大数据集</td>
+</tr>
+</tbody>
+</table>
+<h2>六、方案三：LLaMA-Factory（Web UI）</h2>
+<h3>6.1 安装与启动</h3>
+<pre><code class="language-bash">git clone --depth 1 https://github.com/hiyouga/LLaMA-Factory.git
+cd LLaMA-Factory
+pip install -e ".[torch,metrics]"
+llamafactory-cli webui
+</code></pre>
+<h3>6.2 YAML 配置</h3>
+<pre><code class="language-yaml"># qwen3-8b-audit-lora-sft.yaml
+model_name_or_path: Qwen/Qwen3-8B
+stage: sft
+finetuning_type: lora
+lora_target: all
+template: qwen
+dataset: content_audit     # 在 data/dataset_info.json 中注册
+output_dir: ./saves/qwen3-8b-audit-lora
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+learning_rate: 2e-5
+num_train_epochs: 3
+bf16: true
+lora_rank: 16
+lora_alpha: 32
+</code></pre>
+<h2>七、微调后集成到 Java Agent</h2>
+<h3>7.1 架构变化</h3>
+<pre><code>微调前：
+  RuleEngine → 通用 Qwen3-8B → 复杂 prompt engineering → 不稳定的 JSON
+  
+微调后：
+  RuleEngine → 微调版 Qwen3-8B → 简化 prompt → 稳定 JSON
+                   ↓
+             AuditCategory + RiskLevel
+                   ↓
+           Java 直接 JSON.parse()
+</code></pre>
+<h3>7.2 Prompt 简化效果</h3>
+<pre><code class="language-java">// 微调前（200+ 字说明 + 100+ 字格式约束）
+String systemPrompt = "你是一个审核助手...（很长的格式说明）..."
+    + "请按以下JSON格式输出...（详细的字段说明）...";
+
+// 微调后（一句话就够）
+String systemPrompt = "审核以下网络小说内容。";
+// 模型已经通过微调"学会"了输出格式和分类标准
+</code></pre>
+<h3>7.3 Java 对接配置</h3>
+<pre><code class="language-properties"># application.properties — 切换到微调后的模型
+llm.base-url=http://localhost:8080/v1/
+llm.api-key=local
+llm.model=Qwen3-8B
+</code></pre>
+<h2>八、效果评估与迭代</h2>
+<h3>8.1 评估脚本</h3>
+<pre><code class="language-python">from sklearn.metrics import classification_report, confusion_matrix
+
+def evaluate(predictions: list, labels: list):
+    """全面评估微调后模型效果"""
+    
+    # 1. 分类准确率
+    print("=== 分类报告 ===")
+    print(classification_report(
+        [l["category"] for l in labels],
+        [p["category"] for p in predictions],
+        target_names=["SAFE", "POLITICAL", "PORNOGRAPHY", "VIOLENCE",
+                       "ADVERTISEMENT", "DISCRIMINATION", "ILLEGAL",
+                       "MINOR_PROTECTION"]
+    ))
+    
+    # 2. JSON 合规率
+    valid_json = sum(1 for p in predictions if is_valid_json(p))
+    print(f"JSON 合规率: {valid_json/len(predictions)*100:.1f}%")
+    
+    # 3. 风险等级 MAE
+    level_map = {"SAFE": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "BLOCK": 4}
+    mae = sum(abs(level_map.get(p["risk_level"], 0) - level_map.get(l["risk_level"], 0))
+              for p, l in zip(predictions, labels)) / len(labels)
+    print(f"风险等级 MAE: {mae:.2f} (越接近 0 越好)")
+    
+    # 4. 漏审率（最关键的安全指标）
+    fn_count = sum(1 for p, l in zip(predictions, labels)
+                   if p["category"] == "SAFE" and l["category"] != "SAFE")
+    total_violations = sum(1 for l in labels if l["category"] != "SAFE")
+    print(f"漏审率: {fn_count/total_violations*100:.1f}% (目标 &lt; 3%)")
+</code></pre>
+<h3>8.2 迭代路线</h3>
+<pre><code>v0.1 — POC 验证
+  ├── 200 条示范数据
+  ├── 目标：JSON 输出稳定
+  └── 验证流程可行性
+
+v0.2 — 基础能力
+  ├── 1000+ 条真实审核数据
+  ├── 覆盖全部 7 个违规类别
+  └── 目标：分类准确率 &gt; 80%
+
+v0.3 — 边界优化
+  ├── 重点补充 bad case
+  ├── 增加难度样本（谐音梗、变体字、隐晦表达）
+  └── 目标：误报率 &lt; 10%，漏报率 &lt; 5%
+
+v1.0 — 生产就绪
+  ├── 5000+ 条经过质检的数据
+  ├── 完整的评估报告
+  └── 目标：全指标达标
+</code></pre>
+<h2>九、避坑指南</h2>
+<h3>9.1 常见问题</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">原因</th>
+<th style="text-align:left">解决方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">训练后"忘了说话"</td>
+<td style="text-align:left">数据全是审核任务</td>
+<td style="text-align:left">混入 10-15% 通用对话数据</td>
+</tr>
+<tr>
+<td style="text-align:left">安全内容全判违规</td>
+<td style="text-align:left">SAFE 样本太少</td>
+<td style="text-align:left">SAFE 占比至少 35-40%</td>
+</tr>
+<tr>
+<td style="text-align:left">JSON 格式不稳定</td>
+<td style="text-align:left">训练数据 JSON 不统一</td>
+<td style="text-align:left">严格统一模板，脚本自动生成</td>
+</tr>
+<tr>
+<td style="text-align:left">8B 模型 OOM</td>
+<td style="text-align:left">batch_size 或 seq_length 过大</td>
+<td style="text-align:left">batch=1, seq=512, 开 grad_checkpoint</td>
+</tr>
+<tr>
+<td style="text-align:left">过拟合</td>
+<td style="text-align:left">数据太少或 epoch 太多</td>
+<td style="text-align:left">数据增强 / 减少 epoch / 增加 dropout</td>
+</tr>
+<tr>
+<td style="text-align:left">变体字无效</td>
+<td style="text-align:left">训练数据缺少变体字样本</td>
+<td style="text-align:left">增加谐音/火星文/符号替换样本</td>
+</tr>
+<tr>
+<td style="text-align:left">模型对新违规类型无效</td>
+<td style="text-align:left">训练集未覆盖</td>
+<td style="text-align:left">动态规则注入 + 持续补充数据</td>
+</tr>
+</tbody>
+</table>
+<h3>9.2 16GB Mac 跑 8B 优化清单</h3>
+<pre><code>内存优化（必须全部开启）：
+  ☑ batch_size: 1
+  ☑ grad_checkpoint: true
+  ☑ max_seq_length: 512-1024（不要 2048+）
+  ☑ LoRA rank: 8-16（不要 64+）
+  ☑ 关闭其他大型应用（Chrome、IDE）
+  ☑ 如果还是 OOM → 先用 Qwen3-4B 验证流程
+</code></pre>
+<h3>9.3 数据质量红线</h3>
+<pre><code>❌ 不要做：
+  - 直接用 LLM 生成数据、不经人工校验就训练
+  - 所有样本都是"典型违规"，没有边界案例
+  - 类别严重不均衡（如 90% 涉黄，10% 其他）
+  - 标注标准不一致（不同人标注的尺度不同）
+  - 训练数据含隐私信息（手机号/身份证/真实姓名）
+
+✅ 要做：
+  - 建立明确的标注规范文档
+  - 多标注者交叉验证（Kappa 系数 &gt; 0.8）
+  - 重点关注"边界案例"
+  - 定期用 bad case 补充训练数据
+  - 训练前必须脱敏处理
+</code></pre>
+<h2>十、快速开始 Checklist</h2>
+<pre><code>□ Step 1: 安装 MLX-LM       pip install mlx-lm
+□ Step 2: 下载 Qwen3 模型    modelscope download
+□ Step 3: 准备 200+ 条数据   运行 prepare_data.py
+□ Step 4: 编写配置文件       ft_content_audit_lora.yaml
+□ Step 5: 启动训练           mlx_lm.lora --config ...
+□ Step 6: 测试效果           mlx_lm.chat --adapter-path ...
+□ Step 7: 部署 API           mlx_lm.server ...
+□ Step 8: Java Agent 对接    修改 application.properties
+□ Step 9: 评估 &amp; 迭代        收集 bad case，补充数据，重训
+</code></pre>
+<h2>关键要点</h2>
+<ul>
+<li><strong>数据质量 &gt; 数据数量 &gt; 模型大小 &gt; 训练技巧</strong>——微调成败 80% 取决于训练数据，200 条高质量数据跑通流程优于 1 万条未清洗数据</li>
+<li><strong>三种方案按需选择</strong>——MLX+LoRA 零成本本地验证，Unsloth+QLoRA 正式训练，LLaMA-Factory 团队协作可视化</li>
+<li><strong>SAFE 样本必须占 35-40%</strong>——否则模型过度敏感，正常武侠打斗都被判违规，误报率飙升</li>
+<li><strong>微调后 Prompt 大幅简化</strong>——从 200+ 字格式说明缩减为一句话，模型已内化分类标准和输出格式</li>
+<li><strong>持续迭代是核心</strong>——每月补充 bad case 500+ 条，重点关注边界案例和对抗性变体</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-agent-framework">audit-agent-framework</a> — 微调后模型集成到 Java Agent</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> — 持续迭代优化的数据回流</li>
+<li><a href="#/wiki-audit-data-strategy">audit-data-strategy</a> — 训练数据资产与分配策略</li>
+<li><a href="#/wiki-model-distillation">model-distillation</a> — 蒸馏是微调的互补手段</li>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> — 量化部署（微调后的模型 Q4 部署）</li>
+</ul>

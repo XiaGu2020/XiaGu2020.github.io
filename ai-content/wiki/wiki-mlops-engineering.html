@@ -1,0 +1,423 @@
+{
+  "id": "wiki-mlops-engineering",
+  "kind": "wiki",
+  "title": "MLOps 工程实践",
+  "group": "09 推理与部署",
+  "slug": "mlops-engineering",
+  "desc": "实验管理(MLflow/W&B)/数据版本(DVC)/模型注册/CI-CD/灰度回滚，审核业务 MLOps 落地路径",
+  "tags": "MLOps 模型注册",
+  "links": [
+    "wiki-llm-inference-engines",
+    "wiki-audit-monitoring-alerting",
+    "wiki-audit-ab-testing",
+    "wiki-eval-driven-development",
+    "wiki-audit-data-flywheel",
+    "wiki-gpu-and-distributed-training",
+    "wiki-audit-cost-roi"
+  ],
+  "order": 395
+}
+---
+<h2>概述</h2>
+<p><strong>MLOps = ML + DevOps</strong>，让机器学习模型像软件一样可版本化、可复现、可部署、可监控、可回滚。审核业务一年要训几十个模型版本（敏感词、RoBERTa、Qwen3Guard、多模态），没有 MLOps 体系会陷入"改了哪个数据/参数训出这个模型"的混乱。</p>
+<blockquote>
+<p><strong>本质</strong>：把"模型"当成软件工件，把"训练"当成 CI 流水线，把"推理服务"当成微服务管理。</p>
+</blockquote>
+<hr/>
+<h2>1. MLOps 五大支柱</h2>
+<pre><code>1. 实验管理 (Experiment Tracking)   — MLflow / W&amp;B / SwanLab
+2. 数据版本化 (Data Versioning)     — DVC / LakeFS
+3. 模型注册 (Model Registry)        — MLflow / HF Hub
+4. 流水线编排 (Pipeline)            — Kubeflow / Airflow / Prefect / Metaflow
+5. 服务化 + 监控 (Serving + Monitor)— Triton/vLLM + Prometheus/Grafana
+</code></pre>
+<p>加上"评估" = MLOps 完整闭环。</p>
+<hr/>
+<h2>2. 主流工具对比</h2>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>工具</th>
+<th>特点</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>实验管理</strong></td>
+<td>MLflow</td>
+<td>开源标杆，支持模型注册</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>W&amp;B (Weights &amp; Biases)</td>
+<td>商业最佳，UI 极好</td>
+<td>⭐⭐⭐⭐⭐ 个人/团队</td>
+</tr>
+<tr>
+<td></td>
+<td>SwanLab</td>
+<td>国产，类 W&amp;B</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>TensorBoard</td>
+<td>老牌，仅可视化</td>
+<td>⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>数据版本</strong></td>
+<td>DVC</td>
+<td>Git for data</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>LakeFS</td>
+<td>企业级</td>
+<td>⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>模型注册</strong></td>
+<td>MLflow Registry</td>
+<td>开源</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>HuggingFace Hub</td>
+<td>模型分享</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>流水线</strong></td>
+<td>Kubeflow Pipelines</td>
+<td>K8s 原生</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>Airflow</td>
+<td>通用 ETL</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>Metaflow</td>
+<td>Netflix 出品，简洁</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>ZenML</td>
+<td>现代化</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>服务监控</strong></td>
+<td>Prometheus + Grafana</td>
+<td>通用</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>Evidently AI</td>
+<td>数据/模型漂移</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td></td>
+<td>NannyML</td>
+<td>监控库</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>特征平台</strong></td>
+<td>Feast</td>
+<td>开源</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>3. 实验管理（MLflow 示例）</h2>
+<pre><code class="language-python">import mlflow
+
+mlflow.set_tracking_uri("http://mlflow.local:5000")
+mlflow.set_experiment("qwen3guard-finetune")
+
+with mlflow.start_run(run_name="v3-add-data-aug"):
+    # 1. 记录超参
+    mlflow.log_params({
+        "lr": 2e-5, "epochs": 3, "lora_r": 32,
+        "data_size": 30000, "model": "Qwen3Guard-4B"
+    })
+    
+    # 2. 训练
+    train(model, data)
+    
+    # 3. 记录指标
+    mlflow.log_metrics({"val_f1": 0.92, "val_recall": 0.95})
+    
+    # 4. 记录工件
+    mlflow.log_artifact("./adapter")
+    mlflow.log_dict(eval_report, "eval_report.json")
+    
+    # 5. 注册模型
+    mlflow.register_model(
+        model_uri="runs:/{}/adapter".format(mlflow.active_run().info.run_id),
+        name="qwen3guard-audit"
+    )
+</code></pre>
+<p><strong>收益</strong>：所有训练记录可查、可对比、可复现。</p>
+<hr/>
+<h2>4. 数据版本化（DVC）</h2>
+<pre><code class="language-bash"># 1. 初始化（一次）
+dvc init &amp;&amp; dvc remote add -d s3 s3://bucket/data
+
+# 2. 追踪数据
+dvc add data/train.jsonl
+git add data/train.jsonl.dvc .gitignore &amp;&amp; git commit -m "v1 data"
+
+# 3. 推送
+dvc push
+
+# 4. 切换数据版本
+git checkout v2-data &amp;&amp; dvc pull
+</code></pre>
+<p><strong>审核业务关键</strong>：</p>
+<ul>
+<li>标注数据每月发版（v1, v2, ...）</li>
+<li>训练时记录用的数据 commit hash → 可完整复现</li>
+</ul>
+<hr/>
+<h2>5. 模型注册与生命周期</h2>
+<pre><code>[Staging] → [Production] → [Archived]
+   ↑                            ↑
+   └─ A/B → 升级               └─ 回滚保留
+</code></pre>
+<p><strong>MLflow Model Registry 字段</strong>：</p>
+<ul>
+<li>name + version</li>
+<li>stage（None/Staging/Production/Archived）</li>
+<li>description, tags, signature</li>
+<li>关联 run_id, metrics, params</li>
+</ul>
+<p><strong>审核业务规范</strong>：</p>
+<ul>
+<li>Production 模型不允许直接覆盖</li>
+<li>Production → Archived 保留至少 30 天</li>
+<li>上线必须通过 Staging A/B 阶段</li>
+</ul>
+<hr/>
+<h2>6. 训练流水线（推荐 Metaflow）</h2>
+<pre><code class="language-python">from metaflow import FlowSpec, step
+
+class AuditTrainFlow(FlowSpec):
+    @step
+    def start(self):
+        self.data = load_audit_data()
+        self.next(self.preprocess)
+    
+    @step
+    def preprocess(self):
+        self.train_set, self.val_set = split_and_clean(self.data)
+        self.next(self.train)
+    
+    @step
+    def train(self):
+        self.model = lora_finetune(self.train_set)
+        self.next(self.evaluate)
+    
+    @step
+    def evaluate(self):
+        self.metrics = eval_model(self.model, self.val_set)
+        self.next(self.register)
+    
+    @step
+    def register(self):
+        if self.metrics["f1"] &gt; 0.90:
+            mlflow.register_model(...)
+        self.next(self.end)
+    
+    @step
+    def end(self):
+        print("done")
+</code></pre>
+<hr/>
+<h2>7. CI/CD for ML</h2>
+<h3>7.1 触发条件</h3>
+<ul>
+<li>Code 变更 → 跑单测 + 小数据训练</li>
+<li>Data 变更 → 重训 + 评估 + 报告</li>
+<li>模型评估通过 → 自动推到 Staging</li>
+<li>人工 approve → 推到 Production</li>
+</ul>
+<h3>7.2 GitHub Actions 示例</h3>
+<pre><code class="language-yaml">name: Audit Model CI
+on:
+  push:
+    paths: ["scripts/train_*.py", "data/labels.jsonl"]
+jobs:
+  train-and-eval:
+    runs-on: gpu-runner
+    steps:
+      - uses: actions/checkout@v4
+      - run: dvc pull
+      - run: python scripts/train_qwen3guard.py
+      - run: python scripts/eval.py --threshold 0.90
+      - if: success()
+        run: mlflow models register
+</code></pre>
+<hr/>
+<h2>8. 模型监控（Production）</h2>
+<h3>8.1 必监控指标</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>指标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>服务健康</strong></td>
+<td>QPS / 延迟 / 错误率</td>
+</tr>
+<tr>
+<td><strong>资源</strong></td>
+<td>GPU 利用率 / 显存 / 温度</td>
+</tr>
+<tr>
+<td><strong>业务质量</strong></td>
+<td>准确率 / 召回 / 误报率</td>
+</tr>
+<tr>
+<td><strong>数据漂移</strong></td>
+<td>输入分布 KL 散度</td>
+</tr>
+<tr>
+<td><strong>预测漂移</strong></td>
+<td>输出分布 KL 散度</td>
+</tr>
+<tr>
+<td><strong>公平性</strong></td>
+<td>各类别 P/R 是否均衡</td>
+</tr>
+</tbody>
+</table>
+<h3>8.2 工具</h3>
+<ul>
+<li><strong>Prometheus + Grafana</strong> — 服务指标</li>
+<li><strong>Evidently AI</strong> — 数据/概念漂移</li>
+<li><strong>NannyML</strong> — 性能下降归因</li>
+<li>自建评测集 + 每日定时跑分</li>
+</ul>
+<p>参考 <a href="#/wiki-audit-monitoring-alerting">audit-monitoring-alerting</a>。</p>
+<hr/>
+<h2>9. A/B 测试与灰度</h2>
+<p>参考 <a href="#/wiki-audit-ab-testing">audit-ab-testing</a>，关键流程：</p>
+<pre><code>新模型 → Staging 离线评估 →
+     → 灰度 1%（影子模式，不出结果）→
+     → 灰度 5%（出结果，对比）→
+     → 灰度 25% / 50% / 100%
+     → Production
+</code></pre>
+<p><strong>护栏指标</strong>：任意一项触发 → 自动回滚</p>
+<ul>
+<li>准确率下降 &gt; 2pp</li>
+<li>误报率上升 &gt; 5%</li>
+<li>延迟 P99 上升 &gt; 50%</li>
+</ul>
+<hr/>
+<h2>10. 审核业务 MLOps 落地路径</h2>
+<pre><code>Phase 1（1 月）：基础设施
+  - 部署 MLflow（实验 + 注册）
+  - 部署 DVC（数据版本）
+  - 部署 Prometheus/Grafana
+  
+Phase 2（1 月）：训练流水线
+  - Metaflow 编排训练
+  - GitHub Actions 触发
+  - 评估 → 自动入库
+  
+Phase 3（1 月）：监控 + A/B
+  - Evidently 漂移检测
+  - 灰度发布平台
+  - 自动回滚
+  
+Phase 4（持续）：数据飞轮
+  - 人审数据自动回流
+  - 周级触发增量训练
+  - 月度模型大版本发布
+</code></pre>
+<hr/>
+<h2>11. 模型回滚机制（生产红线）</h2>
+<pre><code class="language-python"># 模型版本路由（特征开关）
+if get_feature_flag("audit_model_version") == "v3":
+    model = mlflow.pyfunc.load("models:/audit/v3")
+elif get_feature_flag("audit_model_version") == "v2":
+    model = mlflow.pyfunc.load("models:/audit/v2")
+</code></pre>
+<p><strong>触发回滚</strong>：</p>
+<ul>
+<li>监控指标越界</li>
+<li>人工应急按钮</li>
+<li>客诉激增</li>
+<li>一键秒级切回上一版</li>
+</ul>
+<hr/>
+<h2>12. 成本管理</h2>
+<table>
+<thead>
+<tr>
+<th>优化点</th>
+<th>措施</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>训练成本</strong></td>
+<td>Spot GPU + 检查点恢复</td>
+</tr>
+<tr>
+<td><strong>推理成本</strong></td>
+<td>量化 / 蒸馏 / 缓存</td>
+</tr>
+<tr>
+<td><strong>存储成本</strong></td>
+<td>DVC 远程 + 旧 Run 归档</td>
+</tr>
+<tr>
+<td><strong>监控成本</strong></td>
+<td>采样监控 + 长周期下采样</td>
+</tr>
+</tbody>
+</table>
+<p>参考 <a href="#/wiki-audit-cost-roi">audit-cost-roi</a>。</p>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>从 MLflow 起步</strong>：实验 + 模型注册一站搞定</li>
+<li><strong>数据 ≠ 代码</strong>，必须 DVC 单独版本化</li>
+<li><strong>训练流水线必须可重跑</strong>（同代码 + 同数据 = 同模型）</li>
+<li><strong>生产模型必备</strong>：监控 / A/B / 回滚机制</li>
+<li><strong>审核业务 MLOps</strong>：MLflow + DVC + Metaflow + Prometheus 是黄金组合</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-inference-engines">llm-inference-engines</a> — 推理引擎</li>
+<li><a href="#/wiki-audit-monitoring-alerting">audit-monitoring-alerting</a> — 监控告警</li>
+<li><a href="#/wiki-audit-ab-testing">audit-ab-testing</a> — A/B 测试</li>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> — 评估驱动开发</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> — 数据飞轮</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>MLflow / W&amp;B / DVC 官方文档</li>
+
+</ul>

@@ -1,0 +1,77 @@
+{
+  "id": "wiki-policy-conditioned-moderation",
+  "kind": "wiki",
+  "title": "审核规则变更后的判例检索与配对评测",
+  "group": "06 检索与规则更新",
+  "slug": "policy-conditioned-moderation",
+  "desc": "用同一输入检验新旧规则、检索判例和人工标签是否一致。",
+  "tags": "内容审核 多模态 评测 RAG",
+  "links": [
+    "wiki-evaluation-metrics",
+    "wiki-audit-data-labeling",
+    "wiki-audit-confidence-routing",
+    "wiki-multimodal-rag",
+    "wiki-ai-landscape-2026-h2",
+    "wiki-moderation-2026-09",
+    "wiki-moderation-2026-11"
+  ],
+  "order": 348
+}
+---
+<h2>概述</h2>
+<p>当两版规则对同一内容给出不同结论，单看总体 F1 很难发现模型沿用了旧尺度。可以用同一批样本同时检验规则理解、判例检索与最终处置。</p>
+<h2>详细内容</h2>
+<h3>从三项研究看审核链路</h3>
+<table>
+<thead>
+<tr>
+<th>研究</th>
+<th>怎么做</th>
+<th>能回答的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DECO（9 月）</td>
+<td>同一输入分别按不同准则判断，对照由因素评分和预设规则派生、经抽样人工验证的准则标签</td>
+<td>模型是否随准则正确改变判定，也能在结论应当相同时维持一致？</td>
+</tr>
+<tr>
+<td>ModerationBench（9 月）</td>
+<td>在 4,000 条人工标注的 Bluesky 帖子上比较规则指令和判例示范</td>
+<td>在同一批图文上，两种输入方式的差异有多大？两种方法的最佳结果接近。</td>
+</tr>
+<tr>
+<td>CaseLaw（11 月）</td>
+<td>先训练并冻结 NoteCap，再检索语义相近的判例，对邻居标签进行阈值投票</td>
+<td>仅更新判例标签及映射后，系统能否跟随新规则？作者在 MFO-RedNotes 与 CoPro 上评估。</td>
+</tr>
+</tbody>
+</table>
+<h3>一次网文审核回放可以怎样做</h3>
+<p>假设新版平台规则允许角色对白引用某个词，仍限制以该词定向辱骂用户。给同一段文本保存旧版和新版的人工结论、规则编号及支持判定的上下文。测试集按作品分组，与检索库隔离，避免检索到同一章节的副本。</p>
+<p>在冻结的测试集上分别运行规则提示、规则加判例和现行系统。分别报告「应改变」和「应保持」两组中两版都判对的比例，并在后一组记录无故翻转次数。把样本数和分母列在结果旁。两版都判成同一个错误标签，也要计入错误。</p>
+<p>若模型仍按旧标准判定，先看命中的判例版本，再查例外条款和上下文是否进入了输入。判例标签互相冲突或证据不足时，记录分歧并提交人工复核。此流程是针对本库业务的评测设计。</p>
+<h3>两版同时判对，才算一对成功</h3>
+<p>教学回放中，设有 60 对参考标签相同、40 对参考标签不同。模型在前一组两次均正确 54 对，后一组仅 8 对。配对正确率分别为 90% 和 20%，合在一起的 62% 看不出模型主要错在规则切换。再把这 32 对失败样本按“一侧沿用旧标签”“两侧判断都反了”“缺少解释条款所需的上下文”复盘，才能决定应修改条款提示、取证还是判例库。三类归因需要回看逐条预测和输入。</p>
+<p>DECO 用派生参考标签，ModerationBench 用审核者对图文帖的判断，CaseLaw 在已建的案例库上验证策略适配。使用自有数据时可安排两人独立标注新旧条款，并留存裁决前的分歧。若新条款本身含糊，先形成可复核的例外说明，再测同一批边界样本。DECO 的参考标签与配对分母 ModerationBench 的四种抽样与人工参照 CaseLaw 的判例结构、阈值和弃权</p>
+<h2>关键要点</h2>
+<p>研究结论限于各自的数据集。生产选型还需在本地章节、评论、封面等样本上分别比较误报、漏报与复核负担。</p>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-09">9 月审核专题</a> · <a href="#/wiki-moderation-2026-11">11 月审核专题</a></p>
+<p><a href="#/wiki-evaluation-metrics">evaluation-metrics</a> · <a href="#/wiki-audit-data-labeling">audit-data-labeling</a> · <a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> · <a href="#/wiki-multimodal-rag">multimodal-rag</a> · <a href="#/wiki-ai-landscape-2026-h2">ai-landscape-2026-h2</a></p>
+<h2>来源</h2>
+<ul>
+<li><p>参考资料：DECO 的参考标签与配对分母</p>
+</li>
+<li><p>参考资料：ModerationBench 的四种抽样与人工参照</p>
+</li>
+<li><p>参考资料：CaseLaw 的判例结构、阈值和弃权</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+</ul>

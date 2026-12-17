@@ -1,0 +1,461 @@
+{
+  "id": "wiki-audit-monitoring-alerting",
+  "kind": "wiki",
+  "title": "审核监控告警体系",
+  "group": "10 审核系统与运营",
+  "slug": "audit-monitoring-alerting",
+  "desc": "三层指标/Prometheus/Grafana/三级告警/企微通知",
+  "tags": "内容审核",
+  "links": [
+    "wiki-three-layer-architecture",
+    "wiki-audit-harness-pattern",
+    "wiki-audit-multi-role-review",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-data-strategy",
+    "wiki-audit-metric-denominators",
+    "wiki-three-model-cascade",
+    "wiki-audit-deployment-guide",
+    "wiki-audit-compliance-framework",
+    "wiki-audit-ab-testing"
+  ],
+  "order": 407
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>审核系统线上运行的可观测性体系：指标采集（Prometheus）→ 可视化（Grafana）→ 告警（AlertManager / 企业微信）。覆盖三个维度：<strong>业务效果</strong>（漏审率/误杀率）、<strong>系统性能</strong>（延迟/吞吐）、<strong>资源健康</strong>（GPU/内存/队列）。</p>
+<p>核心原则：<strong>没有监控的线上审核系统等于盲飞</strong>——你不知道模型是否在正常工作、漏审率是否在上升、GPU 是否快满了。</p>
+<h2>详细内容</h2>
+<h3>指标核对</h3>
+<p>告警示例中的 5% 是演示阈值。上线核对时先确认指标分母、抽样率、最小有效样本量与时间窗。百分数值 5 对应比例值 0.05。仅抽检放行池时，应展示放行抽检违规率。算例见 <a href="#/wiki-audit-metric-denominators">审核指标口径与人审流量核对</a>。</p>
+<h2>一、监控指标体系</h2>
+<h3>1.1 三层指标架构</h3>
+<pre><code>L1 — 业务效果指标（最核心，看审核效果好不好）
+├── 入审率（当前 ~35%，目标 20-25%）
+├── AI 直通率（高置信度直接通过的比例）
+├── AI 修改建议采纳率（当前 ~35%，目标 &gt;60%）
+├── 各类违规命中量和趋势
+├── 漏审率（通过质检采样计算）
+└── 误杀率（正常内容被判违规的比例）
+
+L2 — 系统性能指标（看系统跑得快不快）
+├── 审核延迟 P50/P95/P99（各模型分别统计）
+├── 审核吞吐量（QPS/TPS）
+├── 队列积压量
+├── 降级触发频率
+└── 错误率（超时/OOM/JSON解析失败）
+
+L3 — 资源健康指标（看资源够不够用）
+├── GPU 利用率和显存占用
+├── CPU / 内存使用率
+├── 模型加载状态
+└── 磁盘 I/O（日志/审计记录写入）
+</code></pre>
+<h3>1.2 核心指标定义</h3>
+<h4>业务效果指标</h4>
+<pre><code class="language-python"># Prometheus 指标定义（Python FastAPI 审核微服务）
+from prometheus_client import Counter, Histogram, Gauge
+
+# 审核总量
+audit_total = Counter(
+    'audit_total_count', 
+    'Total audit requests',
+    ['content_type', 'model']  # 按内容类型和模型区分
+)
+
+# 审核结果分布
+audit_result = Counter(
+    'audit_result_count',
+    'Audit results by category and risk level',
+    ['category', 'risk_level']
+)
+
+# 审核路径分布
+audit_path = Counter(
+    'audit_review_path_count',
+    'Audit review path distribution',
+    ['path']  # direct / llm_confirmed / human_needed
+)
+
+# 入审率（需要人工介入的比例）
+# 计算：human_needed / total * 100%
+audit_human_rate = Gauge(
+    'audit_human_review_rate',
+    'Percentage of audits requiring human review'
+)
+
+# AI 建议采纳率
+audit_suggestion_accepted = Counter(
+    'audit_suggestion_accepted_total',
+    'AI modification suggestions accepted by human reviewers'
+)
+audit_suggestion_total = Counter(
+    'audit_suggestion_total',
+    'Total AI modification suggestions'
+)
+</code></pre>
+<h4>系统性能指标</h4>
+<pre><code class="language-python"># 审核延迟（按模型分桶统计）
+audit_latency = Histogram(
+    'audit_latency_seconds',
+    'Audit processing latency',
+    ['model'],  # roberta / guard_4b / qwen3_8b
+    buckets=[0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 30]
+)
+
+# 队列积压
+audit_queue_size = Gauge(
+    'audit_queue_pending_size',
+    'Number of pending audit requests in queue'
+)
+
+# 降级触发
+audit_degrade = Counter(
+    'audit_degrade_count',
+    'Degradation trigger count',
+    ['level']  # L1 / L2 / L3
+)
+
+# 错误计数
+audit_error = Counter(
+    'audit_error_count',
+    'Audit errors',
+    ['type']  # timeout / oom / json_parse / model_unavailable
+)
+</code></pre>
+<h4>资源健康指标</h4>
+<pre><code class="language-python"># GPU 指标（通过 nvidia-smi 或 pynvml 采集）
+gpu_utilization = Gauge(
+    'gpu_utilization_percent',
+    'GPU utilization percentage',
+    ['gpu_id']
+)
+
+gpu_memory_used = Gauge(
+    'gpu_memory_used_bytes',
+    'GPU memory used',
+    ['gpu_id']
+)
+
+# 模型健康状态
+model_loaded = Gauge(
+    'model_loaded_status',
+    'Model loaded status (1=loaded, 0=not loaded)',
+    ['model_name']
+)
+</code></pre>
+<h3>1.3 指标埋点示例</h3>
+<pre><code class="language-python">import time
+from contextlib import contextmanager
+
+@contextmanager
+def track_audit(model_name: str, content_type: str):
+    """审核指标埋点上下文管理器"""
+    start = time.time()
+    try:
+        yield
+        latency = time.time() - start
+        audit_total.labels(content_type=content_type, model=model_name).inc()
+        audit_latency.labels(model=model_name).observe(latency)
+    except TimeoutError:
+        audit_error.labels(type="timeout").inc()
+        raise
+    except MemoryError:
+        audit_error.labels(type="oom").inc()
+        raise
+    except Exception as e:
+        audit_error.labels(type="unknown").inc()
+        raise
+
+# 使用
+def audit_text(text: str):
+    model = select_model(text)
+    with track_audit(model_name=model.name, content_type=classify_type(text)):
+        result = model.predict(text)
+        audit_result.labels(
+            category=result["category"], 
+            risk_level=result["risk_level"]
+        ).inc()
+        audit_path.labels(path=result["review_path"]).inc()
+        return result
+</code></pre>
+<h2>二、Grafana 看板设计</h2>
+<h3>2.1 运营日报看板</h3>
+<pre><code>┌─────────────────────────────────────────────────────────┐
+│  审核运营日报                                2026-04-25  │
+├─────────────┬──────────────┬──────────────┬─────────────┤
+│ 日审核总量   │  AI 直通率    │  人工审核率   │  漏审率     │
+│  1,234,567  │    72.3%     │    8.5%      │   2.1%     │
+│  ↑12% vs昨日 │  ↑3.2%       │  ↓1.8%       │  ↓0.3%     │
+├─────────────┴──────────────┴──────────────┴─────────────┤
+│                                                         │
+│  违规类型分布（今日 Top 5）                               │
+│  ████████████████████  广告引流     45%                  │
+│  ██████████████        色情低俗     28%                  │
+│  ████████              暴力血腥     12%                  │
+│  █████                 歧视侮辱      8%                  │
+│  ███                   其他          7%                  │
+│                                                         │
+├─────────────────────────────────────────────────────────┤
+│  审核延迟趋势（24小时）                                   │
+│  P50: ──────────── 120ms                                │
+│  P95: ─────────────────── 2.5s                          │
+│  P99: ──────────────────────── 8.2s                     │
+├─────────────────────────────────────────────────────────┤
+│  管道流量分布                                            │
+│  RoBERTa: 65%  │  Guard-4B: 22%  │  8B: 5%  │ 人工: 8%  │
+└─────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>2.2 关键 Grafana 查询（PromQL）</h3>
+<pre><code class="language-promql"># 入审率（需要人工介入的比例）
+rate(audit_review_path_count{path="human_needed"}[5m]) 
+/ rate(audit_total_count[5m]) * 100
+
+# AI 直通率
+rate(audit_review_path_count{path="direct"}[5m]) 
+/ rate(audit_total_count[5m]) * 100
+
+# 各模型 P99 延迟
+histogram_quantile(0.99, rate(audit_latency_seconds_bucket[5m]))
+
+# 降级触发频率（每分钟）
+rate(audit_degrade_count[1m]) * 60
+
+# GPU 利用率
+avg(gpu_utilization_percent) by (gpu_id)
+
+# 错误率
+rate(audit_error_count[5m]) / rate(audit_total_count[5m]) * 100
+</code></pre>
+<h2>三、告警规则</h2>
+<h3>3.1 告警分级</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">级别</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">响应时间</th>
+<th style="text-align:left">通知方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>P0 — 紧急</strong></td>
+<td style="text-align:left">服务不可用或漏审率飙升</td>
+<td style="text-align:left">5 分钟内</td>
+<td style="text-align:left">电话 + 企微 + 邮件</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P1 — 重要</strong></td>
+<td style="text-align:left">性能严重下降或资源告急</td>
+<td style="text-align:left">30 分钟内</td>
+<td style="text-align:left">企微 + 邮件</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P2 — 提示</strong></td>
+<td style="text-align:left">指标异常趋势</td>
+<td style="text-align:left">4 小时内</td>
+<td style="text-align:left">企微</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 告警规则配置</h3>
+<pre><code class="language-yaml"># alertmanager_rules.yaml
+
+groups:
+  - name: audit_critical
+    rules:
+      # P0：审核服务全部不可用
+      - alert: AuditServiceDown
+        expr: up{job="audit-service"} == 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "审核服务不可用"
+          description: "审核服务已离线超过 1 分钟，所有内容将进入人工队列"
+
+      # P0：漏审率突增（&gt;5%）
+        # 通过质检采样计算的漏审率
+      - alert: HighMissRate
+        expr: audit_miss_rate_percent &gt; 5
+        for: 5m
+        labels:
+          severity: P0
+        annotations:
+          summary: "漏审率超过 5%"
+          description: "当前漏审率 {{ $value }}%，超过示例阈值 5%"
+
+  - name: audit_important
+    rules:
+      # P1：审核延迟 P99 超过阈值
+      - alert: HighAuditLatency
+        expr: histogram_quantile(0.99, rate(audit_latency_seconds_bucket{model="guard_4b"}[5m])) &gt; 10
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "Guard-4B 审核延迟过高"
+          description: "P99 延迟 {{ $value }}s，超过 10s 阈值"
+
+      # P1：降级频繁触发
+      - alert: FrequentDegradation
+        expr: rate(audit_degrade_count[5m]) * 60 &gt; 10
+        for: 3m
+        labels:
+          severity: P1
+        annotations:
+          summary: "降级触发过于频繁"
+          description: "降级触发频率 {{ $value }} 次/分钟"
+
+      # P1：GPU 利用率持续高位
+      - alert: HighGPUUtilization
+        expr: gpu_utilization_percent &gt; 90
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "GPU 利用率超过 90%"
+
+      # P1：人工审核积压过多
+      - alert: HumanReviewBacklog
+        expr: audit_queue_pending_size &gt; 1000
+        for: 10m
+        labels:
+          severity: P1
+        annotations:
+          summary: "人工审核积压超过 1000 条"
+
+  - name: audit_notice
+    rules:
+      # P2：入审率上升趋势
+      - alert: RisingHumanReviewRate
+        expr: audit_human_review_rate &gt; 15
+        for: 30m
+        labels:
+          severity: P2
+        annotations:
+          summary: "入审率上升至 {{ $value }}%"
+          description: "目标 &lt;10%，请检查模型是否过度敏感"
+
+      # P2：AI 建议采纳率下降
+      - alert: LowSuggestionAcceptance
+        expr: &gt;
+          rate(audit_suggestion_accepted_total[1h]) 
+          / rate(audit_suggestion_total[1h]) * 100 &lt; 30
+        for: 1h
+        labels:
+          severity: P2
+        annotations:
+          summary: "AI 修改建议采纳率低于 30%"
+</code></pre>
+<h3>3.3 企业微信告警通知</h3>
+<pre><code class="language-python">import requests
+from datetime import datetime
+
+class WeChatWorkAlert:
+    """企业微信告警通知"""
+    
+    def __init__(self, webhook_url: str):
+        self.webhook_url = webhook_url
+    
+    def send_alert(self, severity: str, title: str, 
+                   description: str, metrics: dict = None):
+        """发送告警到企业微信群"""
+        severity_emoji = {"P0": "🔴", "P1": "🟡", "P2": "🔵"}
+        
+        content = f"""{severity_emoji.get(severity, '⚪')} **{severity} 告警：{title}**
+
+&gt; {description}
+&gt; 时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"""
+        
+        if metrics:
+            content += "\n\n**关键指标：**"
+            for k, v in metrics.items():
+                content += f"\n- {k}: {v}"
+        
+        requests.post(self.webhook_url, json={
+            "msgtype": "markdown",
+            "markdown": {"content": content}
+        })
+</code></pre>
+<h2>四、日志与审计</h2>
+<h3>4.1 结构化日志</h3>
+<pre><code class="language-python">import structlog
+
+# 审核日志配置
+logger = structlog.get_logger("audit")
+
+def log_audit_result(request_id: str, text: str, result: dict, 
+                     model: str, latency_ms: float):
+    """记录结构化审核日志"""
+    logger.info(
+        "audit_completed",
+        request_id=request_id,
+        text_hash=hashlib.sha256(text.encode()).hexdigest(),
+        text_length=len(text),
+        category=result["category"],
+        risk_level=result["risk_level"],
+        confidence=result.get("confidence"),
+        review_path=result.get("review_path"),
+        model=model,
+        latency_ms=round(latency_ms, 1),
+    )
+</code></pre>
+<h3>4.2 审计追溯</h3>
+<pre><code>每条审核结果必须可追溯：
+
+审核记录 → text_hash + model_version + timestamp
+  ↓
+可以回答：
+  - 这条内容是哪个模型版本审核的？
+  - 用的什么审核规则？
+  - 当时的置信度是多少？
+  - 审核决策链路是怎样的？（直通 / LLM复核 / 人工）
+</code></pre>
+<h2>五、健康检查</h2>
+<pre><code class="language-python">from fastapi import FastAPI
+from datetime import datetime
+
+app = FastAPI()
+
+@app.get("/api/v1/audit/health")
+async def health_check():
+    """审核服务健康检查"""
+    checks = {
+        "roberta_loaded": check_model("roberta"),
+        "guard_loaded": check_model("guard_4b"),
+        "qwen8b_loaded": check_model("qwen3_8b"),
+        "gpu_available": check_gpu(),
+        "queue_healthy": audit_queue_size._value.get() &lt; 500,
+    }
+    
+    all_healthy = all(checks.values())
+    
+    return {
+        "status": "healthy" if all_healthy else "degraded",
+        "checks": checks,
+        "timestamp": datetime.now().isoformat(),
+        "version": "audit-service-v2.1"
+    }
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>监控三层架构</strong>：业务效果（漏审率）&gt; 系统性能（延迟）&gt; 资源健康（GPU）</li>
+<li><strong>漏审率是最核心的指标</strong>——所有其他指标都服务于"不漏审"这个目标</li>
+<li><strong>告警分级必须清晰</strong>——P0 电话叫人，P2 群里提醒，不要所有告警都一个级别</li>
+<li><strong>入审率和采纳率是运营抓手</strong>——入审率高说明模型过度敏感，采纳率低说明建议质量差</li>
+<li><strong>结构化日志 + 审计追溯</strong>是合规要求——每条审核结果必须可追溯</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 被监控的目标系统</li>
+<li><a href="#/wiki-audit-deployment-guide">audit-deployment-guide</a> — 部署时的监控集成</li>
+<li><a href="#/wiki-audit-multi-role-review">audit-multi-role-review</a> — 后端工程师角色提出的监控需求</li>
+<li><a href="#/wiki-audit-compliance-framework">audit-compliance-framework</a> — 合规要求的审计追溯</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><a href="#/wiki-audit-ab-testing">audit-ab-testing</a></li>
+</ul>

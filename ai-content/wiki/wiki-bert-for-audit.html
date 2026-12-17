@@ -1,0 +1,444 @@
+{
+  "id": "wiki-bert-for-audit",
+  "kind": "wiki",
+  "title": "BERT 在审核中的应用",
+  "group": "05 文本审核模型",
+  "slug": "bert-for-audit",
+  "desc": "BERT/RoBERTa 理论基础、6 阶段学习路线",
+  "tags": "BERT RoBERTa 预训练 微调 文本分类 内容审核 入门",
+  "links": [
+    "wiki-attention-mechanism",
+    "wiki-embedding-and-encoding",
+    "wiki-fastapi-audit-service",
+    "wiki-model-formats-gguf-onnx",
+    "wiki-pretraining-pipeline",
+    "wiki-roberta-short-text",
+    "wiki-roberta-training-handbook",
+    "wiki-transformer-architecture"
+  ],
+  "order": 325
+}
+---
+<h2>概述</h2>
+<p>BERT（Bidirectional Encoder Representations from Transformers）是 Google 2018 年发布的<strong>双向预训练语言模型</strong>，至今仍是文本分类任务的工业界标准。在审核场景中，BERT/RoBERTa 作为短文本快筛层（&lt;10ms），是三模型级联的第一层。本文是面向 Java 后端开发者的 BERT 从零学习指南，覆盖 6 个阶段、4-8 周从理解到部署。</p>
+<h2>一句话理解 BERT</h2>
+<blockquote>
+<p><strong>BERT = 读过海量文本的"语言理解大师"，你只需要教它做具体任务就行。</strong></p>
+</blockquote>
+<pre><code>传统做法（从零训练）：
+  原始文本 → 手动提取特征（关键词/正则/TF-IDF）→ 训练分类器 → 预测
+  问题：特征工程累死人，效果还一般
+
+BERT 做法（预训练 + 微调）：
+  海量文本 → [谷歌已经帮你做了] → BERT 预训练模型
+                                          ↓
+  你的审核数据 → 微调 BERT → 直接预测（F1 可达 0.85-0.95）
+  优势：省时省力，效果碾压传统方法
+</code></pre>
+<h2>BERT 名字拆解</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">单词</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">对应知识库页面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>B</strong>idirectional</td>
+<td style="text-align:left">双向——同时看上文和下文理解一个词</td>
+<td style="text-align:left"><a href="#/wiki-attention-mechanism">attention-mechanism</a> 中的 Self-Attention</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>E</strong>ncoder</td>
+<td style="text-align:left">编码器——把文字转成数字向量</td>
+<td style="text-align:left"><a href="#/wiki-transformer-architecture">transformer-architecture</a> 中的 Encoder-only</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>R</strong>epresentations</td>
+<td style="text-align:left">表征——数字向量能代表文字含义</td>
+<td style="text-align:left"><a href="#/wiki-embedding-and-encoding">embedding-and-encoding</a></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>T</strong>ransformers</td>
+<td style="text-align:left">Transformer 架构</td>
+<td style="text-align:left"><a href="#/wiki-transformer-architecture">transformer-architecture</a></td>
+</tr>
+</tbody>
+</table>
+<h2>BERT 与你的审核工作的关系</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">审核场景</th>
+<th style="text-align:left">传统做法</th>
+<th style="text-align:left">BERT 做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">违规内容检测</td>
+<td style="text-align:left">关键词匹配 + 正则</td>
+<td style="text-align:left">理解语义，识别隐晦表达（"加V"="加微信"）</td>
+</tr>
+<tr>
+<td style="text-align:left">内容分类（16类）</td>
+<td style="text-align:left">规则引擎</td>
+<td style="text-align:left">自动学习分类边界，F1 &gt; 0.85</td>
+</tr>
+<tr>
+<td style="text-align:left">相似文本检测</td>
+<td style="text-align:left">编辑距离/TF-IDF</td>
+<td style="text-align:left">语义级相似度（[CLS] 向量余弦相似度）</td>
+</tr>
+<tr>
+<td style="text-align:left">意图识别</td>
+<td style="text-align:left">模板匹配</td>
+<td style="text-align:left">理解用户真实意图（"杀人"在仙侠 vs 现实）</td>
+</tr>
+</tbody>
+</table>
+<h2>学习路线图（6 阶段 / 4-8 周）</h2>
+<pre><code>第0阶段：前置知识补充（3-5天）
+  ↓ Python基础 + ML基本概念 + 环境准备
+第1阶段：理解 BERT 是什么（2-3天）
+  ↓ 名字拆解 + 预训练范式 + BERT 家族
+第2阶段：动手跑通第一个示例（2-3天）
+  ↓ 10行代码情感分析 + 中文 BERT + Embedding 提取
+第3阶段：深入理解原理（5-7天）
+  ↓ Transformer + Self-Attention + MLM + NSP + 输入格式
+第4阶段：微调实战（7-10天）  ★ 最重要
+  ↓ 内容审核文本分类 + 训练+评估+调优
+第5阶段：工程化部署（5-7天）
+  ↓ ONNX导出 + FastAPI服务 + Docker + 监控
+第6阶段：进阶扩展（持续）
+  ↓ RoBERTa + Focal Loss + FGM + 蒸馏
+</code></pre>
+<h2>第 0 阶段：前置知识（3-5 天）</h2>
+<h3>必备 ML 概念速查</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">概念</th>
+<th style="text-align:left">一句话解释</th>
+<th style="text-align:left">类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>模型</strong></td>
+<td style="text-align:left">一个从数据中学到规律的函数</td>
+<td style="text-align:left">有经验的审核员</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>训练</strong></td>
+<td style="text-align:left">用大量数据教模型学规律</td>
+<td style="text-align:left">新员工入职培训</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>微调</strong></td>
+<td style="text-align:left">在已训练好的模型上用少量数据调整</td>
+<td style="text-align:left">老员工转岗到新业务线</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>损失函数</strong></td>
+<td style="text-align:left">衡量模型猜得准不准</td>
+<td style="text-align:left">审核员的出错率</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>过拟合</strong></td>
+<td style="text-align:left">模型记住了训练数据，碰到新数据就不行</td>
+<td style="text-align:left">只会做原题，换说法就不会了</td>
+</tr>
+</tbody>
+</table>
+<h3>环境准备</h3>
+<pre><code class="language-bash">conda create -n bert_study python=3.10 -y
+conda activate bert_study
+pip install torch torchvision torchaudio
+pip install transformers datasets tokenizers accelerate
+pip install jupyter pandas scikit-learn matplotlib tqdm
+python -c "import torch; import transformers; print('OK!')"
+</code></pre>
+<h2>第 2 阶段：10 行代码跑通 BERT</h2>
+<h3>英文情感分析</h3>
+<pre><code class="language-python">from transformers import pipeline
+classifier = pipeline("sentiment-analysis")
+result = classifier("I love this movie!")
+print(result)  # [{'label': 'POSITIVE', 'score': 0.9998}]
+</code></pre>
+<h3>中文 BERT 文本分类</h3>
+<pre><code class="language-python">from transformers import pipeline
+classifier = pipeline("sentiment-analysis", 
+    model="uer/roberta-base-finetuned-jd-binary-chinese")
+result = classifier("这个商品非常好用，强烈推荐！")
+print(result)  # [{'label': 'positive', 'score': 0.99}]
+</code></pre>
+<h3>提取文本 Embedding（BERT 最核心的能力）</h3>
+<pre><code class="language-python">from transformers import AutoTokenizer, AutoModel
+import torch
+
+tokenizer = AutoTokenizer.from_pretrained("bert-base-chinese")
+model = AutoModel.from_pretrained("bert-base-chinese")
+
+text = "内容审核是互联网平台的重要环节"
+inputs = tokenizer(text, return_tensors="pt", padding=True, truncation=True)
+
+with torch.no_grad():
+    outputs = model(**inputs)
+
+# [CLS] token 的向量 = 整句话的语义表示（768 维）
+sentence_embedding = outputs.last_hidden_state[0][0]
+print(f"向量维度: {sentence_embedding.shape}")  # torch.Size([768])
+</code></pre>
+<h2>第 3 阶段：BERT 预训练原理</h2>
+<h3>任务 1：MLM（遮盖语言模型）——完形填空</h3>
+<pre><code>原始句子: "内容审核是互联网平台的重要环节"
+遮盖后:   "内容审核是互联网[MASK]的重要环节"
+BERT学会: 预测 [MASK] = "平台"
+→ 通过猜词，BERT 学会了词与词之间的语义关系
+</code></pre>
+<h3>任务 2：NSP（下一句预测）</h3>
+<pre><code>句子A: "今天天气不错"
+句子B: "适合出去散步"  → IsNext ✅
+句子B: "股票大跌了"    → NotNext ❌
+→ BERT 学会了句子间的逻辑关系
+</code></pre>
+<h3>BERT 输入格式</h3>
+<pre><code>单句: [CLS] 这 是 一 个 句 子 [SEP]
+句对: [CLS] 句 子 A [SEP] 句 子 B [SEP]
+
+特殊 Token:
+  [CLS] — 句子的"摘要"，分类任务取这个向量
+  [SEP] — 分隔符
+  [MASK] — 预训练时的遮盖位置
+  [PAD] — 填充，对齐不同长度的句子
+</code></pre>
+<h2>BERT 模型家族对比</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">层数</th>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">特点</th>
+<th style="text-align:left">审核推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">bert-base-chinese</td>
+<td style="text-align:left">12</td>
+<td style="text-align:left">768</td>
+<td style="text-align:left">110M</td>
+<td style="text-align:left">谷歌原版中文</td>
+<td style="text-align:left">⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>hfl/chinese-roberta-wwm-ext</strong></td>
+<td style="text-align:left">12</td>
+<td style="text-align:left">768</td>
+<td style="text-align:left">110M</td>
+<td style="text-align:left">全词遮盖+更多数据</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">hfl/chinese-bert-wwm-ext</td>
+<td style="text-align:left">12</td>
+<td style="text-align:left">768</td>
+<td style="text-align:left">110M</td>
+<td style="text-align:left">全词遮盖</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">ERNIE 3.0</td>
+<td style="text-align:left">12</td>
+<td style="text-align:left">768</td>
+<td style="text-align:left">118M</td>
+<td style="text-align:left">百度出品，实体增强</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">MacBERT</td>
+<td style="text-align:left">12</td>
+<td style="text-align:left">768</td>
+<td style="text-align:left">102M</td>
+<td style="text-align:left">对抗鲁棒性好</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">DistilBERT</td>
+<td style="text-align:left">6</td>
+<td style="text-align:left">768</td>
+<td style="text-align:left">66M</td>
+<td style="text-align:left">蒸馏版，速度快一倍</td>
+<td style="text-align:left">⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left">ALBERT</td>
+<td style="text-align:left">12</td>
+<td style="text-align:left">768</td>
+<td style="text-align:left">12M</td>
+<td style="text-align:left">参数共享，极轻量</td>
+<td style="text-align:left">⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核首选</strong>：<code>hfl/chinese-roberta-wwm-ext</code>——中文预训练最充分，工业验证最多。这就是知识库中 <a href="#/wiki-roberta-short-text">roberta-short-text</a> 使用的模型。</p>
+<h2>BERT vs RoBERTa 的区别</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">BERT</th>
+<th style="text-align:left">RoBERTa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">预训练数据</td>
+<td style="text-align:left">16GB（BookCorpus+Wikipedia）</td>
+<td style="text-align:left"><strong>160GB</strong>（10 倍数据量）</td>
+</tr>
+<tr>
+<td style="text-align:left">遮盖策略</td>
+<td style="text-align:left">静态遮盖（同一位置）</td>
+<td style="text-align:left"><strong>动态遮盖</strong>（每次不同）</td>
+</tr>
+<tr>
+<td style="text-align:left">NSP 任务</td>
+<td style="text-align:left">有（下一句预测）</td>
+<td style="text-align:left"><strong>去掉了</strong>（实验证明没用）</td>
+</tr>
+<tr>
+<td style="text-align:left">batch_size</td>
+<td style="text-align:left">256</td>
+<td style="text-align:left"><strong>8192</strong>（更大 batch 效果更好）</td>
+</tr>
+<tr>
+<td style="text-align:left">训练时间</td>
+<td style="text-align:left">4 天 × 4 TPU</td>
+<td style="text-align:left"><strong>1 天 × 1024 GPU</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">效果</td>
+<td style="text-align:left">基线</td>
+<td style="text-align:left"><strong>所有下游任务全面超越 BERT</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>一句话</strong>：RoBERTa = BERT 的"满配版"，同样的架构但训练更充分。审核场景用 RoBERTa 无脑替代 BERT。</p>
+<h2>第 4 阶段：微调实战（内容审核分类）</h2>
+<pre><code class="language-python">"""中文内容审核文本分类 — 完整训练代码框架"""
+from transformers import BertForSequenceClassification, BertTokenizer
+from torch.utils.data import DataLoader, Dataset
+import torch
+
+# 1. 加载预训练模型 + 分类头
+model = BertForSequenceClassification.from_pretrained(
+    "hfl/chinese-roberta-wwm-ext",
+    num_labels=16  # 16 类审核标签
+)
+
+# 2. 分词
+tokenizer = BertTokenizer.from_pretrained("hfl/chinese-roberta-wwm-ext")
+
+# 3. 训练配置
+optimizer = torch.optim.AdamW(model.parameters(), lr=3e-5, weight_decay=0.01)
+
+# 4. 训练循环（简化版，完整版见 roberta-training-handbook）
+for epoch in range(10):
+    model.train()
+    for batch in train_loader:
+        outputs = model(**batch)
+        loss = outputs.loss
+        loss.backward()
+        optimizer.step()
+        optimizer.zero_grad()
+</code></pre>
+<p><strong>完整的 10 步实操指南</strong>请看 <a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a>，包含 Focal Loss、FGM 对抗训练、ONNX 导出等生产级细节。</p>
+<h2>第 5 阶段：工程化部署</h2>
+<pre><code>训练完的模型 → SafeTensors 格式
+    │
+    ├── ONNX 导出（推理速度 ↑ 2-5 倍）→ ONNX Runtime 推理
+    │
+    └── FastAPI 微服务 → Spring Boot 调用（HTTP）
+         │
+         └── Docker 容器化 → K8s 部署
+</code></pre>
+<p>详见 <a href="#/wiki-model-formats-gguf-onnx">model-formats-gguf-onnx</a>（格式对比）和 <a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a>（服务开发）。</p>
+<h2>常见问题</h2>
+<h3>Q: 学了 BERT 过时了吗？</h3>
+<p><strong>A: 没有。</strong> 原因：</p>
+<ol>
+<li>BERT 的微调范式至今仍是工业界主流（LLM 推理成本太高）</li>
+<li>理解 BERT = 理解 Transformer = 理解所有现代 AI 模型的基础</li>
+<li>审核/分类等任务，BERT 级别模型的性价比远超大模型</li>
+</ol>
+<h3>Q: BERT 和 GPT/Qwen 是什么关系？</h3>
+<p><strong>A:</strong> 都基于 Transformer，但架构不同：</p>
+<ul>
+<li>BERT = <strong>Encoder</strong>（双向理解）→ 擅长分类、匹配</li>
+<li>GPT/Qwen = <strong>Decoder</strong>（单向生成）→ 擅长生成、对话</li>
+<li>审核系统两种都需要：BERT 做快筛，Qwen 做深度审核</li>
+</ul>
+<h3>Q: 选哪个中文预训练模型？</h3>
+<p><strong>A:</strong> 推荐 <code>hfl/chinese-roberta-wwm-ext</code>（效果最好）或 <code>ERNIE 3.0-base</code>（百度语义增强）。不推荐用 <code>bert-base-chinese</code>（效果不如前两者）。</p>
+<h2>关键要点</h2>
+<ol>
+<li><strong>BERT 是 Encoder-only 模型</strong>——双向看全文，天生适合分类（审核快筛）</li>
+<li><strong>预训练 + 微调是核心范式</strong>——不需要从零训练，用别人训好的模型做微调</li>
+<li><strong>RoBERTa 无脑替代 BERT</strong>——更多数据、动态遮盖、去掉 NSP，全面更优</li>
+<li><strong>审核场景 BERT/RoBERTa 仍是最优选</strong>——&lt;10ms 推理、F1&gt;0.85、成本极低</li>
+<li><strong>完整实操看 <a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a></strong>——从数据导出到 ONNX 部署的 10 步指南</li>
+</ol>
+<h2>推荐学习资源</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">资源</th>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><a href="http://jalammar.github.io/illustrated-bert/" rel="noopener noreferrer" target="_blank">The Illustrated BERT</a></td>
+<td style="text-align:left">博客</td>
+<td style="text-align:left"><strong>必读</strong>，全图解，零公式</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="http://jalammar.github.io/illustrated-transformer/" rel="noopener noreferrer" target="_blank">The Illustrated Transformer</a></td>
+<td style="text-align:left">博客</td>
+<td style="text-align:left"><strong>必读</strong>，理解 BERT 的基础</td>
+</tr>
+<tr>
+<td style="text-align:left">李宏毅 2021 ML 课程 BERT 章节</td>
+<td style="text-align:left">视频</td>
+<td style="text-align:left">B 站搜"李宏毅 BERT"</td>
+</tr>
+<tr>
+<td style="text-align:left">3Blue1Brown 神经网络系列</td>
+<td style="text-align:left">视频</td>
+<td style="text-align:left">4 集×20min，直觉理解</td>
+</tr>
+<tr>
+<td style="text-align:left">《动手学深度学习》2-5 章</td>
+<td style="text-align:left">书</td>
+<td style="text-align:left">zh.d2l.ai</td>
+</tr>
+</tbody>
+</table>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> — RoBERTa 在审核系统中的具体应用</li>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> — 从零到部署的完整实操手册</li>
+<li><a href="#/wiki-transformer-architecture">transformer-architecture</a> — BERT 的底层架构</li>
+<li><a href="#/wiki-pretraining-pipeline">pretraining-pipeline</a> — MLM/NSP 预训练的完整流程</li>
+<li><a href="#/wiki-attention-mechanism">attention-mechanism</a> — Self-Attention 机制详解</li>
+</ul>
+<h2>来源</h2>
+
+<p>（1022 行完整学习指南）</p>

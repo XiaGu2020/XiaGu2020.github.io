@@ -1,0 +1,358 @@
+{
+  "id": "wiki-multimodal-rag",
+  "kind": "wiki",
+  "title": "多模态 RAG",
+  "group": "08 多模态审核",
+  "slug": "multimodal-rag",
+  "desc": "图文/视频跨模态检索、ColPali、审核三大用例",
+  "tags": "RAG CLIP 跨模态检索 多模态",
+  "links": [
+    "wiki-rag-engineering",
+    "wiki-vector-databases",
+    "wiki-multimodal-models-overview",
+    "wiki-image-audit-techniques",
+    "wiki-video-audit-techniques",
+    "wiki-policy-conditioned-moderation",
+    "wiki-moderation-2026-11"
+  ],
+  "order": 380
+}
+---
+<h2>概述</h2>
+<p><strong>多模态 RAG = RAG + 跨模态</strong>：让"用文字查图"、"用图查文"、"图文判例库"成为可能。审核业务中，把"违规图库 + 历史图片判例 + 视频片段判例"统一成可检索的多模态知识库，是从纯文本审核走向全模态审核的关键能力。</p>
+<hr/>
+<h2>详细内容</h2>
+<h3>判例命中了，为什么仍然要交给人</h3>
+<p>沿一条检索链记录四份可检查的结果：输入原图和原文、抽取出的证据、候选判例及其规则版本、最终有效票。若视觉描述漏掉引号或省略被引述者，检索结果可能稳定地指向错误的类别。可用同一条查询分别送入人工整理的证据和模型抽取的证据；只有后一条检索失败时，优先检查抽取器。</p>
+<p>把同作品相邻章节、转载或同一张图的缩略图按内容分组，再切分案例库、阈值验证集和测试集。固定抽取器和索引，只替换判例标签与生效版本，可以单独量出策略修订的影响。CaseLaw 对每个候选用独立阈值筛选，无合格邻居时转交人工。CaseLaw 的判例结构、阈值和弃权</p>
+<h2>1. 多模态 RAG 三种范式</h2>
+<table>
+<thead>
+<tr>
+<th>范式</th>
+<th>思路</th>
+<th>代表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>统一 Embedding</strong></td>
+<td>图文/音频投到同一向量空间</td>
+<td>CLIP / SigLIP / Qwen3-VL Embedding</td>
+</tr>
+<tr>
+<td><strong>多向量字段</strong></td>
+<td>一条记录存多个向量（标题/正文/封面）</td>
+<td>Milvus 多向量</td>
+</tr>
+<tr>
+<td><strong>文档转图像 RAG</strong></td>
+<td>PDF 整页截图 → ColPali 检索</td>
+<td>ColPali / ColQwen2</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 范式 1：统一 Embedding</h2>
+<pre><code>图片 → CLIP Vision → 向量 ┐
+                        ├─ 同一 768d 空间
+文本 → CLIP Text   → 向量 ┘
+                        ↓
+                   Milvus / Qdrant
+                        ↓
+   查询：用图查 / 用文查 / 图文混合查
+</code></pre>
+<p><strong>关键模型</strong>（中文）：</p>
+<ul>
+<li><strong>Chinese-CLIP</strong> — 智源/华为，中文图文检索基线</li>
+<li><strong>Qwen3-VL Embedding</strong> — 阿里最新，效果最佳</li>
+<li><strong>BGE-VL</strong> — 智源多模态</li>
+<li><strong>CN-CLIP</strong>（OFA） — 阿里达摩院</li>
+</ul>
+<p><strong>审核应用</strong>：</p>
+<ul>
+<li>违规图库（已知违规图）→ Chinese-CLIP 向量化</li>
+<li>新章节有插图 → 算图向量 → 查 Top-K → 命中即报警</li>
+<li>用文字"中年男性持刀"查违规图</li>
+</ul>
+<hr/>
+<h2>3. 范式 2：多向量字段</h2>
+<p>一条审核判例可能有多个向量：</p>
+<ul>
+<li>章节文本向量</li>
+<li>章节封面图向量</li>
+<li>章节关键截图向量</li>
+</ul>
+<p>Milvus / Weaviate 支持单条记录多向量字段：</p>
+<pre><code class="language-python">schema.add_field("text_vec", DataType.FLOAT_VECTOR, dim=1024)
+schema.add_field("img_vec", DataType.FLOAT_VECTOR, dim=512)
+
+# 检索时可指定字段
+results = client.search(collection, [query_vec], anns_field="img_vec")
+</code></pre>
+<hr/>
+<h2>4. 范式 3：ColPali（文档→图像 RAG，2024 突破）</h2>
+<p><strong>核心思想</strong>：直接把 PDF 整页当作图片，用视觉模型 Embedding，跳过 OCR + 分块。</p>
+<ul>
+<li>优势：保留版面/图表/公式信息，无 OCR 误差</li>
+<li>代价：向量更大（每页 ~ 1024 个 patch token）</li>
+<li>工具：<strong>ColPali</strong> / <strong>ColQwen2</strong> / <strong>vidore/colpali</strong></li>
+</ul>
+<p><strong>审核场景</strong>：</p>
+<ul>
+<li>法规 PDF 文档 → ColPali 直接索引整页</li>
+<li>检索时输入"哪些条款涉及未成年保护" → 返回相关页图</li>
+<li>让 VLM 看着整页回答，比 OCR 拼接精准得多</li>
+</ul>
+<hr/>
+<h2>5. 多模态 RAG 完整流程</h2>
+<pre><code>1. 离线索引：
+   原始多模态资料（图/文/视频）
+   ├─ 图：CLIP Vision Encoder → 512d
+   ├─ 文：BGE/Qwen Embedding → 1024d  
+   └─ 视频：抽帧 → 每帧 CLIP / 整段 VideoCLIP
+   ↓
+   写入向量库（带元数据：来源/类型/标签/时间）
+   
+2. 在线检索：
+   Query（文字/图/混合）→ Embedding →
+   ├─ 单模态查询：直接查
+   └─ 跨模态查询：投到统一空间查
+   ↓
+   召回 Top-K → Rerank（可选 ColBERT 风格）→ Top-N
+   
+3. 生成：
+   把 Top-N 的图+文 喂给 VLM（Qwen3-VL）→ 输出答案
+</code></pre>
+<hr/>
+<h2>6. 审核业务三大多模态 RAG 用例</h2>
+<h3>6.1 用例 A：违规图相似检索</h3>
+<ul>
+<li>库：历史已屏蔽图（百万级）+ Chinese-CLIP Embedding</li>
+<li>查询：新上传图 → CLIP → 查 Top-5 → 相似度 &gt; 0.85 即命中</li>
+<li>收益：白嫖历史人审结果，无需重训模型</li>
+</ul>
+<h3>6.2 用例 B：图文不符检测</h3>
+<pre><code>章节封面 + 章节标题 →
+   ├─ 封面图 → CLIP 图向量
+   ├─ 标题文 → CLIP 文向量
+   └─ 计算余弦
+不符合阈值 → 标"图文不符"风险（标题党/挂羊头）
+</code></pre>
+<h3>6.3 用例 C：图文判例库辅助判定</h3>
+<pre><code>新章节（含 3 张插图）→ 各算向量 →
+查图文判例库 Top-3 相似判例 →
+拼 Prompt：[当前章节文本/图 + Top-3 判例文本/图/判定结果] →
+Qwen3-VL → 判定 + 引用判例 ID
+</code></pre>
+<hr/>
+<h2>7. 视频 RAG（更难）</h2>
+<table>
+<thead>
+<tr>
+<th>粒度</th>
+<th>Embedding 模型</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>帧级</strong></td>
+<td>CLIP / SigLIP</td>
+<td>帧检索</td>
+</tr>
+<tr>
+<td><strong>片段级</strong>（5s 窗口）</td>
+<td>InternVideo 2 / VideoCLIP</td>
+<td>剧情检索</td>
+</tr>
+<tr>
+<td><strong>整视频级</strong></td>
+<td>VideoCLIP / VideoLLaMA Encoder</td>
+<td>视频去重</td>
+</tr>
+</tbody>
+</table>
+<p><strong>实战</strong>：</p>
+<ul>
+<li>抽关键帧 → CLIP 向量 → 帧库</li>
+<li>全视频指纹 → 整视频去重</li>
+<li>长视频问答 → 切片 + 帧+ASR → 多向量 RAG</li>
+</ul>
+<hr/>
+<h2>8. 主流框架</h2>
+<table>
+<thead>
+<tr>
+<th>框架</th>
+<th>多模态支持</th>
+<th>推荐度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LlamaIndex</strong></td>
+<td>✅ 多模态 RAG 模块</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>LangChain</strong></td>
+<td>✅ 较新支持</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Weaviate</strong></td>
+<td>✅ 原生多模态</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Milvus</strong></td>
+<td>✅ 多向量字段</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Qdrant</strong></td>
+<td>✅ 多向量</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>txtai</strong></td>
+<td>✅ 轻量</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 极简代码示例（LlamaIndex 多模态 RAG）</h2>
+<pre><code class="language-python">from llama_index.multi_modal_llms.openai import OpenAIMultiModal
+from llama_index.core.indices import MultiModalVectorStoreIndex
+from llama_index.core.schema import ImageDocument, TextNode
+
+# 1. 准备文档
+docs = [
+    ImageDocument(image_path="cases/case_001.jpg",
+                  metadata={"verdict": "屏蔽", "type": "色情"}),
+    TextNode(text="第 X 条规定...", metadata={"law": "网信办 2024"}),
+]
+
+# 2. 建索引（图文统一向量库）
+index = MultiModalVectorStoreIndex.from_documents(
+    docs,
+    embed_model="local:BAAI/bge-m3",
+    image_embed_model="local:OFA-Sys/chinese-clip-vit-base-patch16",
+)
+
+# 3. 检索 + 生成
+query_engine = index.as_query_engine(
+    multi_modal_llm=OpenAIMultiModal(model="qwen-vl-max")
+)
+resp = query_engine.query("这张图是否违规？", image_path="new.jpg")
+</code></pre>
+<hr/>
+<h2>10. 性能与成本</h2>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>单图/文耗时</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CLIP Embedding</td>
+<td>10ms (GPU)</td>
+<td>Batch 加速</td>
+</tr>
+<tr>
+<td>向量库检索</td>
+<td>5ms</td>
+<td>HNSW</td>
+</tr>
+<tr>
+<td>Rerank</td>
+<td>30ms</td>
+<td>可选</td>
+</tr>
+<tr>
+<td>VLM 生成</td>
+<td>500ms~2s</td>
+<td>主要瓶颈</td>
+</tr>
+</tbody>
+</table>
+<p><strong>成本优化</strong>：</p>
+<ul>
+<li>离线索引一次，在线只查</li>
+<li>VLM 只对疑难调用</li>
+<li>缓存高频查询</li>
+</ul>
+<hr/>
+<h2>11. 常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>图文向量空间不对齐</strong></td>
+<td>用同一 CLIP，不混用不同模型</td>
+</tr>
+<tr>
+<td><strong>小图召回差</strong></td>
+<td>至少 224×224，预处理统一</td>
+</tr>
+<tr>
+<td><strong>中文 CLIP 弱</strong></td>
+<td>用 Chinese-CLIP / Qwen3-VL Embed</td>
+</tr>
+<tr>
+<td><strong>多向量字段不会用</strong></td>
+<td>看 Milvus 文档 v2.4+</td>
+</tr>
+<tr>
+<td><strong>向量库爆掉</strong></td>
+<td>量化（PQ）+ 分片</td>
+</tr>
+<tr>
+<td><strong>VLM 上下文塞不下多图</strong></td>
+<td>限制图数量 ≤ 5 + 缩放</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>延伸阅读</h2>
+<p>检索到的判例可用于投票，对照规则版本检验新旧标签是否混用。见 <a href="#/wiki-policy-conditioned-moderation">policy-conditioned-moderation</a>。</p>
+<h2>关键要点</h2>
+<ol>
+<li><strong>CLIP 类模型是多模态 RAG 基石</strong>，中文用 Chinese-CLIP / Qwen3-VL Embedding</li>
+<li><strong>ColPali 是 PDF/版面文档的新解法</strong>，跳过 OCR</li>
+<li><strong>审核业务最快胜场</strong>：违规图相似检索（CLIP + Milvus）</li>
+<li><strong>图文判例库</strong>是审核能力跃迁的关键资产</li>
+<li><strong>视频 RAG = 帧 RAG + ASR RAG + 时序融合</strong></li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-11">11 月审核专题</a></p>
+<ul>
+<li><a href="#/wiki-rag-engineering">rag-engineering</a> — RAG 基础</li>
+<li><a href="#/wiki-vector-databases">vector-databases</a> — 向量库</li>
+<li><a href="#/wiki-multimodal-models-overview">multimodal-models-overview</a> — 多模态模型</li>
+<li><a href="#/wiki-image-audit-techniques">image-audit-techniques</a> — 图像审核</li>
+<li><a href="#/wiki-video-audit-techniques">video-audit-techniques</a> — 视频审核</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li><p>参考资料：CaseLaw 的判例结构、阈值和弃权</p>
+</li>
+
+<li><p>LlamaIndex 多模态文档</p>
+</li>
+<li><p>ColPali 论文 (Faysse et al., 2024)</p>
+</li>
+<li><p>业界 2026.4 实践</p>
+</li>
+</ul>

@@ -1,0 +1,232 @@
+{
+  "id": "wiki-interview-p8-p9-strategy",
+  "kind": "wiki",
+  "title": "P8/P9 面试总战略",
+  "group": "11 项目与答辩",
+  "slug": "interview-p8-p9-strategy",
+  "desc": "总纲：职级能力模型、差异化定位矩阵、四轮打法、90 秒自我介绍模板、90 天冲刺清单",
+  "tags": "面试 职业发展 P8 P9 转型",
+  "links": [
+    "wiki-ai-2026-interview-roadmap",
+    "wiki-interview-java-to-ai-story",
+    "wiki-interview-core-questions-ml-llm",
+    "wiki-interview-moderation-system-design",
+    "wiki-interview-star-case-bank",
+    "wiki-ai-career-strategy",
+    "wiki-ai-landscape-2026-h2",
+    "wiki-audit-ai-optimization-plan",
+    "wiki-audit-data-flywheel",
+    "wiki-sensitive-word-engineering",
+    "wiki-bert-for-audit",
+    "wiki-three-model-cascade"
+  ],
+  "order": 417
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<blockquote>
+<p>本页为面试练习提纲。归档材料可核对技术或业务背景，具体公司的题频、职级口径与个人项目成效仍待原始材料佐证。</p>
+</blockquote>
+<p><strong>一句话定位</strong>：不和科班算法生卷模型训练，用「<strong>审核领域 × 工程深度 × AI 增量</strong>」三角打 P8/P9——你是市面上极少数<strong>手里握着大量章节、多条人工审核标注的模拟项目团队</strong>。本页是面试备战的<strong>总纲</strong>，下辖叙事层（<a href="#/wiki-interview-java-to-ai-story">interview-java-to-ai-story</a>）、题库层（<a href="#/wiki-interview-core-questions-ml-llm">interview-core-questions-ml-llm</a>）、系统设计层（<a href="#/wiki-interview-moderation-system-design">interview-moderation-system-design</a>）、案例层（<a href="#/wiki-interview-star-case-bank">interview-star-case-bank</a>）。</p>
+<hr/>
+<h2>一、P8 vs P9：考官在找什么人</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">P8（高级专家/架构）</th>
+<th style="text-align:left">P9（资深专家/领域 owner）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">核心问题</td>
+<td style="text-align:left">"这事你能不能独立做成"</td>
+<td style="text-align:left">"这个领域你能不能带团队做成"</td>
+</tr>
+<tr>
+<td style="text-align:left">技术深度</td>
+<td style="text-align:left">一根针扎到底（如 LLM 审核链路全栈）</td>
+<td style="text-align:left">一张网铺开（审核→风控→合规→成本）</td>
+</tr>
+<tr>
+<td style="text-align:left">业务视角</td>
+<td style="text-align:left">理解业务指标（入审率/误伤率）</td>
+<td style="text-align:left"><strong>定义</strong>业务指标并说服各方</td>
+</tr>
+<tr>
+<td style="text-align:left">组织能力</td>
+<td style="text-align:left">带小队/虚拟团队</td>
+<td style="text-align:left">跨部门（技术/运营/法务）推动落地</td>
+</tr>
+<tr>
+<td style="text-align:left">面试信号</td>
+<td style="text-align:left">"我做过 X，深挖细节随便问"</td>
+<td style="text-align:left">"我定义了 X，为它建立了 Y 体系"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>读者的落点</strong>：首冲 <strong>P8（AI 应用工程/智能审核方向）</strong>，用 7 年审核业务纵深 + 真实 AI 落地打"超配 P8"；P9 作为 2-3 年后的第二跳，材料里的"体系化思维"（评分卡、数据飞轮、流程治理）先埋种子。</p>
+<hr/>
+<h2>二、差异化定位矩阵（为什么是你）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">竞争者</th>
+<th style="text-align:left">他们的强项</th>
+<th style="text-align:left">他们的死穴</th>
+<th style="text-align:left">你的机会</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">科班算法硕博</td>
+<td style="text-align:left">模型/论文/数学</td>
+<td style="text-align:left">没碰过生产级审核业务，不懂合规</td>
+<td style="text-align:left">讲"误伤率 trade-off 的手感"（<a href="#/wiki-audit-ai-optimization-plan">audit-ai-optimization-plan</a>）</td>
+</tr>
+<tr>
+<td style="text-align:left">通用 Java 转型者</td>
+<td style="text-align:left">后端八股熟</td>
+<td style="text-align:left">AI 只是看了教程，没有真数据</td>
+<td style="text-align:left">讲"多条人工审核记录怎么变成训练集"（<a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a>）</td>
+</tr>
+<tr>
+<td style="text-align:left">纯 AI 应用工程师</td>
+<td style="text-align:left">LangChain/Prompt 熟</td>
+<td style="text-align:left">不懂审核领域纵深和工程化沉淀</td>
+<td style="text-align:left">讲敏感词库几十万条的三层架构（<a href="#/wiki-sensitive-word-engineering">sensitive-word-engineering</a>）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>面试开场 30 秒就要立住这个定位</strong>："我不是转型者，我是<strong>审核 AI 化的原住民</strong>——规则引擎时代我就在，LLM 时代我在迁移现场。"</p>
+</blockquote>
+<hr/>
+<h2>三、面试轮次打法（4 轮制）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">轮次</th>
+<th style="text-align:left">考什么</th>
+<th style="text-align:left">弹药</th>
+<th style="text-align:left">致命错误</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">一面（技术基础）</td>
+<td style="text-align:left">ML/LLM 八股 + Java 基本功</td>
+<td style="text-align:left"><a href="#/wiki-interview-core-questions-ml-llm">interview-core-questions-ml-llm</a> + <a href="#/wiki-bert-for-audit">bert-for-audit</a></td>
+<td style="text-align:left">八股背得熟但一追问 trade-off 就崩</td>
+</tr>
+<tr>
+<td style="text-align:left">二面（系统能力）</td>
+<td style="text-align:left">设计审核中台 / RAG / 推理优化</td>
+<td style="text-align:left"><a href="#/wiki-interview-moderation-system-design">interview-moderation-system-design</a> + <a href="#/wiki-three-model-cascade">three-model-cascade</a></td>
+<td style="text-align:left">只画架构图讲不出容量估算和降级方案</td>
+</tr>
+<tr>
+<td style="text-align:left">三面（业务/跨域）</td>
+<td style="text-align:left">业务理解 + 项目深挖 + 协作</td>
+<td style="text-align:left"><a href="#/wiki-interview-star-case-bank">interview-star-case-bank</a> 全部 8 案</td>
+<td style="text-align:left">项目讲成"需求实现"而非"问题解决"</td>
+</tr>
+<tr>
+<td style="text-align:left">四面（总监/HRG）</td>
+<td style="text-align:left">动机、稳定性、格局</td>
+<td style="text-align:left"><a href="#/wiki-interview-java-to-ai-story">interview-java-to-ai-story</a> 叙事主线</td>
+<td style="text-align:left">暴露"为逃离而转"而非"为深入而转"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>节奏铁律</strong>：每轮结束当天复盘，把被问住的题 24h 内补进 wiki 题库页——<strong>面试本身就是最高效的知识采集器</strong>。</p>
+<hr/>
+<h2>四、90 秒自我介绍模板（可直接背）</h2>
+<pre><code>我是读者，多年内容审核后端，现在在示例平台负责网文审核中台。
+三个关键词介绍我：
+
+第一，业务纵深——我手里是大量章节、几十万敏感词、
+多条人工审核记录，审核链路从规则引擎到 LLM 的
+每一次升级我都在迁移现场。
+
+第二，工程化——审核是典型的"高并发 + 强合规 + 低成本"
+三重约束场景，我做的风险评分卡、置信度路由、批处理框架
+本质上都是在约束下做 trade-off。
+
+第三，AI 增量——过去 X 个月我系统完成了 21 周转型课程，
+用 Qwen3Guard 在本地跑了机审 PoC，包括 LoRA 微调、
+RAG 知识库、置信度路由全链路。
+
+我面的方向很明确：智能审核 / AI 应用工程，
+把我在审核领域 7 年的纵深，嫁接到 LLM 时代的新杠杆上。
+</code></pre>
+<p><strong>要点</strong>：三个关键词 = 三个钩子，面试官顺着任何一个钩子问，都会掉进你准备最深的领域。</p>
+<hr/>
+<h2>五、90 天冲刺清单（W1-W13）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">周次</th>
+<th style="text-align:left">动作</th>
+<th style="text-align:left">产出物</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">弹药备齐</td>
+<td style="text-align:left">W1-W2</td>
+<td style="text-align:left">STAR 案例库 8 案全部写成文字稿并口述 3 遍</td>
+<td style="text-align:left"><a href="#/wiki-interview-star-case-bank">interview-star-case-bank</a> 逐字稿</td>
+</tr>
+<tr>
+<td style="text-align:left">弹药备齐</td>
+<td style="text-align:left">W2-W4</td>
+<td style="text-align:left">八股题库一轮过（每天 10 题）</td>
+<td style="text-align:left"><a href="#/wiki-interview-core-questions-ml-llm">interview-core-questions-ml-llm</a> 标记薄弱题</td>
+</tr>
+<tr>
+<td style="text-align:left">实战模拟</td>
+<td style="text-align:left">W5-W8</td>
+<td style="text-align:left">每周 1 次模拟面试（AI 陪练）+ 2 个真实面试试水</td>
+<td style="text-align:left">复盘笔记回写 wiki</td>
+</tr>
+<tr>
+<td style="text-align:left">系统收口</td>
+<td style="text-align:left">W9-W10</td>
+<td style="text-align:left">系统设计 5 大题各写完整答题框架</td>
+<td style="text-align:left"><a href="#/wiki-interview-moderation-system-design">interview-moderation-system-design</a> 定稿</td>
+</tr>
+<tr>
+<td style="text-align:left">简历+内推</td>
+<td style="text-align:left">W11-W13</td>
+<td style="text-align:left">简历按"AI 项目置顶 + 审核纵深兜底"重排，启动内推</td>
+<td style="text-align:left">投递 15-20 家</td>
+</tr>
+</tbody>
+</table>
+<p><strong>简历排序原则</strong>：AI 项目（Qwen3Guard PoC / RAG 知识库）放最前，Java 审核中台作为"规模证明"（大量章节/几千万记录/高并发）紧跟，纯 CRUD 一律删除。</p>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>定位 &gt; 努力</strong>：打"审核领域工程化专家"，不打"AI 新人"</li>
+<li>P8 打"独立做成"，P9 打"体系定义"——首冲 P8 超配，P9 埋种子</li>
+<li>四轮四套弹药，轮后 24h 复盘回写 wiki</li>
+<li>90 天 = 4 周备弹药 + 4 周模拟试水 + 2 周收口 + 3 周投递</li>
+<li>面试是最高效的知识采集器：被问倒的题都是 wiki 的新增页</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ai-2026-interview-roadmap">ai-2026-interview-roadmap</a> — 21 周学习路线总表（本页的战略层在其上）</li>
+<li><a href="#/wiki-ai-career-strategy">ai-career-strategy</a> — 5 条职业路径对比（为什么选 B 路线）</li>
+<li><a href="#/wiki-ai-landscape-2026-h2">ai-landscape-2026-h2</a> — 2026 下半年格势（面试谈资库）</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>2026 大厂面经：字节/快手/腾讯/Shopee 真题汇总</p>
+</li>
+</ul>

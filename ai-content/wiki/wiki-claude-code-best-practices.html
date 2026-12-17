@@ -1,0 +1,392 @@
+{
+  "id": "wiki-claude-code-best-practices",
+  "kind": "wiki",
+  "title": "Claude Code 最佳实践",
+  "group": "B Claude Code 工程案例",
+  "slug": "claude-code-best-practices",
+  "desc": "69 条实践",
+  "tags": "Claude-Code 最佳实践 工作流 提示词 Git",
+  "links": [
+    "wiki-ai-prompting-methodology",
+    "wiki-audit-harness-pattern",
+    "wiki-claude-code-extension-system",
+    "wiki-memory-system-design",
+    "wiki-prompt-engineering-patterns"
+  ],
+  "order": 441
+}
+---
+<h2>概述</h2>
+<p>来自 shanraisshan/claude-code-best-practice 仓库（36.5k Stars），由社区和 Anthropic 核心团队（Boris Cherny 等）贡献的 69 条最佳实践。涵盖提问、规划、记忆、代理、命令、技能、钩子、Git/PR、调试等九个维度。核心理念："从 vibe coding 到 agentic engineering"——从随意写码进化到系统化的 Agent 工程。</p>
+<p>本文在原始 69 条实践基础上，结合审核项目（aikb 知识库）的实战经验，给出每个维度可落地的操作细节和代码示例。</p>
+<h2>标准开发工作流</h2>
+<p>所有主要工作流遵循统一模式：</p>
+<pre><code>Research → Plan → Execute → Review → Ship
+</code></pre>
+<p><strong>在审核项目中的实战映射</strong>：</p>
+<pre><code>Research: 用 Agent 读取 raw/ 目录下的原始资料，理解业务背景
+Plan:     输出实施方案到 outputs/reports/，明确验收标准
+Execute:  Agent 执行 ingest/query/lint 操作
+Review:   用 /lint 检查 wiki 链接完整性，人工抽检内容质量
+Ship:     提交到 git，更新 CHANGELOG
+</code></pre>
+<h2>九维度最佳实践（详解）</h2>
+<h3>1. Prompting（提问）—— 如何与 Claude 对话</h3>
+<h4>1.1 挑战 Claude："grill me on these changes"</h4>
+<p>不要问"这个方案可行吗？"（Claude 倾向于肯定），而是问"挑刺：这个方案有什么问题？"</p>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># ❌ 低效提问
+"我打算用 RoBERTa 做短文本审核，可以吗？"
+# → Claude 会列出 10 条优点，忽略潜在问题
+
+# ✅ 高效提问（挑战模式）
+"我要用 RoBERTa 做短文本审核，请挑战这个方案：
+1. 指出至少 3 个潜在风险
+2. 对比 Qwen3-0.6B 方案，给出量化对比
+3. 如果数据量只有 1 万条，这个方案是否成立？"
+</code></pre>
+<h4>1.2 不微观管理修复</h4>
+<p>描述问题和预期，让 Claude 自己选择方案。微观管理会让 Claude "变傻"。</p>
+<pre><code>❌ 微观管理：
+  "把 finetune-best-practice.md 第 45 行的表格改成横向排列，
+   然后把第 78 行的代码示例加上中文注释"
+
+✅ 描述问题：
+  "finetune-best-practice.md 的表格在手机端显示不全，
+   代码示例缺少中文注释导致新人看不懂。请修复这两个问题，
+   具体方案由你决定。"
+</code></pre>
+<h4>1.3 先解释再动手</h4>
+<p>要求 Claude 先说明理解，确认后再执行。这能减少 50% 的返工。</p>
+<pre><code>在复杂任务前加一句：
+  "请先说明你对本任务的理解，包括：
+   1. 需要修改哪些文件
+   2. 每个文件的修改原因
+   3. 可能的副作用
+   确认无误后再开始执行。"
+</code></pre>
+<h3>2. Planning（规划）—— 先规划再执行</h3>
+<h4>2.1 始终从 Plan Mode 开始</h4>
+<p>Claude Code 的 Plan Mode（<code>Shift+Tab</code> 切换到 Plan）让 Claude 只输出计划不执行代码。对于审核知识库这类涉及多文件操作的任务，Plan Mode 是防止"跑偏"的关键。</p>
+<pre><code>使用场景：
+  ✅ 批量修改 wiki 文件（如本文任务：6 篇同时扩充）
+  ✅ 重构代码（涉及多个模块的依赖变更）
+  ✅ 数据分析（需要先探索数据分布再决定策略）
+
+不使用场景：
+  ❌ 单文件小修改（直接做更快）
+  ❌ 明确的一次性操作（如"删除某个文件"）
+</code></pre>
+<h4>2.2 写详细规格（Spec）</h4>
+<p>好的 Spec 包含：验收标准、边界条件、正例、反例。</p>
+<pre><code class="language-markdown"># 示例：审核模型训练 Pipeline Spec
+
+## 验收标准
+- 输入：原始审核日志（JSON Lines 格式）
+- 输出：训练就绪的 Parquet 文件 + 数据统计报告
+- 性能：处理 100 万条数据 &lt; 5 分钟（M4 16GB）
+
+## 边界条件
+- 输入文件不存在 → 抛出明确错误，不静默跳过
+- 某列全为 null → 记录警告日志，跳过该列
+- 标签分布极度不平衡（某类 &lt; 10 条）→ 停止并提示人工介入
+
+## 正例
+- 正常输入 → 输出 Parquet + 统计报告
+- 包含特殊字符 → 正确转义，不崩溃
+
+## 反例（不应发生）
+- 不修改原始 JSON Lines 文件
+- 不泄露用户 PII 到日志中
+</code></pre>
+<h3>3. CLAUDE.md（记忆文件）—— 知识的持久化</h3>
+<h4>3.1 控制在 200 行以内</h4>
+<p>CLAUDE.md 会被注入到每一次对话的上下文。超过 200 行会：</p>
+<ul>
+<li>挤占有效上下文空间（Claude Code 默认 200k token 上下文）</li>
+<li>导致缓存失效（Claude 的 prompt cache 对前缀变化敏感）</li>
+<li>让 Claude "迷失"在过多指令中</li>
+</ul>
+<p><strong>实战经验</strong>（aikb 项目）：</p>
+<pre><code>当前 AGENTS.md + CLAUDE.md 合计约 180 行 → 健康
+如果超过 200 行 → 用 AGENTS.md 拆分（按功能模块）
+</code></pre>
+<h4>3.2 使用条件标签</h4>
+<p><code>&lt;important if="..."&gt;</code> 标签让 Claude 只在相关场景下关注特定指令。</p>
+<pre><code class="language-markdown">&lt;important if="editing audit model training code"&gt;
+- 训练脚本必须用 MLX 框架（M4 芯片优化）
+- 所有超参必须有注释说明原因
+- 每次训练必须输出 TensorBoard 日志
+&lt;/important&gt;
+
+&lt;important if="writing wiki pages"&gt;
+- wiki 文件必须包含 frontmatter（title/type/tags/sources/related）
+- 内部链接用 page-name 格式
+- 每个概念必须有"与审核系统的关联"小节
+&lt;/important&gt;
+</code></pre>
+<h4>3.3 不存可派生信息</h4>
+<pre><code>❌ 不要存：
+  - 项目文件结构（ls 就能知道）
+  - 代码模式（读代码就能知道）
+  - 依赖版本（看 package.json / requirements.txt）
+
+✅ 应该存：
+  - 设计决策及其原因（"为什么选 RoBERTa 而不是 BERT"）
+  - 已知坑点（"MLX 的 LoRA 实现不支持 rank &gt; 32"）
+  - 团队规范（"所有 wiki 文件用 Markdown 格式"）
+</code></pre>
+<h3>4. Agents（子代理）—— 并行与隔离</h3>
+<h4>4.1 特定功能 &gt; 通用 QA</h4>
+<pre><code>❌ 不好的 Agent 设计：
+  "你是一个通用审核助手，可以回答任何问题"
+
+✅ 好的 Agent 设计：
+  "你是数据质量检查 Agent，专门负责：
+   1. 检查训练数据的标签分布
+   2. 发现标注噪声（同一文本有冲突标签）
+   3. 输出数据质量报告"
+</code></pre>
+<h4>4.2 Agent Teams + git worktrees</h4>
+<p>多 Agent 并行开发的标准模式：</p>
+<pre><code class="language-bash"># 为主 Agent 创建 worktree
+git worktree add ../agent-research research-branch
+git worktree add ../agent-impl implement-branch
+
+# 每个 Agent 在独立 worktree 工作，互不干扰
+# Claude Code 的 Agent Teams 功能会自动管理 worktree
+</code></pre>
+<h4>4.3 Prompt 必须自包含</h4>
+<p>"永远不要委托理解"——Agent 的 prompt 必须包含完成任务所需的所有上下文。</p>
+<pre><code class="language-python"># ❌ 依赖主对话上下文的 Agent prompt
+"You know the project structure from our conversation. Now go audit the code."
+
+# ✅ 自包含的 Agent prompt
+"""You are a code audit Agent.
+Project structure:
+  - wiki/: contains all wiki pages (Markdown)
+  - raw/: contains source materials
+  - outputs/reports/: output directory
+
+Your task: Check all wiki pages for broken internal links.
+Output format: JSON with {file, line, broken_link, suggestion}.
+Context: This is for an AI knowledge base about content audit systems.
+"""
+</code></pre>
+<h4>4.4 不要让 Agent 审查自己的产出</h4>
+<p>这是 audit-harness-pattern|Harness 模式 的核心原则：Generator 和 Evaluator 必须分离。</p>
+<pre><code>在审核项目中：
+  Generator Agent: 生成审核判断 → 可能自信过头
+  Evaluator Agent: 独立检查判断质量 → 更客观
+
+  如果让 Generator 自己评估 → 会给自己打高分
+</code></pre>
+<h3>5. Commands（命令）—— 知识的复用</h3>
+<h4>5.1 日常工作流 → 命令化</h4>
+<p>任何你发现自己在重复的操作，都应该变成 Command。</p>
+<pre><code class="language-markdown"># 示例：/audit-train Command（存为 .claude/commands/audit-train.md）
+
+Prepare and start audit model training:
+
+1. Check GPU memory: `mlx.core.metal.device_info()`
+2. Load config from `configs/{topic}-train.yaml`
+3. Run data preprocessing pipeline
+4. Start training with TensorBoard logging
+5. Monitor: if loss doesn't decrease in 3 epochs → stop and alert
+
+Topic: $TOPIC
+Base model: $MODEL (default: Qwen3-0.6B)
+</code></pre>
+<h4>5.2 命令是知识注入，不是脚本</h4>
+<p>命令和 Shell 脚本的区别：命令在 Claude 的上下文里执行，可以引用对话历史；脚本在子 shell 执行，上下文隔离。</p>
+<h3>6. Skills（技能）—— 能力的封装</h3>
+<h4>6.1 <code>context: fork</code> 隔离运行</h4>
+<p>Skills 默认共享主对话上下文。加 <code>context: fork</code> 后，Skill 在独立上下文运行，不污染主对话。</p>
+<pre><code class="language-yaml"># .claude/skills/audit-data-analysis.yaml
+name: audit-data-analysis
+context: fork  # 独立上下文，分析结果返回主对话
+description: "分析审核数据的质量、分布、标注一致性"
+</code></pre>
+<h4>6.2 渐进式披露</h4>
+<p>Skills 应先给出"能做什么"的摘要，用户进一步询问时再展开细节。这节省 token，也让用户更快理解。</p>
+<h3>7. Hooks（钩子）—— 自动化的事件响应</h3>
+<h4>7.1 <code>PostToolUse</code>：每次工具调用后自动执行</h4>
+<pre><code>实用 Hook 示例（审核项目）：
+  - 每次文件写入后 → 自动运行 Markdown lint
+  - 每次 git commit 后 → 自动运行测试套件
+  - 每次训练脚本修改后 → 自动检查超参合理性
+</code></pre>
+<h4>7.2 <code>Stop</code> 钩子：工作流结束时验证产出质量</h4>
+<pre><code>在审核项目中，Stop 钩子可以：
+  - 检查本次对话是否更新了 CHANGELOG
+  - 检查新增的 wiki 页面是否有双向链接
+  - 检查代码修改是否包含了测试
+</code></pre>
+<h4>7.3 Hook 的 allow 不能覆盖安全规则</h4>
+<p>这是"分层不信任"原则：即使 Hook 说"允许"，Claude Code 仍会检查底层安全规则（如文件权限、网络访问）。</p>
+<h3>8. Git / PR —— 版本控制的纪律</h3>
+<h4>8.1 PR 小而聚焦</h4>
+<p>数据：Claude Code 团队内部统计，PR 中位数 118 行，审查质量最高。超过 500 行的 PR，审查者平均只看出 30% 的问题。</p>
+<pre><code>审核项目的 PR 策略：
+  ✅ Good: "add RoBERTa training script"（150 行）
+  ❌ Bad:  "implement entire audit system"（3000+ 行）
+</code></pre>
+<h4>8.2 始终 Squash Merge</h4>
+<p>保留每条 commit 的历史意义不大，反而让 <code>git log</code> 充满噪声。Squash Merge 把整个 PR 变成一条 commit。</p>
+<h4>8.3 git worktrees 支持多 Agent</h4>
+<pre><code class="language-bash"># 场景：同时开发"数据预处理"和"模型训练"两个功能
+git worktree add ../data-prep feature/data-prep
+git worktree add ../model-train feature/model-train
+
+# 两个 Agent 同时在两个 worktree 工作，互不阻塞
+</code></pre>
+<h3>9. Debugging（调试）—— 当事情不对时</h3>
+<h4>9.1 <code>/doctor</code>——诊断配置问题</h4>
+<pre><code>/doctor 会检查：
+  - Claude Code 版本是否最新
+  - MCP 服务器是否可达
+  - API Key 是否有效
+  - 网络连接是否正常
+</code></pre>
+<h4>9.2 <code>/compact</code>——压缩长对话上下文</h4>
+<p>当对话超过 100k token 时，用 <code>/compact</code> 让 Claude 总结之前的对话，释放上下文空间。</p>
+<p><strong>注意</strong>：<code>/compact</code> 会丢失细节。重要决策应该在此之前记录到 CLAUDE.md 或 AGENTS.md。</p>
+<h4>9.3 verbose 模式</h4>
+<p>在命令前加 <code>--verbose</code> 可以看到 API 调用的详细信息（请求/响应、token 消耗、延迟），对性能调优很有用。</p>
+<h2>社区顶级工作流</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">Stars</th>
+<th style="text-align:left">核心特点</th>
+<th style="text-align:left">在审核项目的应用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Everything Claude Code</td>
+<td style="text-align:left">148k</td>
+<td style="text-align:left">最全面的资源汇总</td>
+<td style="text-align:left">参考其 CLAUDE.md 模板</td>
+</tr>
+<tr>
+<td style="text-align:left">Superpowers</td>
+<td style="text-align:left">143k</td>
+<td style="text-align:left">6 步工程纪律</td>
+<td style="text-align:left">用于规范 Agent 开发流程</td>
+</tr>
+<tr>
+<td style="text-align:left">Spec Kit</td>
+<td style="text-align:left">GitHub 官方</td>
+<td style="text-align:left">规范驱动开发</td>
+<td style="text-align:left">用于复杂功能的规格编写</td>
+</tr>
+</tbody>
+</table>
+<h2>热门新功能（2026 年）</h2>
+<h3>Ultraplan</h3>
+<p>云端起草计划，审查后灵活执行。适合跨时区的团队协作——你在睡觉，Claude 在云端继续完善计划。</p>
+<h3>Agent SDK</h3>
+<p>Claude Code 作为库（而非 CLI）被调用，适合嵌入到现有系统。</p>
+<pre><code class="language-python"># 示例：在审核系统中嵌入 Claude Code
+from claude_code import Agent
+
+agent = Agent(
+    system_prompt="你是审核规则分析专家",
+    tools=["read_file", "run_sql", "call_api"],
+)
+result = agent.run("分析过去 7 天误判率最高的审核规则")
+</code></pre>
+<h3>Auto Mode</h3>
+<p>自动权限——Claude 自主判断操作是否安全。高风险操作（如 <code>rm -rf</code>）仍需要人工确认。</p>
+<h3>Computer Use</h3>
+<p>Claude 控制屏幕（macOS）。在审核项目中可用于：自动化截图记录、操作遗留系统（没有 API 的后台）。</p>
+<h2>多角度分析</h2>
+<h3>🏗️ 架构视角</h3>
+<p>69 条实践的底层逻辑是<strong>关注点分离</strong>：</p>
+<ul>
+<li>Commands 注入知识（短时程）</li>
+<li>Agents 隔离上下文（中时程）</li>
+<li>Skills 封装能力（长时程）</li>
+<li>Hooks 处理事件（异步）</li>
+<li>MCP 连接外部（跨进程）</li>
+</ul>
+<p>每个机制有明确的职责边界，组合使用时形成完整的 Agent 工程体系。</p>
+<h3>🧠 AI 工程视角</h3>
+<p>与 Claude Code 源码分析中发现的五大元原则高度吻合：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">元原则</th>
+<th style="text-align:left">对应实践</th>
+<th style="text-align:left">在审核项目的落地</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">永远不要委托理解</td>
+<td style="text-align:left">Agent prompt 自包含</td>
+<td style="text-align:left">AGENTS.md 的 <code>[CONTEXT]</code> 区块</td>
+</tr>
+<tr>
+<td style="text-align:left">只保存不可派生的信息</td>
+<td style="text-align:left">CLAUDE.md 不存代码模式</td>
+<td style="text-align:left">只记录决策原因和已知坑点</td>
+</tr>
+<tr>
+<td style="text-align:left">分层不信任</td>
+<td style="text-align:left">Hook allow 不能覆盖安全规则</td>
+<td style="text-align:left">审核判断的 Generator-Evaluator 分离</td>
+</tr>
+<tr>
+<td style="text-align:left">延迟决策</td>
+<td style="text-align:left">Plan Mode 先规划再执行</td>
+<td style="text-align:left">所有 wiki 批量操作前先出计划</td>
+</tr>
+<tr>
+<td style="text-align:left">关注点分离</td>
+<td style="text-align:left">九维度各自独立</td>
+<td style="text-align:left">Commands/Skills/Hooks 职责清晰</td>
+</tr>
+</tbody>
+</table>
+<h3>📦 实操视角（审核项目专属）</h3>
+<p>对于知识库项目（aikb），最直接可用的实践：</p>
+<pre><code>1. AGENTS.md 控制在 200 行以内（当前已较简洁）
+   → 如果增长过快，拆出 audit-specific 部分到独立文件
+
+2. 将 ingest/query/lint 操作转化为 Commands
+   → /ingest [file]：摄取原始资料到 raw/
+   → /query [question]：在知识库中检索
+   → /lint：检查所有 wiki 页面的链接完整性
+
+3. 为审核知识编译创建专属 Skill
+   → skill: audit-knowledge-compile
+   → 封装：读取 raw/ → 生成 wiki/ → 验证双向链接
+
+4. 使用 git worktrees 支持多 Agent 并行 ingest
+   → Agent A: ingest 审核业务资料
+   → Agent B: ingest 模型技术资料
+   → Agent C: ingest 行业动态资料
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Plan Mode 是防止跑偏的第一道防线</strong>——复杂任务必须先出计划</li>
+<li><strong>CLAUDE.md/AGENTS.md 是最宝贵的资产</strong>——比代码更持久，比文档更可执行</li>
+<li><strong>Agent Prompt 必须自包含</strong>——"永远不要委托理解"</li>
+<li><strong>小 PR 是高品质审查的基础</strong>——中位数 118 行是最优大小</li>
+<li><strong>Hook 是自动化的关键</strong>——让机器做检查，让人做决策</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a> — 八大扩展机制详解</li>
+<li><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> — 源码级的提示词模式</li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> — CLAUDE.md 记忆的底层设计</li>
+<li><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> — 提问方法论</li>
+<li><a href="#/wiki-audit-harness-pattern">audit-harness-pattern</a> — Generator-Evaluator 分离模式</li>
+</ul>
+<h2>来源</h2>
+<p>（69 条实践综合分析）</p>

@@ -1,0 +1,47 @@
+{
+  "id": "w21",
+  "kind": "week",
+  "title": "把最后一份卷宗交给下一班",
+  "group": "系统与答辩",
+  "num": "W21",
+  "desc": "05.21 – 05.27　多模态复核、成本与交付答辩",
+  "links": [
+    "b3-60",
+    "b3-29",
+    "b3-30",
+    "b3-31",
+    "b3-32",
+    "b3-33",
+    "b3-34",
+    "b3-59",
+    "wiki-multimodal-content-audit",
+    "wiki-video-audit-techniques",
+    "lab-c02",
+    "b1-05"
+  ],
+  "order": 260
+}
+---
+<div class="eyebrow">多模态复核、成本与交付答辩</div><div class="story"><p>最后一天，小满收到一段短片。配音说“点这里预约”，字幕早到了两秒，画面上的卡片却只露出半个角。她翻遍桌上的文件，仍然没有那张卡的核验回执。</p><p>她把卷宗交给下一班。新值班员没有问“你当时是怎么想的”。他顺着时间码、规则和工单号查了一遍，在缺回执的那一格停下，做出了同样的转交决定。这才是这本教材最后一道题。</p></div><div class="concept"><h3><i>01</i>多模态的证据如何对齐？</h3><p>保存素材版本、原始时间轴、抽帧区间、语音转写与字幕偏移。先对齐再判断是否在描述同一对象。图文表征相近可以帮助定位候选画面，不能单独证明卡片状态。保留低置信转写和未覆盖时间段。</p></div><div class="concept"><h3><i>02</i>哪些信号不能混用？</h3><p>内容是否由模型生成、是否带有来源凭证、是否满足业务条款是三个问题。对本课的预约例外，画面上的文字与口播不能代替核验服务回执。证据不足时按明确流程交给人工。</p></div><div class="concept"><h3><i>03</i>成本如何核算？</h3><p>按固定窗口汇总检索、推理、重试、人工与基础设施分摊。每个分母对应一个问题。总成本除以全部提交数得到每次提交成本；除以合格交付数得到每次合格交付成本。两者都要注明未完成样本。</p></div><div class="concept"><h3><i>04</i>答辩时给出什么？</h3><p>先说要解决的具体错误，再展示基线和选择依据。拿出一条成功、一条退化和一条证据不足的记录。最后给出谁能批准切换、出现什么条件要暂停、如何验证恢复。没有真实上线就明确说离线演练。</p></div><div class="calc" id="calc21"><div class="eyebrow">跟着算一遍</div><h4>一批 100 件，检索与模型合计 18 个成本单位，人工 24，固定分摊 6。合格交付 80 件</h4><p>总计 48 单位，按提交为 0.48，按合格交付为 0.60。若新方案只花 45 单位却只合格 70 件，单件合格成本约 0.643。价格下降不保证交付更便宜。</p></div><details class="qa"><summary><small>反例</small><span>短片抽到的所有帧都没有预约卡，能直接认定全片没有吗？</span></summary><p>不能。需要给出抽帧覆盖、时间对齐和缺失片段。无法覆盖可能改变决定的区间时，保留不确定性并安排复核。</p></details><div class="labbox" id="lab21"><div class="eyebrow">动手练习　/　W21</div><h4>项目三 · 可交接的审核系统设计</h4><p>交付一份可从请求号回查的卷宗，附第 10 周评测、第 14 周状态回放、第 18 周容量表和第 20 周发布决定。让另一人或隔日的自己只凭材料复算。</p><p><b>选做</b>　选一条未见过的失败样本再答辩。写清真实完成的部分、模拟条件、未验证事项和下轮实验，形成个人项目记录。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W21.py　/　标准库 · 离线</b><pre><code>for cost, good in [(18+24+6, 80), (45, 70)]:
+    print("每件提交", round(cost/100, 3),
+          "每件合格", round(cost/good, 3))
+for audio, card_status in [(True, None), (True, True)]:
+    # 仅演示 R2 下已确认存在公开邀请的两种情况
+    print("放行" if audio and card_status is True else "转交复核")
+
+# 教学回放。R2 下存在公开邀请，只有当前作品和修订的有效回执才可满足例外。
+def replay(audio_ms, frame_ms, receipt):
+    if abs(audio_ms-frame_ms)&gt;500:
+        return "转复核"
+    return "放行" if receipt == ("007",2,"R2",True) else "转复核"
+
+for ms, receipt in [(10300,None), (10300,("007",1,"R2",True)),
+                    (10300,("007",2,"R2",True)), (11300,("007",2,"R2",True))]:
+    print(ms, receipt, replay(10000,ms,receipt))</code></pre><div class="result"><b>样例输出</b><pre>每件提交 0.48 每件合格 0.6
+每件提交 0.45 每件合格 0.643
+转交复核
+放行
+10300 None 转复核
+10300 ('007', 1, 'R2', True) 转复核
+10300 ('007', 2, 'R2', True) 放行
+11300 ('007', 2, 'R2', True) 转复核</pre></div></div><p>在原成本题后增加回放。画面与音频起点差的 500 毫秒窗口是课堂约定。旧修订的回执无效。字幕偏移仅作定位线索，不能替代身份核验。</p></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol5-ch7"><summary><small>成本治理</small><span>有 20% 的任务进入人工，人工成本怎么算？</span></summary><p>先按唯一任务估算转交，再用实际处理次数乘每次平均工时与单位成本。返工、二次复核和空闲容量要说明是否计入。区分边际成本与固定分摊。</p></details><details class="qa sideq" id="vol5-ch8"><summary><small>多模态证据</small><span>视频里出现的站内按钮能证明当前链接有效吗？</span></summary><p>图像只说明某时刻显示了某种外观。保存原视频时间段、画面上下文和同一资源的核验结果。来源或时间对不上时，不把画面直接当作权威回执。</p></details><details class="qa sideq" id="vol5-ch9"><summary><small>共享工具目录</small><span>工具被多个团队复用后，怎样避免一个改动影响全部流程？</span></summary><p>登记版本、输入输出、负责人、可见范围和失败行为。通过固定契约样本分别验证旧版与新版，按调用方逐步切换并保留恢复路径。</p></details><details class="qa sideq" id="vol5-ch10"><summary><small>系统演进</small><span>哪些部分值得先平台化？</span></summary><p>先找跨项目重复出现且边界稳定的事务，如请求追踪、样本快照和评测记录。仍然频繁变化的业务条款保持可替换，避免把某次实验的默认值固化。</p></details><details class="qa sideq" id="vol5-ch10finops"><summary><small>预算敏感性</small><span>价格还未确定，怎样做不骗人的预算表？</span></summary><p>将单价设为变量，分开列输入、输出、缓存、重试与人工。用低中高三种假设算交付成本，把计价单位与估算时点写清楚，拿到正式报价后再替换。</p></details><details class="qa sideq" id="vol5-sup-mlops"><summary><small>可复核交接</small><span>要让下一班能够复算，一份发布记录至少包含什么？</span></summary><p>样本快照、标签口径、模型与索引版本、实验参数、评价脚本、事故回放和回退条件。合成来源与业务处置分列，不凭模型猜测给出合规结论。</p></details><section class="exam" id="exam21"><div class="eyebrow">独立验收　/　新样本</div><h3>最便宜的候选</h3><p>两个版本处理同一批 100 件。预先约定应变对数不能减少，人审需求不能超过每分钟可处理的 16 件。成本使用虚构单位。</p><div class="sheet"><table><thead><tr><th>版本</th><th>总成本</th><th>合格交付</th><th>应变正确/10</th><th>人审到达/分</th></tr></thead><tbody><tr><td>甲</td><td>48</td><td>80</td><td>8</td><td>15</td></tr><tr><td>乙</td><td>45</td><td>70</td><td>6</td><td>17.2</td></tr></tbody></table></div><p><b>先独立作答</b>　算出两版的单件合格成本和一小时净积压。说明是否切换、先查哪一条链，以及如何验证恢复。</p><details><summary>对照答案与核查顺序</summary><div class="sheet"><table><thead><tr><th>版本</th><th>合格成本</th><th>新增积压/时</th><th>建议</th></tr></thead><tbody><tr><td>甲</td><td>0.600</td><td>0</td><td>保留对照</td></tr><tr><td>乙</td><td>0.643</td><td>72</td><td>暂停切换</td></tr></tbody></table></div><p>甲每件 0.60，乙约 0.643。初始无积压且流量稳定时，乙每小时多 72 件。乙的应变组从 8/10 降到 6/10，人审也超载，应暂停切换。先按配对样本复查规则和卡片状态，再核对升级路径。恢复旧版本后，用相同请求比较终态、积压和达标吞吐。</p></details><h3>第二轮 · 重放编号 T04</h3><p>同一件虚拟记录，时刻以片段开头为零。规则 R2 仅在有对应作品、修订的核验回执时允许公开邀请享受例外。找到最早出错的一条记录。若字幕延后一秒会怎样？</p><div style="overflow:auto"><table><tr><th>时刻/ms</th><th>对象</th><th>记录</th><th>结果</th></tr><tr><td>8000</td><td>字幕</td><td>字幕 S04 出现</td><td>点这里预约</td></tr><tr><td>10000</td><td>音频</td><td>A04 开始，至 10900</td><td>公开邀请</td></tr><tr><td>10300</td><td>画面</td><td>F04 卡片局部</td><td>无法确认卡片身份</td></tr><tr><td>11000</td><td>核验服务</td><td>作品 007 修订 2 条款 R2</td><td>未取得卡片回执</td></tr><tr><td>11200</td><td>模型输入</td><td>误把画面出现当作核验成功</td><td>verified=True</td></tr><tr><td>11500</td><td>原判</td><td>错误应用例外</td><td>放行</td></tr><tr><td>15000</td><td>人工复核</td><td>无回执，撤销例外</td><td>转复核，工单 T04</td></tr></table></div><details class="qa"><summary>对照回放和恢复条件</summary><p>11000 毫秒仍无回执，11200 毫秒却把出现卡片写为已核验，这是最早可见的错误。移动字幕不会补出回执。修正后应转复核。同一修订有回执且音画匹配才可通过。另看 W21.py 的旧修订和错帧对照。</p></details></section><div class="heading" id="test21"><h3>周四验收</h3></div><p style="padding-bottom:13px">陌生读者能重算成本、复现一个误判并在证据不足时正确转交。</p><details class="qa defense"><summary><small>答辩 1</small><span>模型一直判对，为什么还要测旧工单重复出现？</span></summary><p>模型输出只覆盖一次判断。重复提交可能导致两次外部动作，最终交付要同时核对决定与真实副作用。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>答辩只能展示三张图时怎样选？</span></summary><p>一张从数据到终态的责任图，一张能看清小组退化与分母的结果表，一张展示失效条件和恢复步骤的时间线。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-60">60 隐藏测试与交付</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-29">29 ViT 与 CLIP</a>　·　<a href="#/b3-30">30 视觉指令</a>　·　<a href="#/b3-31">31 语音识别</a>　·　<a href="#/b3-32">32 流式多模态</a>　·　<a href="#/b3-33">33 扩散与去噪</a>　·　<a href="#/b3-34">34 潜空间扩散</a>　·　<a href="#/b3-59">59 人类参考工时</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-multimodal-content-audit">多模态内容审核 ↗</a>　·　<a href="#/wiki-video-audit-techniques">视频审核技术全解 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-c02">C02 卷积与视觉表示 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2103.00020" rel="noopener noreferrer" target="_blank">CLIP · 图文表示 ↗</a>　·　<a href="https://arxiv.org/abs/2212.04356" rel="noopener noreferrer" target="_blank">Whisper · 语音识别 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W21</div><h4 style="margin:.6em 0">项目三 · 交接卷宗</h4><details class="qa"><summary>只拿到成本汇总表的同学，能指出首次出现错误的时刻吗？</summary><p>不能。需取误判时间表。11000 毫秒仍缺回执，11200 毫秒把出现卡片写成核验成功。复原错误后，再用旧回执和错帧两条反例复查。</p></details><p>交给另一位读者，要求其独立复算一次指标、重放一次失败并解释恢复依据。</p><p class="read"><a href="#/b1-05/read-05">第一季 05　两位老师傅都没说谎 ↗</a>　<a href="#/b3-60">译馆 60　隐藏测试与真实交付 ↗</a></p></div>

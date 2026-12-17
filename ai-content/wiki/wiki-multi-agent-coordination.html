@@ -1,0 +1,220 @@
+{
+  "id": "wiki-multi-agent-coordination",
+  "kind": "wiki",
+  "title": "多代理协调模式",
+  "group": "07 智能体与工具",
+  "slug": "multi-agent-coordination",
+  "desc": "Coordinator/Worker、文件邮箱",
+  "tags": "多代理 Agent 架构模式 Claude-Code",
+  "links": [
+    "wiki-abort-controller-topology",
+    "wiki-layered-distrust",
+    "wiki-prompt-engineering-patterns"
+  ],
+  "order": 354
+}
+---
+<h2>概述</h2>
+<p>Claude Code 的多代理协调模式体现了一个深刻的设计理念：<strong>永远不要委托理解</strong>。Coordinator 只分派、Worker 只执行，通过文件持久化邮箱实现跨进程通信，12 种结构化消息类型覆盖完整的生命周期管理。</p>
+<h2>角色分离</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">角色</th>
+<th style="text-align:left">职责</th>
+<th style="text-align:left">工具</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Coordinator</strong></td>
+<td style="text-align:left">只与用户对话</td>
+<td style="text-align:left">Agent / SendMessage / TaskStop</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Worker</strong></td>
+<td style="text-align:left">只执行具体任务</td>
+<td style="text-align:left">通过 <code>&lt;task-notification&gt;</code> XML 汇报</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Fork 子代理</strong></td>
+<td style="text-align:left">继承父代理完整上下文</td>
+<td style="text-align:left">字节级相同前缀最大化 Prompt Cache</td>
+</tr>
+</tbody>
+</table>
+<h3>多 Agent 编排策略</h3>
+<p>Claude Code 支持三种编排模式，适用于不同复杂度的任务：</p>
+<p><strong>模式 1：串行委托（Sequential Delegation）</strong></p>
+<pre><code class="language-typescript">// Coordinator 逐个创建 Worker
+const worker1 = await createAgent({ prompt: "分析代码结构..." });
+const result1 = await worker1.run();
+const worker2 = await createAgent({ prompt: `基于分析: ${result1}, 修复问题...` });
+const result2 = await worker2.run();
+</code></pre>
+<p>适用场景：有依赖关系的任务链。类比 Spring 的 <code>@Async</code> + <code>CompletableFuture.thenCompose()</code> 链式调用。</p>
+<p><strong>模式 2：并行扇出（Parallel Fan-out）</strong></p>
+<pre><code class="language-typescript">// Coordinator 同时创建多个 Worker
+const workers = await Promise.all([
+  createAgent({ prompt: "审查 src/auth/ 目录..." }),
+  createAgent({ prompt: "审查 src/api/ 目录..." }),
+  createAgent({ prompt: "审查 src/db/ 目录..." }),
+]);
+// 并行执行，结果汇总
+const results = await Promise.all(workers.map(w =&gt; w.run()));
+</code></pre>
+<p>适用场景：相互独立的并行任务。类比 Java 的 <code>ForkJoinPool</code> 分治模式。</p>
+<p><strong>模式 3：动态自适应（Dynamic Adaptive）</strong></p>
+<p>Coordinator 根据运行时发现动态创建新 Worker——例如代码审查中发现了额外的问题文件，动态分派新的 Worker 去处理。</p>
+<h3>任务分解的最佳实践</h3>
+<p>源码中体现的任务分解原则：</p>
+<ol>
+<li><strong>自包含规格</strong>：每个 Worker 的 prompt 必须包含完成任务所需的全部信息</li>
+<li><strong>单一职责</strong>：一个 Worker 只做一件事——"修复 auth bug" 而非 "修复 auth bug 并优化性能"</li>
+<li><strong>明确的验收标准</strong>：prompt 中说明如何判断任务完成</li>
+<li><strong>最小工具集</strong>：只暴露 Worker 需要的工具，减少误操作风险</li>
+</ol>
+<h3>"永远不要委托理解"</h3>
+<pre><code>// ❌ Anti-pattern — 模糊委托
+Agent({ prompt: "Based on your findings, fix the auth bug" })
+
+// ✅ Good — 自包含规格
+Agent({ prompt: "Fix the null pointer in src/auth/validate.ts:42.
+  Session.expired 为 true 时 user 字段未定义..." })
+</code></pre>
+<h2>文件持久化邮箱</h2>
+<h3>12 种结构化消息类型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类别</th>
+<th style="text-align:left">消息类型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">普通消息</td>
+<td style="text-align:left">TeammateMessage (from, text, timestamp, read, color, summary)</td>
+</tr>
+<tr>
+<td style="text-align:left">生命周期</td>
+<td style="text-align:left">idle_notification, shutdown_request, shutdown_approved/rejected</td>
+</tr>
+<tr>
+<td style="text-align:left">权限</td>
+<td style="text-align:left">permission_request/response, sandbox_permission_request/response</td>
+</tr>
+<tr>
+<td style="text-align:left">任务</td>
+<td style="text-align:left">task_assignment, plan_approval_request/response, team_permission_update</td>
+</tr>
+</tbody>
+</table>
+<h3>三级消息优先级</h3>
+<pre><code>Priority 1: pendingUserMessages (进程内直接注入)
+Priority 2: shutdown_request (邮箱中，优先于一切)
+Priority 3: team-lead 消息 (领导优先)
+Priority 4: peer 消息 (FIFO)
+Priority 5: task-list 待领取任务
+</code></pre>
+<h3>崩溃恢复</h3>
+<ul>
+<li>文件邮箱消息<strong>不丢失</strong>（持久化在 JSON 文件中）</li>
+<li>进程内状态（React Context、pendingUserMessages）丢失</li>
+<li><code>isStructuredProtocolMessage</code> 分流器防止协议消息被错误注入 LLM 上下文</li>
+</ul>
+<h2>Fork 子代理的缓存共享</h2>
+<ol>
+<li>克隆父代理完整 assistant 消息</li>
+<li>为每个 tool_use 构建相同占位 tool_result</li>
+<li>仅在最后一个文本块追加差异化 directive</li>
+<li>所有 Fork 子代理的 API 请求前缀<strong>字节级完全相同</strong> → cache 命中率最大化</li>
+</ol>
+<h2>隔离策略</h2>
+<p><strong>"隔离是默认，共享是例外"</strong>：<code>createSubagentContext</code> 的所有写回调默认 no-op，必须显式 opt-in。</p>
+<p><strong>精确例外</strong>：<code>setAppStateForTasks</code> 始终连通根 Store——后台 Bash 任务注册必须到达全局状态，否则产生僵尸进程。</p>
+<h3>上下文传递机制</h3>
+<p>多 Agent 间的上下文传递是最容易出错的环节。Claude Code 采用三种机制：</p>
+<p><strong>机制 1：消息邮箱（Message Mailbox）</strong></p>
+<pre><code class="language-typescript">// Worker 通过文件邮箱发送结构化消息
+interface TeammateMessage {
+  from: string;           // 发送者 Agent ID
+  text: string;           // 消息正文
+  timestamp: number;
+  read: boolean;
+  color: string;          // UI 区分不同 Agent
+  summary: string;        // 10 字内摘要（用于通知预览）
+}
+
+// Coordinator 按优先级轮询消息
+function pollMessages(): TeammateMessage[] {
+  return sortByPriority([
+    ...getPendingUserMessages(),    // Priority 1
+    ...getShutdownRequests(),        // Priority 2
+    ...getLeaderMessages(),          // Priority 3
+    ...getPeerMessages(),            // Priority 4
+  ]);
+}
+</code></pre>
+<p><strong>机制 2：任务系统（Task System）</strong></p>
+<pre><code class="language-typescript">// Coordinator 创建任务，Worker 认领
+const task = await TaskCreate({
+  subject: "修复 auth/validate.ts 第 42 行空指针",
+  description: "Session.expired 为 true 时 user 字段未定义...",
+});
+// Worker 通过 TaskList 发现未分配任务 → TaskUpdate 认领
+</code></pre>
+<p><strong>机制 3：Fork 上下文继承</strong></p>
+<p>Fork 子代理继承父代理的完整消息历史，但只在最后一个文本块追加差异化指令。这意味着 Fork 子代理"知道"父代理之前的全部对话——但这是只读的，子代理的修改不会回写到父代理。</p>
+<h3>并发控制</h3>
+<p>292 个并发 Agent 的"鲸鱼会话"是 Claude Code 面临的极端场景，暴露了并发控制的关键挑战：</p>
+<p><strong>AbortController 拓扑</strong>：</p>
+<pre><code class="language-typescript">// 树状 AbortController 结构
+const rootController = new AbortController();
+const agent1Controller = new AbortController();
+const agent2Controller = new AbortController();
+
+// 父取消 → 子全部取消
+rootController.signal.addEventListener('abort', () =&gt; {
+  agent1Controller.abort();
+  agent2Controller.abort();
+});
+
+// 子取消 → 父不受影响
+agent1Controller.abort();  // 只影响 agent1 及其子代理
+</code></pre>
+<p>这与 Java 的 <code>ExecutorService.shutdownNow()</code> + <code>Future.cancel()</code> 树形取消模式一致。</p>
+<p><strong>资源配额管理</strong>：</p>
+<ul>
+<li>每个 Worker 有独立的 Token 预算（防止单个 Worker 耗尽全局配额）</li>
+<li>API 调用使用令牌桶限流（所有 Worker 共享全局桶）</li>
+<li>工具并发度上限（避免同时打开过多文件句柄）</li>
+</ul>
+<h3>对审核系统的多 Agent 架构启示</h3>
+<p>内容审核系统可以直接借鉴这种多 Agent 模式：</p>
+<pre><code>Coordinator（审核调度器）
+  ├── TextAgent（文本审核 Worker）
+  │     ├── 敏感词匹配
+  │     └── LLM 语义分析
+  ├── ImageAgent（图片审核 Worker）
+  │     ├── NSFW 检测
+  │     └── OCR + 文字审核
+  ├── AudioAgent（音频审核 Worker）
+  │     ├── ASR 转文字
+  │     └── 文字审核
+  └── CrossModalAgent（跨模态关联审核）
+        └── 文本-图片一致性检查
+</code></pre>
+<p>各 Worker 并行执行，结果通过消息邮箱汇总到 Coordinator，Coordinator 做最终裁决。隔离策略确保单个 Worker 的崩溃不影响整体审核流程。</p>
+<h2>关键要点</h2>
+<ul>
+<li>Worker 看不到 Coordinator 的对话，每个 prompt 必须自包含</li>
+<li>292 个并发代理的"鲸鱼会话"中，默认共享会导致灾难性状态污染</li>
+<li>Speculation 推测执行：写操作在 <code>/tmp/</code> 覆盖层中，接受时 copy，拒绝时清理——零成本回滚</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-abort-controller-topology">abort-controller-topology</a> — 多代理中的 AbortController 策略</li>
+<li><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> — 协调器的 prompt 设计</li>
+<li><a href="#/wiki-layered-distrust">layered-distrust</a> — 子代理结果需要审查</li>
+</ul>

@@ -1,0 +1,419 @@
+{
+  "id": "wiki-small-language-models-on-device",
+  "kind": "wiki",
+  "title": "小模型与端侧部署",
+  "group": "09 推理与部署",
+  "slug": "small-language-models-on-device",
+  "desc": "用相同输入和设备比较内存、延迟及审核效果。",
+  "tags": "小模型 SLM 端侧 GGUF 量化 内容审核",
+  "links": [
+    "wiki-llm-vlm-model-index",
+    "wiki-quantization-deployment",
+    "wiki-model-formats-gguf-onnx",
+    "wiki-precision-and-quantization",
+    "wiki-llm-inference-engines",
+    "wiki-three-model-cascade",
+    "wiki-reasoning-models-and-test-time-compute",
+    "wiki-audit-four-layer-funnel"
+  ],
+  "order": 389
+}
+---
+<h2>概述</h2>
+<p>端侧小模型在本地设备处理请求，适用于隐私、离线或响应时间有明确要求的场景。审核选型要同时测目标设备上的峰值内存、每章耗时和长尾类别召回率。</p>
+<blockquote>
+<p>2026 年 11 月已核对 Qwen3.5-4B、9B 的公开权重。下表为历史候选与容量估算，吞吐量需附输入长度、并发与硬件实测记录。见 <a href="#/wiki-llm-vlm-model-index">llm-vlm-model-index</a>。</p>
+</blockquote>
+<hr/>
+<h2>1. 为什么 2025-2026 是 SLM 黄金期</h2>
+<h3>1.1 三大驱动力</h3>
+<ol>
+<li><strong>训练侧</strong>：知识蒸馏从 100B+ 教师模型 -&gt; 几 B 学生模型，能力损失 &lt;20%</li>
+<li><strong>数据侧</strong>：高质量小数据集（Phi-4 用 3T tokens 精挑数据）打败 10T 粗数据</li>
+<li><strong>硬件侧</strong>：M4 Pro 64GB 跑 30B Q4 流畅；NPU 跑 1B 模型 &lt; 1W 功耗</li>
+</ol>
+<h3>1.2 关键突破</h3>
+<table>
+<thead>
+<tr>
+<th>时间</th>
+<th>模型</th>
+<th>突破</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2024.10</td>
+<td>Llama 3.2 1B/3B</td>
+<td>Meta 首个端侧目标设计</td>
+</tr>
+<tr>
+<td>2024.12</td>
+<td>Phi-4 14B</td>
+<td>微软证明小模型 + 高质量数据 = 大模型水平</td>
+</tr>
+<tr>
+<td>2025.04</td>
+<td>Qwen3-0.6B/1.7B/4B</td>
+<td>阿里小尺寸全家桶</td>
+</tr>
+<tr>
+<td>2025.06</td>
+<td>Gemma 3 270M</td>
+<td>谷歌端侧极小模型</td>
+</tr>
+<tr>
+<td>2025.06</td>
+<td>MiniCPM4-8B</td>
+<td>面壁端侧 LLM</td>
+</tr>
+<tr>
+<td>2025.09</td>
+<td>SmolLM3 135M-3B</td>
+<td>HuggingFace 小模型旗舰</td>
+</tr>
+<tr>
+<td>2026.02</td>
+<td>Qwen3.5 0.8B~397B 全系</td>
+<td>4B 与 9B 有独立模型卡</td>
+</tr>
+<tr>
+<td>2026.04</td>
+<td>Gemma 4 E2B/E4B/26B-A3.8B/31B</td>
+<td>首次 Apache 2.0，31B dense 旗舰，256K 上下文</td>
+</tr>
+<tr>
+<td>2026.09</td>
+<td>MiniCPM5-2B</td>
+<td>面壁端侧中文新选择</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. SLM 选型矩阵（按场景）</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>推荐模型</th>
+<th>量化</th>
+<th>内存</th>
+<th>单卡 QPS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>关键词 + 短句二分类</td>
+<td>RoBERTa-base 110M / Qwen3-0.6B</td>
+<td>FP16</td>
+<td>&lt;1GB</td>
+<td>5000+</td>
+</tr>
+<tr>
+<td>短文本多分类</td>
+<td>Qwen3-1.7B / Llama 3.2 3B</td>
+<td>INT8</td>
+<td>2-4GB</td>
+<td>1000-2000</td>
+</tr>
+<tr>
+<td><strong>长文本审核（千字）</strong></td>
+<td><strong>Qwen3-4B / Qwen3Guard-4B</strong></td>
+<td>INT4</td>
+<td>3-5GB</td>
+<td><strong>300-800</strong></td>
+</tr>
+<tr>
+<td>中等审核 + 修改</td>
+<td>Qwen3-8B / Phi-4 14B</td>
+<td>INT4</td>
+<td>6-10GB</td>
+<td>100-300</td>
+</tr>
+<tr>
+<td>端侧旗舰</td>
+<td>Qwen3-30B-A3B (MoE) / Gemma 4 31B</td>
+<td>INT4</td>
+<td>16-20GB</td>
+<td>30-80</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>审核业务实战经验：<strong>Qwen3Guard-4B INT4 在 M4 Mac mini 32GB 上跑 500 QPS / 千字章节，覆盖 80% 入审量</strong>。</p>
+</blockquote>
+<hr/>
+<h2>3. 量化与格式</h2>
+<h3>3.1 量化精度对比</h3>
+<table>
+<thead>
+<tr>
+<th>精度</th>
+<th>显存压缩</th>
+<th>质量损失</th>
+<th>推理框架</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FP16</td>
+<td>1x（基准）</td>
+<td>0</td>
+<td>通用</td>
+</tr>
+<tr>
+<td>INT8</td>
+<td>2x</td>
+<td>&lt;1%</td>
+<td>bitsandbytes</td>
+</tr>
+<tr>
+<td><strong>INT4 (Q4_K_M)</strong></td>
+<td><strong>4x</strong></td>
+<td><strong>2-5%</strong></td>
+<td><strong>llama.cpp / Ollama</strong></td>
+</tr>
+<tr>
+<td>INT4 (AWQ)</td>
+<td>4x</td>
+<td>1-3%</td>
+<td>vLLM / TensorRT-LLM</td>
+</tr>
+<tr>
+<td>INT4 (GPTQ)</td>
+<td>4x</td>
+<td>2-4%</td>
+<td>AutoGPTQ</td>
+</tr>
+<tr>
+<td><strong>MLX 4bit</strong></td>
+<td><strong>4x</strong></td>
+<td><strong>2-4%</strong></td>
+<td><strong>MLX (Apple Silicon 专属)</strong></td>
+</tr>
+<tr>
+<td>INT2 / 1.58bit</td>
+<td>8-10x</td>
+<td>5-15%</td>
+<td>bitnet.cpp（实验）</td>
+</tr>
+</tbody>
+</table>
+<p>详见 <a href="#/wiki-precision-and-quantization">precision-and-quantization</a> 与 <a href="#/wiki-quantization-deployment">quantization-deployment</a>。</p>
+<h3>3.2 模型格式</h3>
+<table>
+<thead>
+<tr>
+<th>格式</th>
+<th>主用</th>
+<th>框架</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GGUF</strong></td>
+<td>Mac/CPU/混合</td>
+<td>llama.cpp / Ollama / LM Studio</td>
+<td>端侧首选</td>
+</tr>
+<tr>
+<td><strong>MLX</strong></td>
+<td>Mac (Apple Silicon)</td>
+<td>mlx_lm</td>
+<td>M 系列原生最快</td>
+</tr>
+<tr>
+<td><strong>ONNX</strong></td>
+<td>跨平台</td>
+<td>onnxruntime</td>
+<td>移动端/Web</td>
+</tr>
+<tr>
+<td><strong>safetensors</strong></td>
+<td>训练 + GPU 推理</td>
+<td>transformers / vLLM</td>
+<td>HF 标准</td>
+</tr>
+<tr>
+<td><strong>AWQ / GPTQ</strong></td>
+<td>GPU 量化</td>
+<td>vLLM / SGLang</td>
+<td>数据中心</td>
+</tr>
+</tbody>
+</table>
+<p>详见 <a href="#/wiki-model-formats-gguf-onnx">model-formats-gguf-onnx</a>。</p>
+<hr/>
+<h2>4. 端侧推理引擎</h2>
+<table>
+<thead>
+<tr>
+<th>引擎</th>
+<th>平台</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Ollama</strong></td>
+<td>全平台</td>
+<td>一行命令拉起，社区生态最强</td>
+</tr>
+<tr>
+<td><strong>llama.cpp</strong></td>
+<td>C++ 原生</td>
+<td>跨平台 GGUF 标杆</td>
+</tr>
+<tr>
+<td><strong>MLX / mlx-lm</strong></td>
+<td>macOS</td>
+<td>Apple Silicon 极致优化</td>
+</tr>
+<tr>
+<td><strong>vLLM</strong></td>
+<td>Linux GPU</td>
+<td>数据中心首选（吞吐）</td>
+</tr>
+<tr>
+<td><strong>SGLang</strong></td>
+<td>Linux GPU</td>
+<td>结构化输出快</td>
+</tr>
+<tr>
+<td><strong>LM Studio</strong></td>
+<td>Mac/Win UI</td>
+<td>桌面 GUI</td>
+</tr>
+<tr>
+<td><strong>MNN / TNN</strong></td>
+<td>移动端</td>
+<td>阿里 / 腾讯端侧</td>
+</tr>
+<tr>
+<td><strong>MediaPipe LLM</strong></td>
+<td>Android/iOS</td>
+<td>谷歌端侧</td>
+</tr>
+</tbody>
+</table>
+<p>详见 <a href="#/wiki-llm-inference-engines">llm-inference-engines</a>。</p>
+<hr/>
+<h2>5. 审核业务的端侧落地</h2>
+<h3>5.1 三层端侧架构</h3>
+<pre><code>[用户输入章节]
+  -&gt; 1) 客户端预过滤（端侧 SmolLM2 360M）：明显违规直接拦
+  -&gt; 2) 边缘节点（Qwen3-4B Q4）：90% 章节本地决策
+  -&gt; 3) 中心 GPU 集群（Qwen3-235B / DeepSeek R1）：10% 疑难
+</code></pre>
+<h3>5.2 成本估算示例（假设日处理百万章节）</h3>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>月成本</th>
+<th>首响延迟</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全 API（DeepSeek V3）</td>
+<td>¥150,000</td>
+<td>1.5s</td>
+</tr>
+<tr>
+<td>全本地（Qwen3-8B 集群）</td>
+<td>¥30,000</td>
+<td>200ms</td>
+</tr>
+<tr>
+<td><strong>混合（90% 端侧 + 10% API）</strong></td>
+<td><strong>¥18,000</strong></td>
+<td><strong>180ms</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>5.3 端侧的特别注意点</h3>
+<ul>
+<li><strong>冷启动</strong>：首次加载 4-8GB 模型可能 10-30s，要预热</li>
+<li><strong>内存压力</strong>：Mac mini 32GB 留给系统至少 8GB，模型加内存峰值要控制</li>
+<li><strong>温度控制</strong>：连续推理会 throttle，需要监控</li>
+<li><strong>更新机制</strong>：模型迭代要灰度推送（A/B + 金丝雀）</li>
+<li><strong>离线降级</strong>：网络断开时端侧仍能完整审核</li>
+</ul>
+<hr/>
+<h2>6. 何时选 SLM、何时选大模型</h2>
+<table>
+<thead>
+<tr>
+<th>决策维度</th>
+<th>选 SLM (≤10B)</th>
+<th>选大模型 (&gt;10B)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>QPS 要求</td>
+<td>&gt;500</td>
+<td>&lt;100</td>
+</tr>
+<tr>
+<td>单条延迟</td>
+<td>&lt;300ms</td>
+<td>可 1s+</td>
+</tr>
+<tr>
+<td>任务复杂度</td>
+<td>分类 / 抽取 / 简单生成</td>
+<td>推理 / 复杂创作 / 修改</td>
+</tr>
+<tr>
+<td>数据隐私</td>
+<td>必须本地</td>
+<td>可上云</td>
+</tr>
+<tr>
+<td>成本敏感</td>
+<td>极敏感</td>
+<td>可接受 API</td>
+</tr>
+<tr>
+<td>部署环境</td>
+<td>边缘 / 端侧</td>
+<td>数据中心</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>审核业务的"四层漏斗"完美匹配 SLM 用法：层级越靠前，模型越小。详见 <a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a>。</p>
+</blockquote>
+<hr/>
+<h2>7. 关键要点</h2>
+<ol>
+<li><strong>SLM ≠ 弱模型</strong>：4B 精调后审核任务能打 70B 通用模型</li>
+<li><strong>量化是端侧必修</strong>：INT4 是甜点，损失可控</li>
+<li><strong>MLX 是 Apple Silicon 唯一推荐</strong>，比 llama.cpp 快 1.5-2x</li>
+<li><strong>架构上 SLM 在前，大模型在后</strong>：成本与质量的最佳平衡</li>
+<li><strong>端侧不是"妥协"，是"必然"</strong>：合规 + 成本 + 延迟三重驱动</li>
+</ol>
+<hr/>
+<h2>来源</h2>
+<ul>
+
+<li><p><a href="#/wiki-llm-vlm-model-index">llm-vlm-model-index</a> LLM/VLM 模型索引</p>
+</li>
+<li><p>读者审核业务（M4 Mac + Qwen3Guard 实战）</p>
+</li>
+<li><p>HuggingFace SmolLM 系列博客</p>
+</li>
+<li><p>Apple MLX 官方仓库</p>
+</li>
+</ul>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-vlm-model-index">llm-vlm-model-index</a> | <a href="#/wiki-quantization-deployment">quantization-deployment</a> | <a href="#/wiki-model-formats-gguf-onnx">model-formats-gguf-onnx</a></li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> | <a href="#/wiki-llm-inference-engines">llm-inference-engines</a></li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> | <a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a></li>
+<li><a href="#/wiki-reasoning-models-and-test-time-compute">reasoning-models-and-test-time-compute</a> （何时升级到大推理模型）</li>
+</ul>

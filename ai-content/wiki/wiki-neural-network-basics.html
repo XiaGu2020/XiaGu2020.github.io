@@ -1,0 +1,374 @@
+{
+  "id": "wiki-neural-network-basics",
+  "kind": "wiki",
+  "title": "神经网络入门",
+  "group": "03 模型原理",
+  "slug": "neural-network-basics",
+  "desc": "神经元/层/激活函数(ReLU→SwiGLU)/前向传播/万能近似定理",
+  "tags": "深度学习",
+  "links": [
+    "wiki-llm-fundamentals",
+    "wiki-ai-ml-basics-for-devs",
+    "wiki-ml-basics-learning-doc",
+    "wiki-transformer-architecture",
+    "wiki-backpropagation-and-gradient",
+    "wiki-loss-functions",
+    "wiki-bert-java-implementation"
+  ],
+  "order": 291
+}
+---
+<h2>概述</h2>
+<p>神经网络是深度学习的基础组件，也是 Transformer（BERT/GPT/Qwen）的底层骨架。本篇从单个神经元讲起，逐步构建到多层网络，让你在看 <a href="#/wiki-transformer-architecture">transformer-architecture</a> 时不会在"全连接层""激活函数""残差连接"上卡壳。</p>
+<blockquote>
+<p>📚 <strong>推荐学习资源</strong>（按直觉→严谨排序）：</p>
+<ol>
+<li><strong>3Blue1Brown 神经网络系列</strong>（YouTube，4 集共 1 小时）— 最强视觉直觉，看完就懂"神经网络到底在算什么"<ul>
+<li>Ch1: But what is a neural network?（18M 观看）</li>
+<li>Ch2: Gradient descent, how neural networks learn（7.4M）</li>
+<li>Ch3: Backpropagation, step-by-step（4.7M）</li>
+<li>Ch4: Backpropagation calculus（2.5M）</li>
+</ul>
+</li>
+<li><strong>MIT 6.S191 Lecture 1: Introduction to Deep Learning</strong>（Alexander Amini 授课，每年 1 月开课）— 1 小时覆盖神经元→层→前向传播→梯度下降→序列模型，附带 TensorFlow Lab</li>
+<li><strong>Stanford CS231n: CNNs for Visual Recognition</strong>（Fei-Fei Li）— 如果想深入数学推导</li>
+</ol>
+</blockquote>
+<p><strong>参考来源</strong>：MIT 6.S191 Introduction to Deep Learning、3Blue1Brown "Neural Networks" 系列、Stanford CS231n</p>
+<h2>从单个神经元开始</h2>
+<h3>生物类比</h3>
+<pre><code>生物神经元：
+  树突（输入）→ 细胞体（处理）→ 轴突（输出）
+  多个输入信号汇聚 → 超过阈值就"激活"传递信号
+
+人工神经元：
+  多个输入 × 权重 → 求和 + 偏置 → 激活函数 → 输出
+</code></pre>
+<h3>数学表达</h3>
+<pre><code>一个神经元的计算：
+
+输入: x₁=0.5, x₂=0.8, x₃=-0.3
+权重: w₁=0.7, w₂=0.2, w₃=-0.5
+偏置: b=0.1
+
+Step 1: 加权求和
+  z = w₁x₁ + w₂x₂ + w₃x₃ + b
+  z = 0.7×0.5 + 0.2×0.8 + (-0.5)×(-0.3) + 0.1
+  z = 0.35 + 0.16 + 0.15 + 0.1 = 0.76
+
+Step 2: 激活函数
+  a = activation(z) = ReLU(0.76) = 0.76  （正数不变）
+</code></pre>
+<pre><code class="language-python">import numpy as np
+
+def neuron(x, w, b):
+    """一个神经元的前向计算"""
+    z = np.dot(x, w) + b      # 加权求和
+    a = max(0, z)              # ReLU 激活
+    return a
+
+x = np.array([0.5, 0.8, -0.3])
+w = np.array([0.7, 0.2, -0.5])
+b = 0.1
+
+output = neuron(x, w, b)  # 0.76
+</code></pre>
+<p><strong>审核类比</strong>：一个神经元就像一个"微型审核规则"——给每个特征（关键词命中、拼音匹配、上下文）分配权重，汇总后判断是否"激活"（触发审核）。</p>
+<h2>激活函数：为什么需要"非线性"</h2>
+<h3>核心问题</h3>
+<pre><code>没有激活函数：
+  多层线性变换 = 一层线性变换（矩阵乘法的结合律）
+  y = W₃(W₂(W₁x)) = (W₃W₂W₁)x = Wx
+  → 无论多少层都只能学线性关系！
+
+有激活函数：
+  y = f₃(W₃ · f₂(W₂ · f₁(W₁x)))
+  → 每层加入非线性，整体能学习任意复杂函数
+</code></pre>
+<p><strong>类比</strong>：线性 = 只能画直线分割数据；非线性 = 能画任意曲线分割数据。审核场景中"安全"和"违规"的边界显然不是一条直线。</p>
+<h3>常见激活函数</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">激活函数</th>
+<th style="text-align:left">公式</th>
+<th style="text-align:left">图形特征</th>
+<th style="text-align:left">用于</th>
+<th style="text-align:left">优缺点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>ReLU</strong></td>
+<td style="text-align:left">max(0, x)</td>
+<td style="text-align:left">负数→0，正数不变</td>
+<td style="text-align:left">大多数场景（默认）</td>
+<td style="text-align:left">✅ 简单快速 ❌ 负数区梯度为0（死神经元）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>GELU</strong></td>
+<td style="text-align:left">x·Φ(x)</td>
+<td style="text-align:left">平滑的 ReLU</td>
+<td style="text-align:left">BERT/RoBERTa</td>
+<td style="text-align:left">✅ 性能好 ❌ 计算稍慢</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>SiLU/Swish</strong></td>
+<td style="text-align:left">x·σ(x)</td>
+<td style="text-align:left">平滑 S 形</td>
+<td style="text-align:left">较新的模型</td>
+<td style="text-align:left">✅ 效果优于 ReLU</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>SwiGLU</strong></td>
+<td style="text-align:left">Swish(xW₁)⊗(xW₃)</td>
+<td style="text-align:left">门控机制</td>
+<td style="text-align:left"><strong>Qwen3/LLaMA</strong></td>
+<td style="text-align:left">✅ 2024-2026 最强 ❌ 参数多50%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Sigmoid</strong></td>
+<td style="text-align:left">1/(1+e^-x)</td>
+<td style="text-align:left">0~1 S 形</td>
+<td style="text-align:left">输出层（二分类概率）</td>
+<td style="text-align:left">❌ 梯度消失</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Softmax</strong></td>
+<td style="text-align:left">eˣⁱ/Σeˣʲ</td>
+<td style="text-align:left">多个值归一化为概率</td>
+<td style="text-align:left">输出层（多分类概率）</td>
+<td style="text-align:left">不用于隐藏层</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">import torch
+import torch.nn.functional as F
+
+x = torch.tensor([-2.0, -0.5, 0.0, 0.5, 2.0])
+
+print("ReLU:   ", F.relu(x).tolist())      # [0, 0, 0, 0.5, 2.0]
+print("GELU:   ", F.gelu(x).tolist())      # [-0.04, -0.15, 0, 0.35, 1.95]
+print("SiLU:   ", F.silu(x).tolist())      # [-0.24, -0.19, 0, 0.31, 1.76]
+print("Sigmoid:", torch.sigmoid(x).tolist()) # [0.12, 0.38, 0.5, 0.62, 0.88]
+</code></pre>
+<h3>激活函数选择指南</h3>
+<pre><code>你在做什么？
+  │
+  ├── 隐藏层（BERT/RoBERTa）→ GELU
+  ├── 隐藏层（Qwen3/LLaMA）→ SwiGLU
+  ├── 输出层（二分类）→ Sigmoid
+  ├── 输出层（多分类）→ Softmax
+  └── 输出层（多标签审核）→ 每个标签独立 Sigmoid
+</code></pre>
+<h2>层（Layer）：神经元的组织方式</h2>
+<h3>全连接层（Dense / Linear）</h3>
+<pre><code>全连接层 = 每个输入连接到每个输出
+
+输入层(3 个)     隐藏层(4 个)     输出层(2 个)
+  x₁ ──────────→ h₁ ──────────→ y₁（安全概率）
+     ╲          ╱╲              ╱
+      ╲        ╱  ╲            ╱
+  x₂ ──╲──────→ h₂ ──────────→
+     ╲  ╲      ╱╲              ╲
+      ╲  ╲    ╱  ╲              ╲
+  x₃ ──╲─╲──→ h₃ ──╲──────────→ y₂（违规概率）
+         ╲╲  ╱      ╲
+          ╲╲╱        ╲
+           → h₄ ──────→
+
+参数量 = 输入维度 × 输出维度 + 偏置
+       = 3 × 4 + 4 = 16（第一层）
+       + 4 × 2 + 2 = 10（第二层）
+       = 26 个参数
+</code></pre>
+<pre><code class="language-python">import torch.nn as nn
+
+# PyTorch 中的全连接层
+layer1 = nn.Linear(3, 4)    # 3 输入 → 4 输出，参数量 = 3×4+4 = 16
+layer2 = nn.Linear(4, 2)    # 4 输入 → 2 输出，参数量 = 4×2+2 = 10
+
+print(f"Layer1 参数量: {sum(p.numel() for p in layer1.parameters())}")  # 16
+print(f"Layer2 参数量: {sum(p.numel() for p in layer2.parameters())}")  # 10
+</code></pre>
+<h3>常见层类型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">层类型</th>
+<th style="text-align:left">用于</th>
+<th style="text-align:left">在 Transformer 中</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Linear（全连接）</strong></td>
+<td style="text-align:left">特征变换</td>
+<td style="text-align:left">Q/K/V 投影、FFN 层</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Embedding</strong></td>
+<td style="text-align:left">词→向量</td>
+<td style="text-align:left">输入层</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LayerNorm</strong></td>
+<td style="text-align:left">归一化稳定训练</td>
+<td style="text-align:left">每个子层后面</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Dropout</strong></td>
+<td style="text-align:left">随机关闭防过拟合</td>
+<td style="text-align:left">训练时 p=0.1</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Attention</strong></td>
+<td style="text-align:left">全局关系建模</td>
+<td style="text-align:left">Transformer 核心</td>
+</tr>
+</tbody>
+</table>
+<h2>前向传播（Forward Pass）</h2>
+<pre><code>前向传播 = 数据从输入层流向输出层的过程
+
+输入文本: "加V详聊"
+    │
+    ▼
+[Embedding] "加V详聊" → [0.23, -0.45, ..., 0.78]  (768 维向量)
+    │
+    ▼
+[Linear₁ + GELU]  768 → 3072 → 768  (FFN 第一层)
+    │
+    ▼
+[Linear₂]  768 → 16  (输出层，16 个类别)
+    │
+    ▼
+[Softmax]  → [0.02, 0.01, 0.01, 0.01, 0.85, 0.03, ...]
+                                        ↑
+                              ad_guidance = 0.85 → 判定为广告引导
+</code></pre>
+<pre><code class="language-python">class SimpleAuditModel(nn.Module):
+    """一个极简的审核分类模型（理解用，实际用 RoBERTa）"""
+    
+    def __init__(self, vocab_size=50000, embed_dim=128, hidden_dim=256, num_classes=16):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim)
+        self.fc1 = nn.Linear(embed_dim, hidden_dim)
+        self.activation = nn.GELU()
+        self.dropout = nn.Dropout(0.1)
+        self.fc2 = nn.Linear(hidden_dim, num_classes)
+    
+    def forward(self, input_ids):
+        # 前向传播
+        x = self.embedding(input_ids)       # [batch, seq_len, 128]
+        x = x.mean(dim=1)                   # [batch, 128] 平均池化
+        x = self.fc1(x)                     # [batch, 256]
+        x = self.activation(x)              # [batch, 256] 非线性
+        x = self.dropout(x)                 # [batch, 256] 防过拟合
+        x = self.fc2(x)                     # [batch, 16]  输出 logits
+        return x
+
+model = SimpleAuditModel()
+print(f"总参数量: {sum(p.numel() for p in model.parameters()):,}")
+# 约 6.4M — 比 RoBERTa 的 110M 小很多
+</code></pre>
+<h2>深度的意义：为什么要"深"</h2>
+<pre><code>浅层网络（1-2 层）：
+  能学简单的分类边界
+  例：关键词命中 → 违规（线性可分）
+
+深层网络（12-40 层）：
+  低层：学习基础特征（词义、搭配）
+  中层：学习组合特征（短语、句式）
+  高层：学习抽象特征（语义、情感、上下文意图）
+  
+  例：
+  第 1 层学会："加"+"V" 经常一起出现
+  第 4 层学会："加V" + "详聊" = 引流意图
+  第 8 层学会：但在"我加了V，体验不好"这个语境下不是引流
+  第 12 层学会：综合判断这是"真实评价"而非"广告引导"
+</code></pre>
+<p><strong>万能近似定理</strong>（Universal Approximation Theorem）：理论上，一个足够宽的单层网络可以近似任何函数。但实践中，<strong>深层窄网络比浅层宽网络更高效</strong>——这就是"深度学习"的"深度"。</p>
+<blockquote>
+<p>💡 <strong>3Blue1Brown 的精彩直觉</strong>（Ch1: But what is a neural network?）：
+"神经网络本质上在做的事情是：把高维空间中混杂在一起的数据，通过一层一层的非线性变换，逐步'拉扯'成可以被一条直线分开的形态。每一层都在做一点点空间变换，最终把'安全内容'和'违规内容'拉到空间的两端。"</p>
+</blockquote>
+<blockquote>
+<p>🎓 <strong>MIT 6.S191 Lab 建议</strong>：
+在 MIT 6.S191 的 Lab 1 中，学生用 TensorFlow 搭建一个手写数字识别网络（MNIST），通过调整层数和宽度直观感受"深度 vs 宽度"的 tradeoff。你可以用类似方法，把 MNIST 换成你的审核数据做实验。GitHub: <code>github.com/MITDeepLearning/introtodeeplearning</code></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">层数</th>
+<th style="text-align:left">为什么这么深</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">RoBERTa</td>
+<td style="text-align:left">12 层</td>
+<td style="text-align:left">分类够用，再深性价比低</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-4B</td>
+<td style="text-align:left">40 层</td>
+<td style="text-align:left">需要理解复杂语境+生成报告</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left">32 层</td>
+<td style="text-align:left">层少但每层更宽（d=4096）</td>
+</tr>
+<tr>
+<td style="text-align:left">GPT-4</td>
+<td style="text-align:left">~120 层（传闻）</td>
+<td style="text-align:left">万亿参数需要极深</td>
+</tr>
+</tbody>
+</table>
+<h2>从神经网络到 Transformer</h2>
+<pre><code>基础神经网络  →  +Attention 机制  →  Transformer
+(全连接层)       (全局关系建模)     (现代大模型骨架)
+
+你已经学会了：
+  ✅ 神经元、权重、偏置
+  ✅ 激活函数（ReLU/GELU/SwiGLU）
+  ✅ 全连接层（Linear）
+  ✅ 前向传播
+  ✅ 深度的意义
+
+接下来去看：
+  → [[transformer-architecture]] — 如何把这些组件搭成 Transformer
+  → [[attention-mechanism]] — Transformer 的核心创新
+  → [[backpropagation-and-gradient]] — 模型如何从错误中学习
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>神经元 = 加权求和 + 激活函数</strong>——不需要神秘化，就是乘法加法加非线性</li>
+<li><strong>激活函数提供非线性</strong>——没有它，100 层网络等于 1 层</li>
+<li><strong>SwiGLU 是 2026 年的主流激活函数</strong>——Qwen3/LLaMA 都在用</li>
+<li><strong>深度学习的"深度" = 层数</strong>——越深的模型能学越抽象的特征</li>
+<li><strong>全连接层是 Transformer FFN 的基础</strong>——理解了 Linear 层就理解了 FFN</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><p><a href="#/wiki-ai-ml-basics-for-devs">ai-ml-basics-for-devs</a> — 前置知识：ML 基础概念</p>
+</li>
+<li><p><a href="#/wiki-transformer-architecture">transformer-architecture</a> — 下一步：神经网络如何组成 Transformer</p>
+</li>
+<li><p><a href="#/wiki-backpropagation-and-gradient">backpropagation-and-gradient</a> — 模型如何更新权重（从错误中学习）</p>
+</li>
+<li><p><a href="#/wiki-loss-functions">loss-functions</a> — 定义"什么是错误"的评分标准</p>
+</li>
+<li><p><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> — 大模型基础概念总览</p>
+</li>
+<li><p><a href="#/wiki-ml-basics-learning-doc">ml-basics-learning-doc</a> — 机器学习基础教程中的神经网络章节</p>
+</li>
+<li><p><a href="#/wiki-bert-java-implementation">bert-java-implementation</a> — 纯 Java 手写 BERT 的神经网络实现</p>
+</li>
+</ul>
+<h2>来源</h2>
+
+<p>来源：MIT 6.S191 课程框架 + 3Blue1Brown 可视化方法 + Stanford CS231n 实操代码风格（知识综合整理）</p>

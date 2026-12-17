@@ -1,0 +1,213 @@
+{
+  "id": "wiki-layered-distrust",
+  "kind": "wiki",
+  "title": "分层不信任",
+  "group": "B Claude Code 工程案例",
+  "slug": "layered-distrust",
+  "desc": "三层安全架构",
+  "tags": "元原则 安全 架构模式 Claude-Code",
+  "links": [
+    "wiki-deferred-decision",
+    "wiki-fault-taxonomy",
+    "wiki-permission-system"
+  ],
+  "order": 432
+}
+---
+<h2>概述</h2>
+<p>分层不信任（Layered Distrust）是从 Claude Code 源码中提炼的五大元原则之一。核心思想：每一层都不信任上一层的输出，在每一层构建独立的安全不变量，使得任何一层被突破不会导致全系统崩溃。</p>
+<p>这一原则的哲学根源是<strong>纵深防御（Defense in Depth）</strong>——军事术语中"不把所有防御力量放在一道防线上"。在软件工程中，这意味着安全不应依赖任何单一机制。对 Java 后端工程师来说，这与 Spring Security 的过滤器链思想高度一致：认证过滤器通过不代表授权通过，授权通过不代表业务校验通过。</p>
+<h3>为什么 AI 系统更需要分层不信任</h3>
+<p>传统软件的输入来源有限且可枚举（用户表单、API 调用、数据库读取），但 AI 系统面临一个根本性新挑战：<strong>模型输出本身就是不可信输入</strong>。LLM 可能产生幻觉、被 prompt injection 操纵、或输出格式异常。这使得 AI 系统中的"信任边界"从传统的"系统内部 vs 外部"扩展为"每一层 AI 输出 vs 下一层 AI 输入"。</p>
+<h2>不信任关系矩阵</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">不信任关系</th>
+<th style="text-align:left">具体机制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">类型系统不信任运行时数据</td>
+<td style="text-align:left"><code>DeepImmutable&lt;{...}&gt;</code> 编译时强制只读 + Zod 运行时验证</td>
+</tr>
+<tr>
+<td style="text-align:left">规则引擎不信任 Hook 的 allow</td>
+<td style="text-align:left">Hook 返回 allow 后仍检查 <code>checkRuleBasedPermissions</code>（inc-4788 安全修复）</td>
+</tr>
+<tr>
+<td style="text-align:left">分类器不信任主模型输出</td>
+<td style="text-align:left">分类器转录排除 assistant text（防止被精心构造的输出操纵）</td>
+</tr>
+<tr>
+<td style="text-align:left">父代理不信任子代理工作</td>
+<td style="text-align:left">Handoff 分类器审查子代理结果</td>
+</tr>
+<tr>
+<td style="text-align:left">当前会话不信任记忆声称</td>
+<td style="text-align:left">"记忆说 X 存在 ≠ X 现在存在"，使用前必须验证</td>
+</tr>
+<tr>
+<td style="text-align:left">品牌类型不信任字符串</td>
+<td style="text-align:left"><code>SessionId = string &amp; { __brand: 'SessionId' }</code> 编译时阻止 ID 混用</td>
+</tr>
+</tbody>
+</table>
+<h2>三层安全架构</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">层级</th>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">覆盖范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>编译时</strong></td>
+<td style="text-align:left">TypeScript 类型、品牌类型、DeepImmutable、<code>as const satisfies</code></td>
+<td style="text-align:left">接口契约、状态不可变性、分支穷举</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>构建时</strong></td>
+<td style="text-align:left"><code>feature()</code> 编译时消除、tree shaking</td>
+<td style="text-align:left">内部功能隔离、死代码消除</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>运行时</strong></td>
+<td style="text-align:left">Zod 验证、Hook 规则覆盖检查、ML 分类器、断路器</td>
+<td style="text-align:left">外部输入验证、动态安全决策</td>
+</tr>
+</tbody>
+</table>
+<p>三层各有盲区，组合覆盖。类型系统无法表达时序约束，构建时消除无法处理动态数据，运行时验证无法防止编译通过的类型错误——所以<strong>三层都不可少</strong>。</p>
+<h3>输入验证 → 工具验证 → 输出验证管线</h3>
+<p>Claude Code 中的分层不信任在请求处理过程中形成了三道验证关卡：</p>
+<pre><code>用户输入                工具调用                模型输出
+   │                     │                     │
+   ▼                     ▼                     ▼
+┌──────────┐      ┌──────────────┐      ┌──────────────┐
+│ Zod 校验  │      │ Permission   │      │ Handoff      │
+│ 品牌类型  │ ──→  │ checkRule... │ ──→  │ 分类器审查    │
+│ 格式规范化 │      │ Hook 验证    │      │ 输出格式校验  │
+└──────────┘      └──────────────┘      └──────────────┘
+</code></pre>
+<p><strong>第一道：输入验证</strong>——Zod schema 验证所有外部输入的结构和类型，品牌类型在编译期阻止 ID 混用。即使绕过了前端校验，后端的 Zod 验证仍然独立生效。</p>
+<p><strong>第二道：工具验证</strong>——即使输入格式合法，工具调用仍需通过权限检查。Hook 返回 allow 后仍执行 <code>checkRuleBasedPermissions</code>，确保 settings.json 中的 deny 规则不被覆盖。</p>
+<p><strong>第三道：输出验证</strong>——模型的输出经过分类器审查，子代理的结果经过 handoff 分类器检验。分类器的 prompt 刻意排除主模型文本，防止模型通过精心构造的输出操纵自身的安全审查。</p>
+<h3>Java/Spring 中的类比</h3>
+<p>对 Java 后端工程师而言，分层不信任在 Spring 生态中有直接对应：</p>
+<pre><code class="language-java">// 第一层：编译时类型安全（类似 TypeScript 品牌类型）
+public record UserId(Long value) {}  // 值对象防止 ID 混用
+public record OrderId(Long value) {} // UserId 和 OrderId 编译时不可互换
+
+// 第二层：入口校验（类似 Zod 运行时验证）
+@Validated
+public class ModerationRequest {
+    @NotBlank private String content;
+    @Size(max = 100000) private String text;
+    @Pattern(regexp = "^[a-zA-Z]{2,5}$") private String lang;
+}
+
+// 第三层：业务规则校验（类似 Hook + checkRuleBasedPermissions）
+@PreAuthorize("hasRole('MODERATOR')")
+public ModerationResult moderate(@Valid ModerationRequest req) {
+    // 即使入口校验通过，业务层仍独立验证
+    if (contentPolicyService.isProhibited(req.getContent())) {
+        throw new PolicyViolationException("Content violates policy");
+    }
+    return doModeration(req);
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Claude Code 机制</th>
+<th style="text-align:left">Spring 对应</th>
+<th style="text-align:left">共同目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Zod schema</td>
+<td style="text-align:left"><code>@Valid</code> + Bean Validation</td>
+<td style="text-align:left">外部输入永远不可信</td>
+</tr>
+<tr>
+<td style="text-align:left">品牌类型 <code>SessionId</code></td>
+<td style="text-align:left">值对象 <code>UserId</code>/<code>OrderId</code></td>
+<td style="text-align:left">编译时阻止语义错误</td>
+</tr>
+<tr>
+<td style="text-align:left">Hook + checkRuleBasedPermissions</td>
+<td style="text-align:left"><code>@PreAuthorize</code> + 过滤器链</td>
+<td style="text-align:left">多层独立的权限判断</td>
+</tr>
+<tr>
+<td style="text-align:left">DeepImmutable</td>
+<td style="text-align:left"><code>Collections.unmodifiableList()</code></td>
+<td style="text-align:left">防止状态被意外修改</td>
+</tr>
+<tr>
+<td style="text-align:left">分类器排除 assistant text</td>
+<td style="text-align:left">输出编码/转义</td>
+<td style="text-align:left">防止输出操纵后续处理</td>
+</tr>
+</tbody>
+</table>
+<h2>"不可信输出"原则的递归性</h2>
+<p>主模型 → 子代理 → 分类器，每一层的输出对下一层都是不可信输入：</p>
+<ul>
+<li>子代理结果需要 handoff 分类器审查</li>
+<li>分类器提示需要排除主模型文本</li>
+<li>记忆中保存的信息使用时需要重新验证</li>
+</ul>
+<p><strong>安全边界不是"人 vs AI"，而是"任何一层 AI 的输出 vs 另一层 AI 的输入"。</strong></p>
+<h3>递归不信任的实际路径</h3>
+<pre><code>用户提问 → [不信任] → 主模型理解
+主模型理解 → [不信任] → 子代理执行
+子代理结果 → [不信任] → Handoff 分类器审查
+分类器判断 → [不信任] → 最终输出格式化
+记忆声称 → [不信任] → 文件系统实际验证
+</code></pre>
+<p>每一跳都假设上游可能出错。这不是偏执，而是系统工程中的<strong>故障隔离</strong>原则——单点故障不应传播为全局故障。</p>
+<h2>在内容审核系统中的应用</h2>
+<p>分层不信任原则对构建 AI 内容审核系统有直接指导意义：</p>
+<h3>审核管线的三层不信任</h3>
+<pre><code>用户提交内容        AI 初审             人工复审
+     │                │                  │
+     ▼                ▼                  ▼
+┌──────────┐   ┌──────────────┐   ┌──────────────┐
+│ 格式校验  │   │ 模型审核结果  │   │ 人工不信任    │
+│ 长度限制  │→  │ 不作为最终结论│→  │ AI 判断      │
+│ 编码规范化 │   │ 需置信度阈值  │   │ 抽样复核     │
+└──────────┘   └──────────────┘   └──────────────┘
+</code></pre>
+<p><strong>第一层：输入净化</strong>——内容提交时进行格式校验、长度截断、编码规范化。恶意用户可能提交超长文本、特殊编码绕过检测。</p>
+<p><strong>第二层：AI 审核结果不作为最终结论</strong>——模型输出的审核标签需要经过置信度阈值过滤。低置信度结果进入人工队列，高置信度结果仍有一定比例被抽样复核。</p>
+<p><strong>第三层：人工复审不信任 AI 判断</strong>——审核员看到 AI 的初审意见，但系统设计上不应让 AI 意见"锚定"人工判断。可以考虑先让审核员独立判断，再展示 AI 意见作为参考。</p>
+<h3>审核系统中的品牌类型借鉴</h3>
+<pre><code class="language-java">// 防止内容 ID 和用户 ID 混用——审核场景中的常见 bug
+public record ContentId(String value) {}
+public record ReviewTaskId(String value) {}
+public record ModeratorId(String value) {}
+
+// 编译时阻止：不能把 ContentId 传给需要 ReviewTaskId 的方法
+public ReviewResult review(ReviewTaskId taskId, ModeratorId moderatorId) { ... }
+</code></pre>
+<h2>关键要点</h2>
+<ul>
+<li>不是偏执，而是在每一层构建独立的安全不变量</li>
+<li>Zod 1139 处使用不是过度工程，而是"外部输入边界的唯一防线"</li>
+<li>Hook 的 allow <strong>永远不能覆盖</strong> settings.json 中的 deny 规则</li>
+<li>在 AI 系统中，信任边界从"内外之分"扩展为"层层之分"</li>
+<li>审核系统设计时，AI 初审结果应视为"建议"而非"结论"，后续层级需独立判断</li>
+<li>品牌类型（值对象）是零运行时成本的安全投资，Java 中用 record 类型即可实现</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-fault-taxonomy">fault-taxonomy</a> — 故障区分学</li>
+<li><a href="#/wiki-deferred-decision">deferred-decision</a> — 延迟决策</li>
+<li><a href="#/wiki-permission-system">permission-system</a> — 多层权限系统的具体实现</li>
+</ul>

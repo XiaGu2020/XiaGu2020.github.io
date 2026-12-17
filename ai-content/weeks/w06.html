@@ -1,0 +1,37 @@
+{
+  "id": "w06",
+  "kind": "week",
+  "title": "四份答卷为何没有第一名",
+  "group": "模型与训练",
+  "num": "W06",
+  "desc": "02.05 – 02.11　轻量复盘 · 奖励、偏好与推理",
+  "links": [
+    "b3-38",
+    "b3-19",
+    "b3-20",
+    "b3-35",
+    "b3-36",
+    "b3-37",
+    "b3-39",
+    "b3-40",
+    "wiki-rl-fundamentals",
+    "wiki-rlhf-engineering",
+    "lab-d01",
+    "lab-d02",
+    "lab-d03",
+    "lab-d04",
+    "lab-d05",
+    "lab-e08",
+    "b1-06"
+  ],
+  "order": 245
+}
+---
+<div class="eyebrow">轻量复盘 · 奖励、偏好与推理</div><div class="story"><p>四份答卷都得了满分，师父却把红笔收了起来。第二天，他给了两份明显不合规的例子，课堂上才出现了可以讨论的差异。</p><p>小满注意到，四份答案都错时老师也会收笔。同组的高低只能告诉她谁相对更好，无法单凭这把尺知道这道题做对了没有。</p></div><div class="concept"><h3><i>01</i>示范、偏好和奖励有何不同？</h3><p>示范给出期望回答，偏好给出两条回答的顺序，奖励函数给采样结果赋分。判断适合哪种训练方法，先问能可靠收集哪一种反馈。只有一条规则和几条样本时，先做好可复核的评测。</p></div><div class="concept"><h3><i>02</i>为何要比较长期回报？</h3><p>把决定看作动作，下一状态可能是人工复核或结束。立即省下审核时间却引发昂贵返工，累计回报可能更差。优势衡量某次选择相对于基准有多好，不能直接把眼前收益当成完整目标。</p></div><div class="concept"><h3><i>03</i>PPO 与 DPO 如何区分？</h3><p>PPO 常用新旧策略概率比和裁剪目标控制单步更新的激励，参考策略可另用于约束偏移。DPO 在偏好对上比较策略和参考模型的相对对数概率，不要求先单独拟合一个显式奖励模型。两者都受反馈质量约束。</p></div><div class="concept"><h3><i>04</i>多生成几份就会更准吗？</h3><p>推理时可以比较多条候选，再由验证器筛选。若验证器只认格式，所有候选可能共同通过同一个错误条件。另存全对组、全错组、部分正确组和验证器误奖样本。训练中的组比较与推理中的多次采样分别计成本。</p></div><div class="calc" id="calc6"><div class="eyebrow">跟着算一遍</div><h4>奖励 0、0、1、1 的均值为 0.5，总体标准差为 0.5。仅中心化得 ±0.5，标准化得 ±1</h4><p>这里用总体标准差，省略非零分母下的小稳定项。四个同分时标准差为零，本课把这项信号记零，另报该组是否全错。不同实现的标准差定义和稳定项要单独记录。</p></div><details class="qa"><summary><small>反例</small><span>把一组错误答案都给满分，为什么训练监控可能看起来很好？</span></summary><p>组内差异为零，平均奖励却很高。需要独立复核评分器，并把奖励和真实目标并排展示。</p></details><div class="labbox" id="lab6"><div class="eyebrow">动手练习　/　W06</div><h4>一张对齐方法选择表</h4><p>本周只要求做两组四个数的手算，再把示范、偏好、可验证奖励各写一个适用场景。</p><p><b>选做</b>　有余力时比较奖励模型和规则评分器的误奖案例。完整策略训练留在 E08，纸笔练习不记作训练复现。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W06.py　/　标准库 · 离线</b><pre><code>from statistics import mean, pstdev
+for scores in ([0,0,1,1], [0,0,0,0], [1,1,1,1]):
+    centered = [x-mean(scores) for x in scores]
+    sd = pstdev(scores)
+    a = [x/sd if sd else 0 for x in centered]
+    print("均值", mean(scores), "优势", a)</code></pre><div class="result"><b>样例输出</b><pre>均值 0.5 优势 [-1.0, -1.0, 1.0, 1.0]
+均值 0 优势 [0, 0, 0, 0]
+均值 1 优势 [0, 0, 0, 0]</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol1-ch12"><summary><small>事实核对</small><span>五个候选答案完全一致，为什么还要查证据？</span></summary><p>相同训练偏差或同一条过期资料可以让候选一致犯错。把人物、时间、数字、条款拆成独立断言，用可定位的一手证据检查。缺证据的断言保留未知。</p></details><details class="qa sideq" id="vol1-ch13"><summary><small>候选投票</small><span>当答案只是写法不同，怎样计票？</span></summary><p>事先写下单位、同义表达和数值容差的规范化规则，再汇总。防止把相同结论拆散，也要防止把有无否定的两个决定合并。保留原始答案供复核。</p></details><details class="qa sideq" id="vol1-ch14"><summary><small>可验证任务</small><span>结果验证器为什么可能给错误过程高分？</span></summary><p>最终数字碰巧正确或格式被误认为正确时，逐步推导仍可能包含错误。增加边界样本和可独立检查的中间约束，同时记录过程判定与最终结果的分歧。</p></details><details class="qa sideq" id="vol1-ch15"><summary><small>推理预算</small><span>三条候选各耗 300 个位置，验证再耗 150，何时值得？</span></summary><p>总计 1,050 个位置。与单条 300 的基线相比，多出 750。固定同一批难例，报告多解决的题、引入的新错和尾延迟。把额外预算留给能从验证中获益的任务。</p></details><details class="qa sideq" id="vol1-sup-models"><summary><small>推理模型比较</small><span>两份榜单能直接拼成一张模型排名吗？</span></summary><p>先匹配题集版本、采样次数、工具权限、思考预算、失败计分与发布日期。任一关键条件缺失就分开报告。把厂商说明、论文结果和本地复现分别注明。</p></details><div class="heading" id="test6"><h3>周四验收</h3></div><p style="padding-bottom:13px">能分清示范、偏好对和按组奖励，单独处理全组同分。</p><details class="qa defense"><summary><small>答辩 1</small><span>如果一条回答概率提高了，能直接推出偏好损失一定下降吗？</span></summary><p>还要看另一条回答和参考模型的相对变化。只报绝对概率看不出偏好对的间距。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>本周可以从前五周补哪一项？</span></summary><p>优先补数据切分与因果掩码。两者都可能让模型提前看见不该出现的线索，影响后续所有比较。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-38">38 组相对策略优化</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-19">19 人类反馈与 PPO</a>　·　<a href="#/b3-20">20 直接偏好优化</a>　·　<a href="#/b3-35">35 多路径投票</a>　·　<a href="#/b3-36">36 过程验证</a>　·　<a href="#/b3-37">37 推理预算</a>　·　<a href="#/b3-39">39 可验证奖励</a>　·　<a href="#/b3-40">40 蒸馏</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-rl-fundamentals">强化学习基础 ↗</a>　·　<a href="#/wiki-rlhf-engineering">人类反馈训练 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-d01">D01 决策过程与长期回报 ↗</a>　·　<a href="#/lab-d02">D02 价值函数与策略梯度 ↗</a>　·　<a href="#/lab-d03">D03 奖励模型与 PPO ↗</a>　·　<a href="#/lab-d04">D04 偏好对与 DPO ↗</a>　·　<a href="#/lab-d05">D05 组相对奖励与验证器 ↗</a>　·　<a href="#/lab-e08">E08 简化的对齐实验 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/1707.06347" rel="noopener noreferrer" target="_blank">PPO · 策略优化 ↗</a>　·　<a href="https://arxiv.org/abs/2305.18290" rel="noopener noreferrer" target="_blank">DPO · 偏好对 ↗</a>　·　<a href="https://arxiv.org/abs/2402.03300" rel="noopener noreferrer" target="_blank">DeepSeekMath · 第 4 节 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W06</div><h4 style="margin:.6em 0">对齐方法选择表</h4><details class="qa"><summary>整组优势为零，能说明这些回答都错了吗？</summary><p>可能全对，也可能全错。另列原始奖励、验证器判定和去重后候选数，不能只存标准化结果。</p></details><p>把全同分组留作验证器边界题。</p><p class="read"><a href="#/b1-06/read-06">第一季 06　师傅没写完的口诀 ↗</a>　<a href="#/b3-38">译馆 38　组相对策略优化 GRPO ↗</a></p></div>

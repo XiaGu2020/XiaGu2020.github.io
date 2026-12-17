@@ -1,0 +1,533 @@
+{
+  "id": "wiki-audit-llm-integration",
+  "kind": "wiki",
+  "title": "LLM 在审核系统中的应用",
+  "group": "10 审核系统与运营",
+  "slug": "audit-llm-integration",
+  "desc": "RoBERTa 主力、LLM 辅助的混合模式",
+  "tags": "内容审核 大模型",
+  "links": [
+    "wiki-audit-confidence-routing",
+    "wiki-qwen3guard-long-text",
+    "wiki-llm-benchmarks",
+    "wiki-audit-harness-pattern",
+    "wiki-audit-multi-role-review",
+    "wiki-audit-data-flywheel",
+    "wiki-three-model-cascade",
+    "wiki-audit-agent-framework",
+    "wiki-fastapi-audit-service",
+    "wiki-qwen3-finetune-audit",
+    "wiki-audit-prompt-templates"
+  ],
+  "order": 401
+}
+---
+<h2>概述</h2>
+<p>LLM 在审核系统中不是替代 RoBERTa，而是补充 RoBERTa。RoBERTa 做高 QPS 实时审核（&lt;10ms，100% 流量），LLM 做复杂/边界案例的深度分析（2-10s，5-15% 流量）。三种应用模式：边界案例二次审核、审核理由生成、RAG 增强的策略推荐。完整的降级和熔断机制确保 LLM 故障不影响主审核流程。</p>
+<blockquote>
+<p><strong>术语说明</strong>：本知识库统一使用"RoBERTa"指代快筛分类模型（具体为 <code>hfl/chinese-roberta-wwm-ext</code>，110M 参数）。部分早期文档中的"BERT"同义。</p>
+</blockquote>
+<hr/>
+<h2>一、RoBERTa vs LLM 定位</h2>
+<h3>1.1 核心对比</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>RoBERTa（主力）</th>
+<th>LLM（辅助）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>处理对象</td>
+<td>所有内容（100% 流量）</td>
+<td>疑似内容（5-15% 流量）</td>
+</tr>
+<tr>
+<td>推理速度</td>
+<td>&lt;10ms</td>
+<td>2-10s</td>
+</tr>
+<tr>
+<td>输出</td>
+<td>标签 + 置信度数字（如：引流 0.95）</td>
+<td>一段话（如："该内容涉嫌引流，原因是..."）</td>
+</tr>
+<tr>
+<td>能力</td>
+<td>分类准确，不会解释</td>
+<td>理解上下文、解释判断理由、生成修改建议</td>
+</tr>
+<tr>
+<td>成本</td>
+<td>自部署 GPU，成本可控</td>
+<td>API 按量计费 / 本地部署</td>
+</tr>
+<tr>
+<td>用途</td>
+<td>实时决策</td>
+<td>二次审核 + 理由生成 + 策略推荐</td>
+</tr>
+<tr>
+<td>可控性</td>
+<td>完全可控，支持本地部署</td>
+<td>依赖第三方 API 或本地大模型</td>
+</tr>
+<tr>
+<td>类比</td>
+<td>快筛试剂（阳性/阴性）</td>
+<td>专家医生（诊断+治疗方案）</td>
+</tr>
+</tbody>
+</table>
+<h3>1.2 为什么不直接用 LLM 做全量审核？</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>全量 LLM</th>
+<th>RoBERTa + LLM 混合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>每条成本</td>
+<td>0.01-0.05 元</td>
+<td>0.001 元（90% 走 RoBERTa）</td>
+</tr>
+<tr>
+<td>日均能力</td>
+<td>~2700 条（当前 Qwen3-8B）</td>
+<td>&gt;800 万条（RoBERTa 主力）</td>
+</tr>
+<tr>
+<td>P99 延迟</td>
+<td>15-32 秒</td>
+<td>&lt;100ms（短文本）/ 2-5s（长文本）</td>
+</tr>
+<tr>
+<td>安全性</td>
+<td>大模型有幻觉风险</td>
+<td>规则层兜底，确定性强</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论</strong>：MVP 用 RoBERTa fine-tune 做主力，60-&gt;80 分阶段引入 LLM 做辅助。</p>
+<hr/>
+<h2>二、三种 LLM 应用模式</h2>
+<h3>模式一：边界案例二次审核</h3>
+<p>RoBERTa 置信度在灰区（0.5-0.9，稳定期阈值）时触发 LLM 结构化评估。</p>
+<p><strong>输入</strong>：原文 + RoBERTa 结果 + 命中规则 + 用户画像
+<strong>输出</strong>：修正标签 + 判定理由 + 置信度</p>
+<pre><code class="language-python">def _call_8b(self, text: str, initial_result: dict) -&gt; dict:
+    """调用 Qwen3-8B 疑难复核"""
+    response = requests.post(self.ollama_url, json={
+        "model": "qwen3-8b-audit",
+        "messages": [
+            {
+                "role": "system",
+                "content": "你是网文审核专家，负责最终裁定..."
+            },
+            {
+                "role": "user",
+                "content": f"前置模型判断：{initial_result['label']}"
+                           f"（置信度{initial_result['confidence']}）"
+                           f"\n\n内容：\n{text}"
+            }
+        ],
+        "stream": False,
+        "options": {"temperature": 0.1, "num_predict": 512}
+    })
+    return self._parse_8b_response(response.json())
+</code></pre>
+<blockquote>
+<p><strong>阈值说明</strong>：灰区范围随运营阶段调整——初上线 0.3-0.95（保守），稳定期 0.5-0.9（平衡），精细化 0.6-0.85（进取）。代码中 <code>roberta_threshold=0.8</code>、<code>qwen3guard_threshold=0.7</code> 为实现默认值。完整阈值策略见 <a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a>。</p>
+</blockquote>
+<h3>模式二：审核理由生成</h3>
+<p>为用户生成友好的拦截通知。要求：</p>
+<ul>
+<li>语气友好明确</li>
+<li>不暴露审核规则细节</li>
+<li>给出具体修改建议</li>
+<li>引用原文违规片段的位置</li>
+</ul>
+<pre><code>System Prompt:
+你是内容审核专家，需要为以下被拦截的内容生成用户通知。
+要求：
+1. 说明违规原因（不暴露具体规则）
+2. 给出修改建议
+3. 语气友好专业
+</code></pre>
+<h3>模式三：RAG 增强策略推荐</h3>
+<p>输入：近期误判/漏判案例 + 法规知识库
+输出：关键词库更新建议、阈值调整建议、新规则策略建议</p>
+<pre><code>应用场景：
+  周报自动生成 -&gt; 分析上周漏审 case 的共性特征
+  -&gt; 推荐新的关键词（如发现新型黑话）
+  -&gt; 推荐调整某类违规的阈值
+</code></pre>
+<hr/>
+<h2>三、LLM 调用策略</h2>
+<h3>3.1 何时调 LLM</h3>
+<pre><code class="language-python">class ReviewPipelineV3:
+    def __init__(self):
+        self.HIGH_CONF = 0.9     # &gt;= 0.9 直接出结果
+        self.LOW_CONF = 0.5      # &lt; 0.5 必须人工
+        self.LLM_CONF = 0.7      # LLM 复核后 &gt;= 0.7 采纳
+
+    def review(self, text: str) -&gt; dict:
+        # 第 1 步：长短分流
+        if len(text) &lt;= 512:
+            result = self.short_model.predict(text)
+        else:
+            result = self._call_guard(text)
+
+        # 第 2 步：置信度路由
+        conf = result["confidence"]
+
+        if conf &gt;= self.HIGH_CONF:
+            # 高置信度：直接出结果（~80%）
+            return result
+
+        elif conf &gt;= self.LOW_CONF:
+            # 灰区：升级到 8B 复核（~15%）
+            llm_result = self._call_8b(text, result)
+            if llm_result["confidence"] &gt;= self.LLM_CONF:
+                return llm_result  # 采纳 LLM 结果
+            else:
+                result["path"] = "human_needed"
+                return result  # LLM 也拿不准 -&gt; 人工
+
+        else:
+            # 低置信度：直接人工（~5%）
+            result["path"] = "human_needed"
+            return result
+</code></pre>
+<h3>3.2 怎么调 LLM</h3>
+<p><strong>长文本审核（Qwen3Guard-4B）</strong>：</p>
+<pre><code class="language-python">def _call_guard(self, text: str) -&gt; dict:
+    """调用 Qwen3Guard-4B 长文本审核"""
+    response = requests.post(self.ollama_url, json={
+        "model": "qwen3guard-long",
+        "messages": [
+            {"role": "system", "content": "你是网文内容审核专家..."},
+            {"role": "user", "content": f"请审核以下内容：\n{text}"}
+        ],
+        "stream": False,
+        "options": {"temperature": 0.1, "top_p": 0.85}
+    })
+    return self._parse_guard_response(response.json())
+</code></pre>
+<p><strong>Spring Boot 集成调用</strong>：</p>
+<pre><code class="language-java">@Service
+public class AuditRouter {
+    private static final int SHORT_TEXT_THRESHOLD = 512;
+
+    @Autowired
+    private ShortTextAuditService shortTextAuditor;  // RoBERTa
+
+    @Autowired
+    private OllamaService ollamaService;  // Ollama API
+
+    public AuditResult audit(String text) {
+        if (text.length() &lt;= SHORT_TEXT_THRESHOLD) {
+            return shortTextAuditor.audit(text);  // &lt;10ms
+        } else {
+            return ollamaService.audit("qwen3guard-long", text);  // 2-5s
+        }
+    }
+}
+</code></pre>
+<h3>3.3 Prompt 怎么写</h3>
+<p>LLM 审核系统提示词的 7 个维度：</p>
+<pre><code>你是专业的内容审核助手。请检测以下内容是否存在以下违规：
+1. 色情/低俗内容
+2. 暴力/恐怖/血腥
+3. 违法犯罪信息
+4. 广告/引流/推广
+5. 歧视/侮辱/仇恨言论
+6. 未成年人保护
+7. 其他违规内容
+
+特别注意：检测变体和谐音规避（如"色*情"、"s情"、"瑟清"）。
+对正常文学作品（仙侠战斗、言情描写等）给出"安全"判定。
+
+严格返回 JSON 格式：
+{
+  "risk_level": "safe|low|medium|high|block",
+  "categories": ["porn", "violence", ...],
+  "suggestion": "修改建议",
+  "detail": "详细分析"
+}
+</code></pre>
+<hr/>
+<h2>四、模型选型决策树</h2>
+<pre><code>输入内容
+    |
+    v
+长度 &lt;= 512 字符?
+    |
+  yes -&gt; RoBERTa-base-chinese (110M)
+    |    Full Fine-tune | 15万条数据 | &lt;10ms
+    |
+  no -&gt; Qwen3Guard-Stream-4B (4B)
+    |   LoRA r=32 | 8万条数据 | 2-5s/章
+    |
+    v
+置信度路由
+    |
+  &gt;= 0.9 -&gt; 直接出结果（~80%）
+    |
+  0.5~0.9 -&gt; Qwen3-8B (8B) 复核
+    |         LoRA r=16 | 2万条误判数据 | 5-10s
+    |
+  &lt; 0.5 -&gt; 直接人工审核（~5%）
+</code></pre>
+<p><strong>选型原则</strong>：</p>
+<ul>
+<li><strong>小模型优先</strong>：审核是高 QPS 场景，延迟和成本远比通用基准分数重要</li>
+<li><strong>专用模型 &gt; 通用模型</strong>：Qwen3Guard 有 119 万条安全标注预训练，天然懂审核</li>
+<li><strong>开源可控</strong>：审核涉及合规，必须可自部署、可审计</li>
+</ul>
+<hr/>
+<h2>五、输入输出格式规范</h2>
+<h3>5.1 RoBERTa 输入输出</h3>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># 输入
+inputs = tokenizer(
+    text, max_length=512,
+    padding="max_length", truncation=True,
+    return_tensors="np"
+)
+
+# 输出（ONNX 推理）
+outputs = session.run(None, {
+    "input_ids": inputs["input_ids"],
+    "attention_mask": inputs["attention_mask"]
+})
+
+# Sigmoid 激活（多标签分类）
+logits = outputs[0][0]
+probabilities = 1 / (1 + np.exp(-logits))
+
+# 结果格式
+{
+    "labels": [{"label": "porn", "confidence": 0.92}],
+    "risk_score": 92.0,
+    "raw_probabilities": {"normal": 0.08, "porn": 0.92, ...}
+}
+</code></pre>
+<h3>5.2 LLM 输入输出</h3>
+<pre><code class="language-json">// 输入（Ollama API）
+{
+    "model": "qwen3guard-long",
+    "messages": [
+        {"role": "system", "content": "审核系统提示词..."},
+        {"role": "user", "content": "请审核以下内容：\n{text}"}
+    ],
+    "stream": false,
+    "options": {"temperature": 0.1}
+}
+
+// 输出（解析后）
+{
+    "category": "PORN_IMPLICIT",
+    "risk_level": "MEDIUM",
+    "confidence": 0.78,
+    "decision": "MODIFY",
+    "violations": [
+        {
+            "text": "违规片段原文",
+            "position": "第3段第2行",
+            "type": "暗示性描写",
+            "suggestion": "修改后的替代文本"
+        }
+    ],
+    "overall_suggestion": "整体修改说明"
+}
+</code></pre>
+<hr/>
+<h2>六、成本控制策略</h2>
+<table>
+<thead>
+<tr>
+<th>策略</th>
+<th>实现方式</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>灰区才调 LLM</strong></td>
+<td>只有置信度 0.5-0.9 的内容触发 LLM</td>
+<td>只有 ~15% 流量走 LLM</td>
+</tr>
+<tr>
+<td><strong>小模型优先</strong></td>
+<td>短文本全走 RoBERTa（&lt;10ms）</td>
+<td>60% 流量零 LLM 成本</td>
+</tr>
+<tr>
+<td><strong>本地部署</strong></td>
+<td>Ollama 本地运行 Qwen3Guard/8B</td>
+<td>无 API 按量费用</td>
+</tr>
+<tr>
+<td><strong>异步队列</strong></td>
+<td>灰区审核走异步队列</td>
+<td>不影响主链路实时性</td>
+</tr>
+<tr>
+<td><strong>结果缓存</strong></td>
+<td>相同内容 hash 命中缓存</td>
+<td>重复内容零成本</td>
+</tr>
+<tr>
+<td><strong>限流熔断</strong></td>
+<td>8B 最多同时 3 个请求</td>
+<td>防止 GPU 打满</td>
+</tr>
+</tbody>
+</table>
+<p><strong>成本测算</strong>（日均 100 万条）：</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>LLM 调用量</th>
+<th>每条成本</th>
+<th>日成本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全量 LLM</td>
+<td>100 万</td>
+<td>0.01 元</td>
+<td>~10,000 元</td>
+</tr>
+<tr>
+<td><strong>混合方案</strong></td>
+<td><strong>15 万</strong></td>
+<td><strong>0.001 元</strong></td>
+<td><strong>~1,000 元</strong></td>
+</tr>
+<tr>
+<td>纯规则（无 LLM）</td>
+<td>0</td>
+<td>0</td>
+<td>0 元（但漏审率高）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>七、降级与熔断策略</h2>
+<h3>7.1 三级降级</h3>
+<pre><code class="language-python">class AuditFallback:
+    def review_with_fallback(self, text):
+        try:
+            return self.primary_review(text)
+        except ModelTimeoutError:
+            # 降级 1：长文本模型超时 -&gt; 降级到 8B 直接审
+            return self._fallback_to_8b(text)
+        except ModelUnavailableError:
+            # 降级 2：所有模型不可用 -&gt; 标记人工审核
+            return {"label": "pending_human", "reason": "model_unavailable"}
+        except Exception:
+            # 降级 3：未知异常 -&gt; 安全兜底，默认拦截
+            return {"label": "blocked", "reason": "system_error", "confidence": 0}
+</code></pre>
+<h3>7.2 限流熔断</h3>
+<pre><code class="language-python">class RateLimiter:
+    def __init__(self):
+        self.llm_concurrent = 0
+        self.MAX_LLM_CONCURRENT = 3  # 8B 最多同时 3 个请求
+
+    def should_skip_llm(self):
+        """如果 8B 已满载，直接标人工"""
+        return self.llm_concurrent &gt;= self.MAX_LLM_CONCURRENT
+</code></pre>
+<h3>7.3 降级矩阵</h3>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>降级策略</th>
+<th>影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3Guard-4B 超时</td>
+<td>降级到 Qwen3-8B 直接审核</td>
+<td>延迟升高但不中断</td>
+</tr>
+<tr>
+<td>Qwen3-8B 不可用</td>
+<td>直接标记人工审核</td>
+<td>人工量临时上升</td>
+</tr>
+<tr>
+<td>所有模型宕机</td>
+<td>默认拦截 + 人工队列</td>
+<td>宁严勿松</td>
+</tr>
+<tr>
+<td>GPU 满载</td>
+<td>跳过 LLM，仅规则审核</td>
+<td>召回率临时下降</td>
+</tr>
+<tr>
+<td>未知异常</td>
+<td>安全兜底，默认拦截</td>
+<td>零漏审保证</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>八、人工纠正回流</h2>
+<pre><code class="language-python">def feedback(self, text, model_result, human_result):
+    """人工纠正 -&gt; 回流为微调数据"""
+    correction = {
+        "text": text,
+        "model_result": model_result,
+        "human_result": human_result,
+        "timestamp": datetime.now().isoformat()
+    }
+    with open("feedback_queue.jsonl", "a") as f:
+        f.write(json.dumps(correction, ensure_ascii=False) + "\n")
+</code></pre>
+<p>人工纠正的数据是最有价值的微调来源：</p>
+<ul>
+<li>模型判"安全"但人工判"违规" -&gt; 漏审 case -&gt; 加入训练集</li>
+<li>模型判"违规"但人工判"安全" -&gt; 误报 case -&gt; 加入训练集</li>
+<li>累积到一定量后触发增量微调 -&gt; 数据飞轮 (<a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a>)</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>RoBERTa 做分类，LLM 做理解</strong>——各有擅长，不可互相替代</li>
+<li><strong>只有 15% 灰区流量走 LLM</strong>——成本从每条 0.01 元降到 0.001 元</li>
+<li><strong>LLM 故障不阻断审核</strong>——三级降级 + 默认拦截的安全兜底</li>
+<li><strong>LLM 核心价值</strong>：处理隐晦表达 + 生成可解释判定理由 + 输出修改建议</li>
+<li><strong>Spring Boot 直接调用 Ollama API</strong>——本地部署零 API 费用，Java 后端无缝集成</li>
+<li><strong>人工纠正回流</strong>——最有价值的微调数据来源，驱动数据飞轮</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-harness-pattern">audit-harness-pattern</a> -- LLM 作为结构化 Evaluator 的 Harness 模式</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> -- 三模型级联架构详解</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> -- 置信度路由与阈值策略</li>
+<li><a href="#/wiki-audit-agent-framework">audit-agent-framework</a> -- Java Agent 框架（三阶段流水线）</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> -- 数据飞轮（人工纠正回流）</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> -- FastAPI 审核服务（Python 实现）</li>
+<li><a href="#/wiki-qwen3-finetune-audit">qwen3-finetune-audit</a> -- 微调 LLM 提升审核效果</li>
+</ul>
+<h2>来源</h2>
+
+<ul>
+<li><a href="#/wiki-audit-prompt-templates">audit-prompt-templates</a></li>
+</ul>

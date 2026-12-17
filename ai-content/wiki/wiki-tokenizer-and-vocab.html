@@ -1,0 +1,232 @@
+{
+  "id": "wiki-tokenizer-and-vocab",
+  "kind": "wiki",
+  "title": "分词器与词表",
+  "group": "03 模型原理",
+  "slug": "tokenizer-and-vocab",
+  "desc": "BPE/WordPiece 分词算法、中文分词特殊性、max_length",
+  "tags": "Tokenizer BPE 词表 分词 SentencePiece 中文分词",
+  "links": [
+    "wiki-data-preprocessing",
+    "wiki-embedding-and-encoding",
+    "wiki-llm-fundamentals",
+    "wiki-transformer-architecture",
+    "wiki-bert-java-implementation"
+  ],
+  "order": 289
+}
+---
+<h2>概述</h2>
+<p>分词器（Tokenizer）把文本切分成模型能处理的最小单位（Token），词表（Vocabulary）定义了所有合法 Token 的集合。<strong>模型不认识"字"，它认识 Token</strong>——分词器是文本世界和数字世界之间的翻译官。</p>
+<h2>分词示例</h2>
+<pre><code>中文分词：
+  "内容审核系统" → ["内容", "审核", "系统"]     ← 3 个 token
+  "加V详聊"     → ["加", "V", "详", "聊"]       ← 4 个 token
+  "加薇欣xxx"   → ["加", "薇", "欣", "x", "x", "x"] ← 6 个 token
+
+英文分词：
+  "Hello World" → ["Hello", " World"]           ← 2 个 token
+  "unbelievable" → ["un", "believ", "able"]     ← 3 个 token（BPE 拆分）
+
+特殊 token：
+  [CLS] → 句子开头标记（BERT 用）
+  [SEP] → 句子分隔标记（BERT 用）
+  &lt;|im_start|&gt; → 对话开始标记（Qwen 用）
+  &lt;|im_end|&gt; → 对话结束标记（Qwen 用）
+</code></pre>
+<h2>Token 与字的换算</h2>
+<pre><code>粗略换算（中文）：
+  1 个汉字 ≈ 1-2 个 token
+  1000 汉字 ≈ 600-1200 token
+
+换算差异取决于词表覆盖度：
+  "你好" → 如果词表里有"你好" → 1 个 token
+  "你好" → 如果词表里只有"你"和"好" → 2 个 token
+  "犇" → 如果词表里没有 → 3+ 个 token（按字节拆）
+
+实际测量方法：
+  len(tokenizer.encode("你的文本"))  # 最准确
+</code></pre>
+<h2>分词算法</h2>
+<h3>BPE（Byte Pair Encoding）— 最主流</h3>
+<pre><code>BPE 构建词表的过程：
+
+初始词表：所有单字符（26 个英文字母 + 标点 + ...）
+迭代合并：统计最频繁的相邻 pair，合并为一个 token
+
+第 1 轮：("t", "h") 频率最高 → 合并为 "th"
+第 2 轮：("th", "e") 频率最高 → 合并为 "the"
+第 3 轮：("i", "n") 频率最高 → 合并为 "in"
+...
+第 N 轮：达到目标词表大小（如 150000）停止
+
+结果：高频词保持完整（"the"=1 token），低频词被拆分（"cryptocurrency"=3 token）
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">分词算法</th>
+<th style="text-align:left">代表模型</th>
+<th style="text-align:left">特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>BPE</strong></td>
+<td style="text-align:left">GPT, <strong>Qwen3</strong>, LLaMA</td>
+<td style="text-align:left">✅ 主流，平衡效率和覆盖度</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>WordPiece</strong></td>
+<td style="text-align:left"><strong>BERT, RoBERTa</strong></td>
+<td style="text-align:left">BPE 变体，用似然而非频率</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>SentencePiece</strong></td>
+<td style="text-align:left">T5, mBART</td>
+<td style="text-align:left">语言无关，直接处理 Unicode</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Tiktoken</strong></td>
+<td style="text-align:left">OpenAI GPT-4</td>
+<td style="text-align:left">BPE 的高效实现</td>
+</tr>
+</tbody>
+</table>
+<h3>中文分词的特殊性</h3>
+<pre><code>英文有天然空格分词：
+  "I love coding" → ["I", "love", "coding"]
+
+中文没有：
+  "我爱编程" → ? 需要分词器决定切分方式
+
+RoBERTa (chinese-roberta-wwm-ext) 的处理：
+  "全词掩码"（Whole Word Masking）
+  不把"审核"拆成"审"和"核"来掩码
+  而是把"审核"作为整体掩码 → 学到更好的中文语义
+
+Qwen3 的处理：
+  BPE 词表 ~15 万 token
+  高频中文词直接作为单个 token
+  低频词/新词按字拆分
+</code></pre>
+<h2>词表大小的影响</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">词表大小</th>
+<th style="text-align:left">影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">BERT-base-chinese</td>
+<td style="text-align:left">~21,000</td>
+<td style="text-align:left">词表小 → 低频词多 token → 序列变长</td>
+</tr>
+<tr>
+<td style="text-align:left">RoBERTa-wwm-ext</td>
+<td style="text-align:left">~21,000</td>
+<td style="text-align:left">同上</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen3</strong></td>
+<td style="text-align:left"><strong>~150,000</strong></td>
+<td style="text-align:left">词表大 → 一个词更可能是 1 token → 序列短 → 效率高</td>
+</tr>
+<tr>
+<td style="text-align:left">LLaMA-3</td>
+<td style="text-align:left">~128,000</td>
+<td style="text-align:left">大词表，多语言覆盖</td>
+</tr>
+</tbody>
+</table>
+<p><strong>词表大小的权衡</strong>：</p>
+<ul>
+<li>词表越大 → 每个词越可能是单个 token → 序列越短 → <strong>推理越快</strong></li>
+<li>词表越大 → Embedding 层越大 → <strong>模型参数越多</strong></li>
+<li>实际选择：10-15 万是当前甜点区</li>
+</ul>
+<h2>审核场景的分词注意事项</h2>
+<h3>1. 对抗性文本的分词挑战</h3>
+<pre><code>正常文本："请加微信详聊"
+  → ["请", "加", "微信", "详", "聊"]  ← "微信"被正确识别
+
+对抗文本："请加薇ℨ㎡详聊"
+  → ["请", "加", "薇", "ℨ", "㎡", "详", "聊"]  ← 分词器认不出这是"微信"
+
+解决方案：在分词前做文本归一化
+  "薇ℨ㎡" → normalize() → "微信" → 再分词
+</code></pre>
+<h3>2. max_length 的含义</h3>
+<pre><code class="language-python"># max_length 是 token 数，不是字数！
+tokenizer("文本", max_length=512, truncation=True)
+
+# 512 tokens ≈ 256-512 汉字（取决于词表）
+# RoBERTa max_length=128 → 约 80-128 汉字
+# Qwen3Guard max_length=4096 → 约 2000-4000 汉字（一章网文）
+</code></pre>
+<h3>3. 特殊 Token 在审核中的角色</h3>
+<pre><code class="language-python"># RoBERTa 分类
+# [CLS] 审核文本 [SEP]
+# [CLS] 的隐藏状态用于分类
+
+# Qwen3 对话格式（ChatML）
+# &lt;|im_start|&gt;system
+# 你是审核专家...&lt;|im_end|&gt;
+# &lt;|im_start|&gt;user
+# 请审核：{文本}&lt;|im_end|&gt;
+# &lt;|im_start|&gt;assistant
+# {"category": "SAFE", ...}&lt;|im_end|&gt;
+</code></pre>
+<h2>使用分词器</h2>
+<pre><code class="language-python">from transformers import AutoTokenizer
+
+# 加载
+tokenizer = AutoTokenizer.from_pretrained("hfl/chinese-roberta-wwm-ext")
+
+# 编码
+text = "这段内容可能涉及暴力描写"
+tokens = tokenizer.tokenize(text)
+# ['这', '段', '内容', '可能', '涉及', '暴力', '描写']
+
+ids = tokenizer.encode(text)
+# [101, 6821, 3667, 1744, 2159, 3818, 2399, 4638, 102]
+# 101=[CLS], 102=[SEP]
+
+# 解码
+tokenizer.decode(ids)
+# '[CLS] 这段内容可能涉及暴力描写 [SEP]'
+
+# 批量编码（训练用）
+batch = tokenizer(
+    ["文本1", "文本2", "文本3"],
+    max_length=128,
+    truncation=True,      # 超长截断
+    padding="max_length",  # 不足补齐
+    return_tensors="pt",   # 返回 PyTorch 张量
+)
+# batch.input_ids.shape = [3, 128]
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Token ≠ 字</strong> — 中文 1 字 ≈ 1-2 token，max_length=512 ≈ 256-512 汉字</li>
+<li><strong>BPE 是主流分词算法</strong> — Qwen3/LLaMA/GPT 都用，高频词完整保留</li>
+<li><strong>大词表 = 高效</strong> — Qwen3 的 15 万词表让中文分词更紧凑</li>
+<li><strong>对抗文本会破坏分词</strong> — 审核系统必须在分词前做文本归一化</li>
+<li><strong>分词器不需要你训练</strong> — 用模型自带的就行，不要自己造</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><p><a href="#/wiki-embedding-and-encoding">embedding-and-encoding</a> — Token ID 查找 Embedding 向量</p>
+</li>
+<li><p><a href="#/wiki-data-preprocessing">data-preprocessing</a> — 文本归一化在分词前完成</p>
+</li>
+<li><p><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> — Token 和上下文窗口的基础概念</p>
+</li>
+<li><p><a href="#/wiki-transformer-architecture">transformer-architecture</a> — 分词结果送入 Transformer 输入层</p>
+</li>
+<li><p><a href="#/wiki-bert-java-implementation">bert-java-implementation</a> — 纯 Java 手写 BERT 中的分词器实现</p>
+</li>
+</ul>

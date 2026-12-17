@@ -1,0 +1,45 @@
+{
+  "id": "w01",
+  "kind": "week",
+  "title": "同一份稿件为什么进了两次队列",
+  "group": "基础与数据",
+  "num": "W01",
+  "desc": "01.01 – 01.07　Python、数据契约与样本身份",
+  "links": [
+    "b3-01",
+    "b3-02",
+    "wiki-python-for-java-devs",
+    "wiki-data-preprocessing",
+    "lab-b01",
+    "b1-02",
+    "b3-53"
+  ],
+  "order": 240
+}
+---
+<div class="eyebrow">Python、数据契约与样本身份</div><div class="story"><p>凌晨两点，值班员小满面前有四张投递单。前两张一字不差，第三张还是那本书，末尾却多了一行“想看番外，点这里预约”。第四张的书号少了两个零。上一个班次留了一句话，“重复的丢掉就行”。小满拿起了哪两张？</p><p>她没有扔。她把四张原单钉在一起，另起一页写三条任务。重复的是一次投递，改过字的是新版本，书号 7 和 007 属于两部不同作品。那行新增的预约文案，后来让整套系统改了三次。</p></div><div class="concept"><h3><i>01</i>什么才算一条样本？</h3><p>在 Java 服务里，消息 ID、业务主键和数据库行号各有用途。做训练集也一样。把原始投递、去重后的事件、作品三个粒度写进不同列。一次网络重试不应增加训练权重，同一本书的不同修订却可能有不同标签。</p></div><div class="concept"><h3><i>02</i>Python 和 Java 交接时先约定什么？</h3><p>把 book_id、chapter_id、revision、event_id 定成字符串或明确的整数类型，分别写下是否允许空值。标识符保留原文，版本号才按数值比较。类型注解帮助阅读，运行时仍要检查输入。JSON 行文件一行一个事件，坏行隔离并保留行号。</p></div><div class="concept"><h3><i>03</i>为什么先用小脚本？</h3><p>先把输入、变换、输出拆成纯函数，打印每一步的行数。Python 的字典和列表会共享对象，给同一个字典追加字段可能改掉已保存的历史快照。存档时写出稳定字段，别把后来补出的标签混回原始记录。</p></div><div class="concept"><h3><i>04</i>环境怎样复现？</h3><p>记录解释器版本、运行命令和样本摘要。需要 NumPy 或 Pandas 时再增加锁定版本的依赖。把分组计数与简单脚本对照，尤其检查默认缺失值处理。涉及时间的记录同时保留事件时间和处理时间，后续按哪个时间选规则要写清。</p></div><div class="calc" id="calc1"><div class="eyebrow">跟着算一遍</div><h4>4 行投递 → 3 个事件 → 3 个修订样本 → 2 部作品</h4><p>前两行同一事件，后两行分别是新修订和另一部作品。若用作品号去重，只剩两行。若把编号转成整数，连两部作品都会被合并。</p></div><details class="qa"><summary><small>反例</small><span>相同事件号携带了两份不同正文，还能直接去重吗？</span></summary><p>先标作冲突并保留两份输入。依据事件来源或上游修订记录核实，不能让到达顺序替你裁定。</p></details><div class="labbox" id="lab1"><div class="eyebrow">动手练习　/　W01</div><h4>一份可回放的事件清单</h4><p>写一份四行清单，把“送达几次”“有几件事”“来自几部作品”放在三列。把第四张提前，比较集合和顺序。</p><p><b>选做</b>　给同一事件号换一个修订号，记录如何发现冲突。下一周按作品划分数据。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W01.py　/　标准库 · 离线</b><pre><code>from hashlib import sha256
+
+rows = [
+    ("e1", "007", "17", 1, "今天预约"), ("e1", "007", "17", 1, "今天预约"),
+    ("e2", "007", "17", 2, "明天预约"), ("e3", "7", "17", 1, "今天预约"),
+]
+def inspect(events):
+    seen, conflict = {}, {}
+    for event, book, chapter, rev, text in events:
+        digest = sha256(text.encode("utf-8")).hexdigest()
+        seen.setdefault(event, {})[(book, chapter, rev, digest)] = text
+    ok = set()
+    for event, versions in seen.items():
+        if len(versions) &gt; 1:
+            conflict[event] = versions
+        else:
+            ok.add(next(iter(versions))[:3])
+    print(len(events), len(seen), len(ok), len({b for b, _, _ in ok}))
+    return conflict
+
+assert not inspect(rows)
+bad = inspect(rows + [("e1", "007", "17", 1, "取消预约")])
+assert len(bad["e1"]) == 2
+print("隔离 e1，保留正文版本", len(bad["e1"]))</code></pre><div class="result"><b>样例输出</b><pre>4 3 3 2
+5 3 2 2
+隔离 e1，保留正文版本 2</pre></div></div><p>第一行沿用原四行样本。第二次额外投递同事件号、同修订但不同正文。整个 e1 进入冲突区，原件和修订都能查回。这里只演示同一事件的冲突，跨事件同修订的内容一致性还需独立检查。</p></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol0-ch1"><summary><small>环境与依赖</small><span>脚本在笔记本能跑，在新终端报找不到包，先比较什么？</span></summary><p>分别打印解释器位置与版本，核对虚拟环境、工作目录和依赖清单。把输入按 UTF-8 读取，记录样本文件的行数和摘要。后面所有实验都先过一组固定小样本，再放大数据量。</p></details><details class="qa sideq" id="vol0-ch2"><summary><small>Python 与 Java</small><span>怎样发现一次浅复制污染了历史记录？</span></summary><p>构造一个带嵌套列表的字典，复制外层，再给副本列表添加一个元素。检查原列表是否同步改变。需要历史快照时将必要字段序列化或构造独立对象，并给出可复现的前后对照。</p></details><div class="heading" id="test1"><h3>周四验收</h3></div><p style="padding-bottom:13px">原始 4 行只产生 3 个事件、2 部作品，前导零和两次修订都保留。</p><details class="qa defense"><summary><small>答辩 1</small><span>只保存最终标签会失去什么？</span></summary><p>无法回放当时输入、当时规则和当时模型。保留原事件与裁决的关联，并给每次修改新版本。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>何时可以把清洗流程交给表格库？</span></summary><p>先有手算得出的基准行数和一小组边界样本。新实现匹配这些值后，再讨论吞吐或内存占用。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-01">01 分词与 BPE</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-02">02 词向量</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-python-for-java-devs">Java 与 Python 对照 ↗</a>　·　<a href="#/wiki-data-preprocessing">数据预处理 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-b01">B01 从符号规则到表示学习 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://docs.python.org/3/library/json.html" rel="noopener noreferrer" target="_blank">Python 标准库 · JSON ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W01</div><h4 style="margin:.6em 0">事件清单</h4><details class="qa"><summary>事件重复了，样本一定重复吗？</summary><p>同一事件原样重发只计一次。同一作品的新修订仍要单列。保留原始投递、去重事件和样本三个数量，别把“007”变成“7”。</p></details><p>以后所有实验沿用同一批标识符和修订。</p><p class="read"><a href="#/b1-02/read-02">第一季 02　一间只收纸条的工场 ↗</a>　<a href="#/b3-53">译馆 53　代码生成与仓库级修复 ↗</a></p></div>

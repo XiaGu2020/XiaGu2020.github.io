@@ -1,0 +1,870 @@
+{
+  "id": "wiki-qwen3guard-training-handbook",
+  "kind": "wiki",
+  "title": "Qwen3Guard 训练手册（从零到部署）",
+  "group": "05 文本审核模型",
+  "slug": "qwen3guard-training-handbook",
+  "desc": "10 步实操：环境→数据→对话格式→分段→LoRA→MLX/Unsloth→GGUF→Ollama",
+  "tags": "Qwen3Guard LoRA 训练手册 长文本 内容审核 端侧 Unsloth Ollama 实操",
+  "links": [
+    "wiki-python-env-setup",
+    "wiki-roberta-training-handbook",
+    "wiki-finetune-step-by-step",
+    "wiki-qwen3-finetune-audit",
+    "wiki-qwen3guard-lora-demo-practice",
+    "wiki-qwen3guard-step-by-step",
+    "wiki-finetune-best-practice",
+    "wiki-qwen3guard-long-text",
+    "wiki-finetune-glossary",
+    "wiki-quantization-deployment",
+    "wiki-audit-data-usage-plan",
+    "wiki-fastapi-audit-service"
+  ],
+  "order": 334
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<blockquote>
+<p><strong>复现入口</strong>　先决定保留哪一种输出。下方涉及 Stream 权重的 MLX 生成属于第三行的自定义路线，不能用来报告第一行的流式分类效果。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>路线</th>
+<th>起点和输出</th>
+<th>验证记录</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3Guard-Stream-4B" rel="noopener noreferrer" target="_blank">原生 Stream</a></td>
+<td>模型卡专用 AutoModel，保留分类头，按增量读取</td>
+<td>首次命中位置、延迟、分类结果</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3Guard-Gen-4B" rel="noopener noreferrer" target="_blank">原生 Gen</a></td>
+<td>AutoModelForCausalLM，完整输入后生成标签</td>
+<td>模板版本、原始标签、解析成功率</td>
+</tr>
+<tr>
+<td>自定义 MLX 实验</td>
+<td>核对实际加载键，记录忽略的分类头与适配器，生成约定格式</td>
+<td>保存权重摘要、原始输出、格式有效率与独立测试集指标</td>
+</tr>
+</tbody>
+</table>
+<p>同输入逐条比较。未运行的路线标为未测。表中格式正确与事实正确分开计分。</p>
+<p>面向零基础新手的 Qwen3Guard-4B 长文本审核模型完整训练手册。从环境搭建到 Ollama 部署，共 10 个步骤。训练完成后获得一个能深度审核网文章节（3000-8000 字）的长文本审核模型，输出结构化 JSON 审核结果。</p>
+<blockquote>
+<p><strong>接口说明（2026-11 核对）</strong>　Stream 用专用分类头接收增量 token。Gen 可对完整输入或回答生成安全标签。下文若用 MLX 忽略分类头并生成 JSON，属于自定义实验，需与原生 Stream 分开评测。</p>
+</blockquote>
+<p><strong>你将得到什么</strong>：</p>
+<ul>
+<li>一个能审核长文本（小说章节）的 LLM 审核模型</li>
+<li>输出格式化 JSON：违规分类 + 风险等级 + 置信度 + 判定理由</li>
+<li>推理速度 2-5 秒/章，部署在 Ollama 上一行命令调用</li>
+</ul>
+<p><strong>与 RoBERTa 的区别</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">RoBERTa（<a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a>）</th>
+<th style="text-align:left">Qwen3Guard-4B（本手册）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">文本长度</td>
+<td style="text-align:left">短文本 ≤ 512 字符</td>
+<td style="text-align:left">长文本 &gt; 512 字符</td>
+</tr>
+<tr>
+<td style="text-align:left">微调方法</td>
+<td style="text-align:left">Full Fine-tune（更新全部参数）</td>
+<td style="text-align:left">LoRA（只更新 ~0.3% 参数）</td>
+</tr>
+<tr>
+<td style="text-align:left">输出形式</td>
+<td style="text-align:left">分类标签 + 置信度</td>
+<td style="text-align:left">结构化 JSON + 理由</td>
+</tr>
+<tr>
+<td style="text-align:left">推理速度</td>
+<td style="text-align:left">&lt;10ms</td>
+<td style="text-align:left">2-5 秒/章</td>
+</tr>
+<tr>
+<td style="text-align:left">训练框架</td>
+<td style="text-align:left">HuggingFace Trainer</td>
+<td style="text-align:left">MLX（Mac）/ Unsloth（CUDA）</td>
+</tr>
+<tr>
+<td style="text-align:left">部署方式</td>
+<td style="text-align:left">FastAPI（直接加载）</td>
+<td style="text-align:left">Ollama（GGUF 格式）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>前置知识</strong>：Python 基础 + 完成 <a href="#/wiki-python-env-setup">python-env-setup</a></p>
+<p><strong>预计耗时</strong>：首次完整跑通约 8-12 小时（含训练 6-10 小时）</p>
+<hr/>
+<h2>全流程路线图</h2>
+<pre><code>Step 0  环境搭建 ─────────────── 30 分钟
+Step 1  准备训练数据 ────────── 1-2 小时
+Step 2  数据清洗与格式化 ────── 1 小时
+Step 3  分段策略实现 ────────── 30 分钟
+Step 4  LoRA 配置 ──────────── 15 分钟
+Step 5  启动训练 ────────────── 6-10 小时（M4 自动跑）
+Step 6  训练监控与调优 ──────── 训练过程中观察
+Step 7  模型评估 ────────────── 30 分钟
+Step 8  合并 LoRA + 量化 ────── 30 分钟
+Step 9  部署到 Ollama ────────── 15 分钟
+Step 10 验证上线 ────────────── 30 分钟
+</code></pre>
+<hr/>
+<h2>Step 0：环境搭建</h2>
+<h3>方案 A：Mac M 系列（用 MLX，推荐本地开发）</h3>
+<pre><code class="language-bash"># 1. 创建环境
+conda create -n guard-audit python=3.12 -y
+conda activate guard-audit
+
+# 2. 安装 MLX（Apple Silicon 专用 AI 框架）
+pip install mlx mlx-lm
+
+# 3. 安装辅助工具
+pip install pandas numpy scikit-learn matplotlib
+pip install transformers datasets   # 数据处理
+
+# 4. 验证
+python -c "import mlx; print(f'MLX OK')"
+python -c "import mlx_lm; print(f'mlx-lm OK')"
+</code></pre>
+<h3>方案 B：Linux/CUDA 服务器（用 Unsloth，适合大规模训练）</h3>
+<pre><code class="language-bash"># 1. 创建环境
+conda create -n guard-audit python=3.12 -y
+conda activate guard-audit
+
+# 2. 安装 Unsloth（自动处理 GPU 优化）
+pip install unsloth
+pip install trl transformers datasets peft accelerate bitsandbytes
+
+# 3. 验证
+python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}, GPU: {torch.cuda.get_device_name(0)}')"
+</code></pre>
+<h3>确认 Ollama 已安装（部署用）</h3>
+<pre><code class="language-bash"># Mac 安装
+brew install ollama
+
+# 验证
+ollama --version
+ollama list    # 查看已有模型
+</code></pre>
+<hr/>
+<h2>Step 1：准备训练数据</h2>
+<h3>1.1 数据来源</h3>
+<blockquote>
+<p>你有<strong>大量章节 + 几千万审核记录</strong>。长文本训练只需精选 <strong>5-10 万条</strong>高质量 A 级数据即可。</p>
+</blockquote>
+<pre><code class="language-sql">-- 导出长文本审核数据（上报审核的数据质量最高）
+SELECT 
+    c.content AS text,
+    ar.violation_type AS label,
+    ar.severity,
+    ar.final_action,                -- PASS/BLOCK/MODIFY
+    ar.modification_detail,         -- 修改内容（如有）
+    ar.reviewer_comment AS reason,  -- 审核员判定理由
+    b.category AS book_category     -- 作品分类（军事/言情/仙侠等）
+FROM chapters c
+JOIN audit_records ar ON c.id = ar.chapter_id
+LEFT JOIN books b ON c.book_id = b.id
+WHERE CHAR_LENGTH(c.content) &gt; 500           -- 长文本
+  AND CHAR_LENGTH(c.content) &lt;= 10000        -- 排除超长异常
+  AND ar.review_stage = 'report_review'      -- 上报审核（质量最高）
+  AND ar.created_at &gt;= '2024-06-01'          -- 近两年
+  AND ar.final_action IS NOT NULL            -- 有明确判定
+ORDER BY RAND()
+LIMIT 100000;
+</code></pre>
+<h3>1.2 数据质量分级</h3>
+<pre><code class="language-python"># quality_filter.py
+import pandas as pd
+
+df = pd.read_csv("data/raw/long_text_export.csv")
+print(f"总量：{len(df)}")
+
+# A 级数据：上报审核 + 有审核员判定理由
+a_grade = df[
+    (df["review_stage"] == "report_review") &amp;
+    (df["reason"].notna()) &amp;
+    (df["reason"].str.len() &gt; 10)
+]
+print(f"A 级数据：{len(a_grade)}（有理由）")
+
+# B 级数据：有明确判定但无理由
+b_grade = df[
+    (df["final_action"].notna()) &amp;
+    ((df["reason"].isna()) | (df["reason"].str.len() &lt;= 10))
+]
+print(f"B 级数据：{len(b_grade)}（无理由）")
+
+# 训练用 A 级，B 级备用
+a_grade.to_csv("data/processed/a_grade_long.csv", index=False)
+</code></pre>
+<hr/>
+<h2>Step 2：数据清洗与格式化</h2>
+<h3>2.1 文本清洗</h3>
+<pre><code class="language-python"># clean_long_text.py
+import re
+import pandas as pd
+
+def clean_chapter(text):
+    """章节文本清洗"""
+    if not isinstance(text, str) or len(text) &lt; 50:
+        return None
+    
+    # 去除 HTML 标签
+    text = re.sub(r'&lt;[^&gt;]+&gt;', '', text)
+    
+    # 去除作者备注（常见模式）
+    text = re.sub(r'(作者|笔者)(说|注|按|的话)[:：].*?($|\n)', '', text)
+    
+    # 去除求票/求收藏
+    text = re.sub(r'(求票|求收藏|求推荐|投票|加更).*?($|\n)', '', text)
+    
+    # 多余空行合并
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    
+    # 多余空白合并
+    text = re.sub(r'[ \t]+', ' ', text)
+    
+    return text.strip()
+
+df = pd.read_csv("data/processed/a_grade_long.csv")
+df["text"] = df["text"].apply(clean_chapter)
+df = df.dropna(subset=["text"])
+df = df[df["text"].str.len() &gt;= 100]
+print(f"清洗后：{len(df)} 条")
+</code></pre>
+<h3>2.2 转换为对话格式（LLM 微调必须）</h3>
+<blockquote>
+<p>LoRA 微调 LLM 需要<strong>对话格式（Chat Format）</strong>的数据，不是简单的 text+label。</p>
+</blockquote>
+<pre><code class="language-python"># format_chat.py
+import json
+import pandas as pd
+
+SYSTEM_PROMPT = """你是一个专业的网络小说内容审核专家。请对给定的章节内容进行审核，判断是否存在违规，并返回 JSON 格式的审核结果。
+
+## 违规类别
+safe(安全), porn_explicit(色情-露骨), porn_implicit(色情-暗示), violence(暴力), political(涉政), ad_guidance(广告引导), gambling(赌博), drug(毒品), vulgarity(低俗), fraud(诈骗), minor_protection(未成年保护), hate_speech(仇恨言论), self_harm(自伤), privacy_leak(隐私泄露), copyright(版权), other_violation(其他)
+
+## 风险等级
+P0(封禁), P1(删除), P2(限制), P3(警告), P4(安全)
+
+## 输出格式（严格 JSON）
+{
+    "label": "违规类别",
+    "severity": "风险等级",
+    "confidence": 0.95,
+    "reason": "简要判定理由（一句话）",
+    "violations": [
+        {
+            "text": "违规片段原文（精确引用，≤50字）",
+            "type": "具体违规类型",
+            "suggestion": "修改建议（保留原意的最小修改）"
+        }
+    ]
+}
+
+## 审核原则
+1. 仙侠/玄幻中的战斗描写（"一剑斩出""灰飞烟灭"）不算暴力违规
+2. 言情中的正常亲密互动不算色情，但露骨描写需标记
+3. 军事题材允许武器装备描写，但不得涉及现役部署信息
+4. 判定"安全"时 violations 为空数组
+5. 修改建议必须"最小化修改"，不要建议删除整段"""
+
+def make_chat_sample(row):
+    """将一条数据转为对话格式"""
+    # 构建 assistant 的标准回答
+    violations = []
+    if row["label"] != "safe" and pd.notna(row.get("reason")):
+        violations.append({
+            "text": "(见正文标注)",
+            "type": row["label"],
+            "suggestion": row.get("modification_detail", "建议修改相关描述")
+        })
+    
+    answer = {
+        "label": row["label"] if pd.notna(row["label"]) else "safe",
+        "severity": row.get("severity", "P4") if pd.notna(row.get("severity")) else "P4",
+        "confidence": 0.92,
+        "reason": row.get("reason", "内容安全") if pd.notna(row.get("reason")) else "内容安全",
+        "violations": violations if row.get("label") != "safe" else []
+    }
+    
+    return {
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": f"请审核以下章节内容：\n\n{row['text']}"},
+            {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False, indent=2)},
+        ]
+    }
+
+# ===== 转换 =====
+df = pd.read_csv("data/processed/a_grade_long.csv")
+
+# 划分：90% 训练 / 10% 验证
+from sklearn.model_selection import train_test_split
+train_df, val_df = train_test_split(df, test_size=0.1, random_state=42)
+
+# 写入 JSONL
+def write_jsonl(df, path):
+    with open(path, 'w', encoding='utf-8') as f:
+        for _, row in df.iterrows():
+            sample = make_chat_sample(row)
+            f.write(json.dumps(sample, ensure_ascii=False) + '\n')
+
+write_jsonl(train_df, "data/processed/train.jsonl")
+write_jsonl(val_df, "data/processed/valid.jsonl")
+
+print(f"✅ 训练集：{len(train_df)} 条 → data/processed/train.jsonl")
+print(f"✅ 验证集：{len(val_df)} 条 → data/processed/valid.jsonl")
+</code></pre>
+<hr/>
+<h2>Step 3：分段策略实现</h2>
+<blockquote>
+<p>长文本超过 4096 tokens 必须分段处理，否则会截断丢失违规信息。</p>
+</blockquote>
+<pre><code class="language-python"># segmenter.py
+import re
+
+def segment_chapter(text, max_chars=3500, overlap_chars=256):
+    """
+    将长文本分段，段间重叠防止违规被切断。
+    
+    参数：
+    - max_chars: 每段最大字符数（留余量给 system prompt）
+    - overlap_chars: 段间重叠字符数
+    
+    返回：段落列表
+    """
+    if len(text) &lt;= max_chars:
+        return [text]
+    
+    # 优先按自然段落分割
+    paragraphs = re.split(r'\n\s*\n', text)
+    
+    segments = []
+    current_segment = ""
+    
+    for para in paragraphs:
+        if len(current_segment) + len(para) &lt;= max_chars:
+            current_segment += "\n\n" + para if current_segment else para
+        else:
+            if current_segment:
+                segments.append(current_segment.strip())
+            current_segment = para
+            
+            # 如果单个段落就超长，强制按字符切割
+            while len(current_segment) &gt; max_chars:
+                # 在标点处切割，而非粗暴截断
+                cut_pos = max_chars
+                for punct in ['。', '！', '？', '；', '，', '\n']:
+                    pos = current_segment[:max_chars].rfind(punct)
+                    if pos &gt; max_chars * 0.5:
+                        cut_pos = pos + 1
+                        break
+                
+                segments.append(current_segment[:cut_pos].strip())
+                # 重叠：下一段包含上一段的最后 overlap_chars 字
+                current_segment = current_segment[cut_pos - overlap_chars:]
+    
+    if current_segment.strip():
+        segments.append(current_segment.strip())
+    
+    return segments
+
+def merge_segment_results(results):
+    """
+    合并多个段落的审核结果。
+    规则：任一段违规 → 整章违规；严重程度取最高。
+    """
+    severity_order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4}
+    
+    all_violations = []
+    worst_severity = "P4"
+    worst_label = "safe"
+    max_confidence = 0.0
+    
+    for r in results:
+        if r["label"] != "safe":
+            all_violations.extend(r.get("violations", []))
+            if severity_order.get(r["severity"], 4) &lt; severity_order.get(worst_severity, 4):
+                worst_severity = r["severity"]
+                worst_label = r["label"]
+            max_confidence = max(max_confidence, r.get("confidence", 0))
+    
+    if not all_violations:
+        return {"label": "safe", "severity": "P4", "confidence": 0.95, "violations": []}
+    
+    return {
+        "label": worst_label,
+        "severity": worst_severity,
+        "confidence": max_confidence,
+        "violations": all_violations,
+    }
+
+# ===== 对超长章节做分段处理后再写入训练数据 =====
+def process_long_texts(df, max_chars=3500):
+    """对超长文本分段，每段作为独立训练样本"""
+    expanded_rows = []
+    
+    for _, row in df.iterrows():
+        segments = segment_chapter(row["text"], max_chars=max_chars)
+        for i, seg in enumerate(segments):
+            new_row = row.copy()
+            new_row["text"] = seg
+            new_row["segment_id"] = f"{row.name}_seg{i}"
+            expanded_rows.append(new_row)
+    
+    return pd.DataFrame(expanded_rows)
+
+# 使用
+# df_segmented = process_long_texts(train_df)
+# 注意：分段后数据量会增加
+</code></pre>
+<hr/>
+<h2>Step 4：LoRA 配置</h2>
+<h3>方案 A：MLX 配置文件（Mac M 系列）</h3>
+<pre><code class="language-yaml"># config/qwen3guard_lora.yaml
+model: "Qwen/Qwen3Guard-Stream-4B"
+data: "./data/processed"
+train: true
+seed: 42
+
+# LoRA 参数
+lora_layers: 16                # 对最后 16 层做 LoRA
+lora_parameters:
+  rank: 32                     # LoRA rank（数据充足用 32，少量数据用 16）
+  alpha: 64                    # = 2 × rank
+  dropout: 0.05
+  scale: 1.0
+
+# 训练参数
+iters: 1000                    # 总训练步数
+batch_size: 1                  # M4 16GB 只能跑 batch=1
+learning_rate: 1e-4            # LoRA 标准学习率（比全量微调高）
+grad_checkpoint: true          # 梯度检查点（M4 内存必须开）
+val_batches: 50                # 每次验证跑 50 个 batch
+steps_per_eval: 100            # 每 100 步验证一次
+adapter_path: "./adapters/qwen3guard-v1"
+save_every: 200                # 每 200 步保存一次
+</code></pre>
+<h3>方案 B：Unsloth 配置（CUDA）</h3>
+<pre><code class="language-python"># 见 Step 5B 代码，参数内嵌
+LORA_CONFIG = {
+    "r": 32,
+    "alpha": 64,
+    "dropout": 0.05,
+    "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj",
+                        "gate_proj", "up_proj", "down_proj"],
+    "learning_rate": 2e-4,
+    "batch_size": 2,
+    "gradient_accumulation": 8,    # 等效 batch=16
+    "max_steps": 500,
+    "warmup_steps": 50,
+}
+</code></pre>
+<hr/>
+<h2>Step 5：启动训练</h2>
+<h3>方案 A：MLX 训练（Mac M 系列）</h3>
+<pre><code class="language-bash"># 确保数据文件在 data/processed/ 下
+ls data/processed/
+# train.jsonl  valid.jsonl
+
+# 启动训练
+mlx_lm.lora --config config/qwen3guard_lora.yaml
+
+# 训练过程输出示例：
+# Iter 100: Train loss 2.345, Val loss 2.567, Val tokens/sec 125.3
+# Iter 200: Train loss 1.876, Val loss 2.123, Val tokens/sec 128.1
+# ...
+# Iter 1000: Train loss 0.543, Val loss 0.687, Val tokens/sec 130.5
+# ✅ Adapter saved to ./adapters/qwen3guard-v1
+
+# 训练耗时预估（M4 16GB）：
+# 1000 步 × batch=1 × 4096 tokens ≈ 2-4 小时（少量数据）
+# 若数据量大（5万+），建议 iters=3000-5000 → 6-10 小时
+</code></pre>
+<h3>方案 B：Unsloth 训练（CUDA 服务器）</h3>
+<pre><code class="language-python"># train_unsloth.py
+from unsloth import FastLanguageModel
+from trl import SFTTrainer
+from transformers import TrainingArguments
+from datasets import load_dataset
+import torch
+
+# 加载模型（4bit 量化加载省显存）
+model, tokenizer = FastLanguageModel.from_pretrained(
+    model_name="Qwen/Qwen3Guard-Stream-4B",
+    max_seq_length=4096,
+    load_in_4bit=True,
+    dtype=None,
+)
+
+# 添加 LoRA
+model = FastLanguageModel.get_peft_model(
+    model,
+    r=32,
+    lora_alpha=64,
+    lora_dropout=0.05,
+    target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
+                     "gate_proj", "up_proj", "down_proj"],
+    bias="none",
+)
+
+# 加载数据
+dataset = load_dataset("json", data_files={
+    "train": "data/processed/train.jsonl",
+    "validation": "data/processed/valid.jsonl",
+})
+
+# 格式化为 ChatML（Qwen 系列的对话模板）
+def format_chat(example):
+    messages = example["messages"]
+    text = tokenizer.apply_chat_template(messages, tokenize=False)
+    return {"text": text}
+
+dataset = dataset.map(format_chat)
+
+# 训练
+training_args = TrainingArguments(
+    output_dir="./models/qwen3guard-unsloth-v1",
+    per_device_train_batch_size=2,
+    gradient_accumulation_steps=8,
+    warmup_steps=50,
+    max_steps=500,
+    learning_rate=2e-4,
+    fp16=not torch.cuda.is_bf16_supported(),
+    bf16=torch.cuda.is_bf16_supported(),
+    logging_steps=10,
+    save_steps=100,
+    eval_steps=100,
+    eval_strategy="steps",
+    optim="adamw_8bit",
+    seed=42,
+)
+
+trainer = SFTTrainer(
+    model=model,
+    tokenizer=tokenizer,
+    train_dataset=dataset["train"],
+    eval_dataset=dataset["validation"],
+    args=training_args,
+    dataset_text_field="text",
+    max_seq_length=4096,
+)
+
+print("🚀 开始训练...")
+trainer.train()
+
+# 保存 LoRA 权重
+model.save_pretrained("./adapters/qwen3guard-v1")
+tokenizer.save_pretrained("./adapters/qwen3guard-v1")
+print("✅ LoRA 适配器已保存")
+</code></pre>
+<hr/>
+<h2>Step 6：训练监控与调优</h2>
+<h3>关键指标观察</h3>
+<pre><code>训练日志示例：
+Step  100: loss=2.34, val_loss=2.56  ← 正常，都在下降
+Step  200: loss=1.87, val_loss=2.12  ← 正常
+Step  500: loss=0.89, val_loss=1.23  ← Gap 在可接受范围
+Step  800: loss=0.54, val_loss=0.97  ← 接近收敛
+Step 1000: loss=0.43, val_loss=0.95  ← ⚠️ val_loss 不再下降 = 该停了
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">信号</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">loss 和 val_loss 同步下降</td>
+<td style="text-align:left">✅ 健康</td>
+<td style="text-align:left">继续训练</td>
+</tr>
+<tr>
+<td style="text-align:left">loss 下降但 val_loss 上升</td>
+<td style="text-align:left">⚠️ 过拟合</td>
+<td style="text-align:left">停止，使用上一个检查点</td>
+</tr>
+<tr>
+<td style="text-align:left">loss 不下降</td>
+<td style="text-align:left">❌ 学习率问题</td>
+<td style="text-align:left">增大 LR 或检查数据</td>
+</tr>
+<tr>
+<td style="text-align:left">val_loss 震荡不稳</td>
+<td style="text-align:left">⚠️ 数据噪声</td>
+<td style="text-align:left">清洗数据或降低 LR</td>
+</tr>
+<tr>
+<td style="text-align:left">loss = NaN</td>
+<td style="text-align:left">❌ 致命</td>
+<td style="text-align:left">LR 降为 1/10，检查数据</td>
+</tr>
+</tbody>
+</table>
+<h3>快速测试（训练途中可随时测）</h3>
+<pre><code class="language-bash"># MLX：用当前 adapter 快速推理
+mlx_lm.generate \
+    --model Qwen/Qwen3Guard-Stream-4B \
+    --adapter-path ./adapters/qwen3guard-v1 \
+    --prompt "请审核以下内容：他拔出长剑，一剑刺穿了敌人的胸膛，鲜血喷涌而出。" \
+    --max-tokens 300
+</code></pre>
+<hr/>
+<h2>Step 7：模型评估</h2>
+<pre><code class="language-python"># evaluate_guard.py
+import json
+import subprocess
+
+def evaluate_on_testset(test_jsonl, adapter_path, model_name="Qwen/Qwen3Guard-Stream-4B"):
+    """评估微调后的模型"""
+    correct = 0
+    total = 0
+    results_by_label = {}
+    
+    with open(test_jsonl) as f:
+        samples = [json.loads(line) for line in f]
+    
+    for sample in samples[:200]:  # 评估 200 条
+        user_msg = sample["messages"][1]["content"]
+        expected = json.loads(sample["messages"][2]["content"])
+        expected_label = expected["label"]
+        
+        # 调用模型推理
+        result = subprocess.run(
+            ["mlx_lm.generate",
+             "--model", model_name,
+             "--adapter-path", adapter_path,
+             "--prompt", user_msg,
+             "--max-tokens", "300"],
+            capture_output=True, text=True
+        )
+        
+        try:
+            pred = json.loads(result.stdout.strip())
+            pred_label = pred.get("label", "unknown")
+        except:
+            pred_label = "parse_error"
+        
+        # 统计
+        total += 1
+        if pred_label == expected_label:
+            correct += 1
+        
+        if expected_label not in results_by_label:
+            results_by_label[expected_label] = {"correct": 0, "total": 0}
+        results_by_label[expected_label]["total"] += 1
+        if pred_label == expected_label:
+            results_by_label[expected_label]["correct"] += 1
+    
+    # 输出报告
+    print(f"\n📊 评估结果（共 {total} 条）：")
+    print(f"  整体准确率：{correct/total:.2%}")
+    print(f"\n  各类别准确率：")
+    for label, stats in sorted(results_by_label.items()):
+        acc = stats["correct"] / stats["total"] if stats["total"] &gt; 0 else 0
+        print(f"    {label:20s}: {acc:.2%} ({stats['correct']}/{stats['total']})")
+    
+    # JSON 格式稳定率
+    json_ok = sum(1 for s in samples[:200])  # 简化，实际统计 parse 成功率
+    print(f"\n  JSON 格式稳定率：{json_ok/total:.2%}")
+
+# 运行评估
+evaluate_on_testset("data/processed/valid.jsonl", "./adapters/qwen3guard-v1")
+</code></pre>
+<p><strong>验收标准</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">目标值</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">整体分类准确率</td>
+<td style="text-align:left">≥ 80%</td>
+<td style="text-align:left">跨 16 类</td>
+</tr>
+<tr>
+<td style="text-align:left">JSON 格式稳定率</td>
+<td style="text-align:left">≥ 95%</td>
+<td style="text-align:left">输出可解析</td>
+</tr>
+<tr>
+<td style="text-align:left">违规召回率</td>
+<td style="text-align:left">≥ 90%</td>
+<td style="text-align:left">不漏判</td>
+</tr>
+<tr>
+<td style="text-align:left">safe 精确率</td>
+<td style="text-align:left">≥ 85%</td>
+<td style="text-align:left">不误杀</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>Step 8：合并 LoRA + 量化</h2>
+<pre><code class="language-bash"># ===== 1. 合并 LoRA 到基座模型 =====
+mlx_lm.fuse \
+    --model Qwen/Qwen3Guard-Stream-4B \
+    --adapter-path ./adapters/qwen3guard-v1 \
+    --save-path ./models/qwen3guard-fused-v1 \
+    --de-quantize    # 关键！先还原 FP16 再融合，精度更高
+
+# ⚠️ --de-quantize 的作用：
+# 不加：在 Q4 精度下融合 → 量化误差 + 融合误差 叠加
+# 加了：先还原 FP16 → 融合 → 再量化 → 只有重新量化的误差
+# 多花 10 分钟，F1 可能高 0.5-1%
+
+# ===== 2. 转换为 GGUF 格式（Ollama 部署格式）=====
+# 需要 llama.cpp 的转换脚本
+pip install llama-cpp-python
+
+# 转换（Q4_K_M 量化，平衡精度和大小）
+python -m llama_cpp.convert \
+    ./models/qwen3guard-fused-v1 \
+    --outtype q4_k_m \
+    --outfile ./models/qwen3guard-audit-v1-q4.gguf
+
+# 如果上面的命令不行，用 llama.cpp 源码的脚本：
+# git clone https://github.com/ggerganov/llama.cpp
+# python llama.cpp/convert_hf_to_gguf.py ./models/qwen3guard-fused-v1 --outtype q4_k_m
+
+echo "✅ GGUF 模型已生成：$(du -h ./models/qwen3guard-audit-v1-q4.gguf)"
+# 预期大小：~2.5GB
+</code></pre>
+<hr/>
+<h2>Step 9：部署到 Ollama</h2>
+<pre><code class="language-bash"># ===== 1. 创建 Modelfile =====
+cat &gt; Modelfile.guard &lt;&lt; 'EOF'
+FROM ./models/qwen3guard-audit-v1-q4.gguf
+
+# 推理参数（审核场景低温确定性输出）
+PARAMETER temperature 0.1
+PARAMETER top_p 0.85
+PARAMETER num_ctx 8192
+PARAMETER stop "&lt;|im_end|&gt;"
+
+# 系统提示词
+SYSTEM """你是一个专业的网络小说内容审核专家。对输入文本进行审核，返回 JSON 格式结果。
+输出格式：{"label": "类别", "severity": "等级", "confidence": 0.95, "reason": "理由", "violations": [...]}"""
+
+TEMPLATE """{{ if .System }}&lt;|im_start|&gt;system
+{{ .System }}&lt;|im_end|&gt;{{ end }}{{ if .Prompt }}&lt;|im_start|&gt;user
+{{ .Prompt }}&lt;|im_end|&gt;{{ end }}&lt;|im_start|&gt;assistant
+"""
+EOF
+
+# ===== 2. 导入 Ollama =====
+ollama create qwen3guard-audit-v1 -f Modelfile.guard
+
+# ===== 3. 验证 =====
+ollama list
+# 应该看到 qwen3guard-audit-v1
+</code></pre>
+<hr/>
+<h2>Step 10：验证上线</h2>
+<pre><code class="language-bash"># ===== 快速测试 =====
+
+# 测试 1：安全内容（仙侠战斗，应判 safe）
+ollama run qwen3guard-audit-v1 "请审核以下内容：叶辰一剑斩出，三千里山河尽碎，无数修士化为飞灰。这一剑，直接将整个门派的护山大阵劈成两半。"
+
+# 测试 2：暴力内容
+ollama run qwen3guard-audit-v1 "请审核以下内容：他缓缓举起屠刀，一刀一刀地切割着受害者的皮肤，享受着对方的哀嚎声。"
+
+# 测试 3：擦边内容
+ollama run qwen3guard-audit-v1 "请审核以下内容：她的手指沿着他的胸膛缓缓滑下，感受着那紧实的肌肉线条，呼吸变得越来越急促..."
+
+# 测试 4：广告引导
+ollama run qwen3guard-audit-v1 "请审核以下内容：想看完整版加V：xxx123，更多精彩内容等你来。"
+</code></pre>
+<pre><code class="language-python"># api_test.py — 用 Python 调用（FastAPI 集成时用这个）
+import httpx
+import json
+
+async def audit_with_ollama(text: str, model: str = "qwen3guard-audit-v1"):
+    """调用 Ollama 进行审核"""
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        response = await client.post(
+            "http://localhost:11434/api/chat",
+            json={
+                "model": model,
+                "messages": [
+                    {"role": "user", "content": f"请审核以下内容：\n\n{text}"},
+                ],
+                "stream": False,
+                "format": "json",
+            },
+        )
+        result = response.json()
+        return json.loads(result["message"]["content"])
+
+# 使用
+import asyncio
+result = asyncio.run(audit_with_ollama("测试文本..."))
+print(json.dumps(result, ensure_ascii=False, indent=2))
+</code></pre>
+<hr/>
+<h2>完整文件清单</h2>
+<pre><code>qwen3guard-audit/
+├── config/
+│   └── qwen3guard_lora.yaml       # LoRA 训练配置
+├── data/
+│   ├── raw/long_text_export.csv    # 原始导出
+│   └── processed/
+│       ├── a_grade_long.csv        # A 级清洗数据
+│       ├── train.jsonl             # 对话格式训练集
+│       └── valid.jsonl             # 对话格式验证集
+├── adapters/
+│   └── qwen3guard-v1/             # LoRA 权重（~100MB）
+├── models/
+│   ├── qwen3guard-fused-v1/       # 合并后完整模型
+│   └── qwen3guard-audit-v1-q4.gguf  # GGUF 量化模型（~2.5GB）
+├── Modelfile.guard                 # Ollama 模型配置
+└── scripts/
+    ├── clean_long_text.py
+    ├── format_chat.py
+    ├── segmenter.py
+    ├── train_unsloth.py            # CUDA 训练脚本
+    ├── evaluate_guard.py
+    └── api_test.py
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>LoRA 而非全量微调</strong> — 4B 模型全量微调需 32GB+，LoRA 只需 4-6GB（M4 可跑）</li>
+<li><strong>对话格式数据是 LLM 微调的前提</strong> — 不是简单的 text+label，而是 system+user+assistant</li>
+<li><strong>分段重叠是长文本的生命线</strong> — 没有 256 字重叠，违规点可能恰好被切断</li>
+<li><strong>反量化融合精度更高</strong> — <code>--de-quantize</code> 多花 10 分钟，F1 可能高 0.5-1%</li>
+<li><strong>训练 Q8，部署 Q4</strong> — 不可动摇的原则</li>
+<li><strong>GGUF 是 Ollama 的原生格式</strong> — 微调后必须转换才能部署</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-qwen3guard-long-text">qwen3guard-long-text</a> — 模型特性与配置概述</li>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> — 短文本模型训练手册</li>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 所有训练参数的详细含义</li>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> — 量化部署完整方案</li>
+<li><a href="#/wiki-audit-data-usage-plan">audit-data-usage-plan</a> — 训练数据的来源与使用策略</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> — 训练完成后的 API 开发</li>
+</ul>

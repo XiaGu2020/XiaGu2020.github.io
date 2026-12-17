@@ -1,0 +1,514 @@
+{
+  "id": "wiki-sensitive-word-engineering",
+  "kind": "wiki",
+  "title": "敏感词库工程",
+  "group": "05 文本审核模型",
+  "slug": "sensitive-word-engineering",
+  "desc": "几十万条词库的构建/维护/优化/AC 自动机",
+  "tags": "敏感词 词库管理 AC自动机 热更新 版本管理 内容审核",
+  "links": [
+    "wiki-audit-anti-evasion",
+    "wiki-audit-compliance-framework",
+    "wiki-audit-four-layer-funnel",
+    "wiki-data-preprocessing"
+  ],
+  "order": 314
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>敏感词库是审核系统四层漏斗的<strong>第一层防线</strong>，当前积累了<strong>几十万条</strong>敏感词（涉黄/涉政/中文关键词/拼音关键词），承担着最快速、最低成本的初筛任务。但词库管理不是简单的"往数据库里加词"——涉及分类分级、版本管理、热更新、误判控制、对抗维护等一系列工程实践。</p>
+<h2>敏感词库架构</h2>
+<h3>整体架构</h3>
+<pre><code>┌─────────────────────────────────────────────────────┐
+│                  敏感词库管理系统                       │
+│                                                       │
+│  ┌─────────────────────────────────────────────────┐ │
+│  │  管理层                                          │ │
+│  │  · 词库管理后台（CRUD + 审批流程）                │ │
+│  │  · 版本管理（Git-like 变更追踪）                  │ │
+│  │  · 效果统计（命中率/误判率/覆盖率）               │ │
+│  └──────────────────────┬──────────────────────────┘ │
+│                          │                            │
+│  ┌──────────────────────┴──────────────────────────┐ │
+│  │  存储层                                          │ │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────────┐  │ │
+│  │  │ 主词库    │  │ 临时词库  │  │ 专项词库      │  │ │
+│  │  │ (长期有效)│  │ (时效性)  │  │ (敏感时期)    │  │ │
+│  │  │ ~30 万条  │  │ ~5000 条  │  │ ~1 万条       │  │ │
+│  │  └──────────┘  └──────────┘  └──────────────┘  │ │
+│  └──────────────────────┬──────────────────────────┘ │
+│                          │                            │
+│  ┌──────────────────────┴──────────────────────────┐ │
+│  │  运行时层                                        │ │
+│  │  · AC 自动机（多模式匹配，O(n) 扫描）             │ │
+│  │  · 内存缓存（Redis / 本地 HashMap）              │ │
+│  │  · 热更新机制（不重启服务生效）                    │ │
+│  └─────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>词库分类体系</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类别</th>
+<th style="text-align:left">子类</th>
+<th style="text-align:left">词量（估计）</th>
+<th style="text-align:left">匹配方式</th>
+<th style="text-align:left">处置级别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>涉政词库</strong></td>
+<td style="text-align:left">敏感人物/事件/组织</td>
+<td style="text-align:left">~5 万条</td>
+<td style="text-align:left">精确匹配</td>
+<td style="text-align:left">S1-Critical</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>涉黄词库</strong></td>
+<td style="text-align:left">色情描写/性暗示/色情引流</td>
+<td style="text-align:left">~8 万条</td>
+<td style="text-align:left">精确+模糊</td>
+<td style="text-align:left">S1-Critical</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>暴力词库</strong></td>
+<td style="text-align:left">血腥描写/恐怖内容</td>
+<td style="text-align:left">~3 万条</td>
+<td style="text-align:left">精确匹配</td>
+<td style="text-align:left">S1-Critical</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>广告词库</strong></td>
+<td style="text-align:left">引流/推广/联系方式</td>
+<td style="text-align:left">~5 万条</td>
+<td style="text-align:left">正则匹配</td>
+<td style="text-align:left">S3-Medium</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>谐音词库</strong></td>
+<td style="text-align:left">拼音/数字/符号变体</td>
+<td style="text-align:left">~5 万条</td>
+<td style="text-align:left">变体展开</td>
+<td style="text-align:left">随主类别</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>拼音词库</strong></td>
+<td style="text-align:left">全拼/首字母缩写</td>
+<td style="text-align:left">~3 万条</td>
+<td style="text-align:left">拼音转换匹配</td>
+<td style="text-align:left">随主类别</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>网络黑话</strong></td>
+<td style="text-align:left">圈内暗语/缩写</td>
+<td style="text-align:left">~2 万条</td>
+<td style="text-align:left">精确匹配</td>
+<td style="text-align:left">随主类别</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>临时词库</strong></td>
+<td style="text-align:left">突发事件/热点话题</td>
+<td style="text-align:left">~5000 条</td>
+<td style="text-align:left">精确匹配</td>
+<td style="text-align:left">动态</td>
+</tr>
+</tbody>
+</table>
+<h3>分级体系</h3>
+<pre><code>敏感词分级：
+├── ⛔ L1 - 一票否决词（零容忍）
+│   ├── 涉政核心词、极端色情、恐怖暴力
+│   └── 匹配即屏蔽，不走后续管道
+│
+├── 🔴 L2 - 高风险词（大概率违规）
+│   ├── 色情描写、暴力细节、违法引导
+│   └── 匹配后标记，AI 模型二次确认
+│
+├── 🟡 L3 - 中风险词（需上下文判断）
+│   ├── "死""杀""毒"等日常可能出现的词
+│   └── 匹配后提升入审优先级，不直接处置
+│
+└── 🟢 L4 - 低风险词（观察词）
+    ├── 新发现的可疑词汇，观察期
+    └── 仅记录命中数据，不影响审核结果
+</code></pre>
+<h2>匹配算法</h2>
+<h3>AC 自动机（Aho-Corasick）</h3>
+<p><strong>为什么选 AC 自动机</strong>：在几十万条模式串中做多模式匹配，AC 自动机的时间复杂度是 O(n)（n 是文本长度），与模式串数量无关。</p>
+<pre><code class="language-python">import ahocorasick
+
+class SensitiveWordMatcher:
+    """基于 AC 自动机的敏感词匹配器"""
+    
+    def __init__(self):
+        self.automaton = ahocorasick.Automaton()
+        self.word_info = {}  # 词ID → 词详细信息
+    
+    def build(self, words: list[dict]):
+        """
+        构建 AC 自动机
+        words: [{"word": "敏感词", "category": "porn", "level": "L2", "id": 123}]
+        """
+        for entry in words:
+            word = entry["word"]
+            self.automaton.add_word(word, entry["id"])
+            self.word_info[entry["id"]] = entry
+        
+        self.automaton.make_automaton()  # 构建失败函数
+        print(f"AC 自动机构建完成：{len(words)} 个模式串")
+    
+    def match(self, text: str) -&gt; list[dict]:
+        """
+        扫描文本，返回所有命中的敏感词
+        时间复杂度：O(n)，n = len(text)
+        """
+        hits = []
+        for end_idx, word_id in self.automaton.iter(text):
+            info = self.word_info[word_id]
+            start_idx = end_idx - len(info["word"]) + 1
+            hits.append({
+                "word": info["word"],
+                "position": (start_idx, end_idx + 1),
+                "category": info["category"],
+                "level": info["level"],
+                "context": text[max(0, start_idx-20):end_idx+21]  # 上下文
+            })
+        
+        return self.deduplicate(hits)
+    
+    def deduplicate(self, hits: list[dict]) -&gt; list[dict]:
+        """去重：长词覆盖短词"""
+        if not hits:
+            return []
+        
+        # 按位置排序，同位置取最长匹配
+        hits.sort(key=lambda h: (h["position"][0], -(h["position"][1] - h["position"][0])))
+        result = [hits[0]]
+        for h in hits[1:]:
+            if h["position"][0] &gt;= result[-1]["position"][1]:
+                result.append(h)
+        return result
+</code></pre>
+<h3>变体匹配（对抗谐音/拼音/符号替换）</h3>
+<pre><code class="language-python">class VariantMatcher:
+    """变体敏感词匹配：处理谐音、拼音、符号替换"""
+    
+    def __init__(self):
+        # 字符替换映射表
+        self.char_map = {
+            # 数字谐音
+            "0": ["零", "〇", "O", "o", "○"],
+            "1": ["一", "壹", "l", "I", "|"],
+            "2": ["二", "贰", "两", "Z"],
+            "3": ["三", "叁"],
+            "4": ["四", "肆", "死"],
+            "5": ["五", "伍", "武"],
+            "6": ["六", "陆"],
+            "7": ["七", "柒"],
+            "8": ["八", "捌", "叭"],
+            "9": ["九", "玖"],
+            
+            # 常见替换
+            "微": ["薇", "V", "v", "围", "威"],
+            "信": ["芯", "❤", "心", "xin"],
+            "加": ["➕", "+", "嘉", "茄"],
+            "钱": ["💰", "前", "潜", "千"],
+        }
+        
+        # 干扰字符（插入在敏感词中间的无意义字符）
+        self.noise_chars = set("·•.。,，!！?？~～*★☆♥♡❤️🔥💕")
+    
+    def normalize(self, text: str) -&gt; str:
+        """文本标准化：去噪 + 字符映射"""
+        # 1. 去除干扰字符
+        cleaned = "".join(c for c in text if c not in self.noise_chars)
+        
+        # 2. 全角转半角
+        cleaned = self.full_to_half(cleaned)
+        
+        # 3. 繁转简
+        # cleaned = zhconv.convert(cleaned, 'zh-cn')
+        
+        return cleaned
+    
+    def expand_variants(self, word: str) -&gt; list[str]:
+        """将一个敏感词展开为所有可能的变体"""
+        variants = [word]
+        for i, char in enumerate(word):
+            new_variants = []
+            for v in variants:
+                for mapped_chars in self.char_map.values():
+                    if char in mapped_chars:
+                        # 找到原始字符，生成替换变体
+                        pass
+            variants.extend(new_variants)
+        return list(set(variants))[:100]  # 限制变体数量
+    
+    def match_with_noise(self, text: str, word: str, max_noise: int = 2) -&gt; bool:
+        """允许中间插入最多 max_noise 个干扰字符的匹配"""
+        # 动态规划匹配，允许跳过干扰字符
+        i, j = 0, 0
+        noise_count = 0
+        while i &lt; len(text) and j &lt; len(word):
+            if text[i] == word[j]:
+                i += 1
+                j += 1
+            elif text[i] in self.noise_chars and noise_count &lt; max_noise:
+                i += 1
+                noise_count += 1
+            else:
+                return False
+        return j == len(word)
+</code></pre>
+<h2>热更新机制</h2>
+<h3>为什么需要热更新</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">紧急程度</th>
+<th style="text-align:left">示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>突发舆情</strong></td>
+<td style="text-align:left">分钟级</td>
+<td style="text-align:left">突发事件需要立即添加相关敏感词</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>新型违规</strong></td>
+<td style="text-align:left">小时级</td>
+<td style="text-align:left">发现新的绕过手段/黑话</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>词库维护</strong></td>
+<td style="text-align:left">天级</td>
+<td style="text-align:left">定期清理误判词、更新词库</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>版本发布</strong></td>
+<td style="text-align:left">周级</td>
+<td style="text-align:left">大批量词库更新</td>
+</tr>
+</tbody>
+</table>
+<h3>热更新架构</h3>
+<pre><code class="language-python">class HotReloadWordManager:
+    """敏感词库热更新管理器"""
+    
+    def __init__(self, redis_client):
+        self.redis = redis_client
+        self.current_version = 0
+        self.matcher = SensitiveWordMatcher()
+        self.lock = threading.Lock()
+    
+    async def check_update(self):
+        """定时检查词库版本（每 30 秒）"""
+        remote_version = await self.redis.get("word_lib:version")
+        if remote_version and int(remote_version) &gt; self.current_version:
+            await self.reload()
+    
+    async def reload(self):
+        """热加载新版本词库"""
+        with self.lock:
+            # 1. 从 Redis 获取最新词库
+            words = await self.redis.hgetall("word_lib:words")
+            
+            # 2. 构建新的 AC 自动机
+            new_matcher = SensitiveWordMatcher()
+            new_matcher.build(self.parse_words(words))
+            
+            # 3. 原子替换
+            self.matcher = new_matcher
+            self.current_version = int(await self.redis.get("word_lib:version"))
+            
+            print(f"词库热更新完成：v{self.current_version}, {len(words)} 条")
+    
+    async def add_emergency_word(self, word: str, category: str, level: str):
+        """紧急添加敏感词（分钟级生效）"""
+        word_id = f"emergency_{int(time.time())}"
+        await self.redis.hset("word_lib:words", word_id, json.dumps({
+            "word": word, "category": category, "level": level,
+            "added_by": "emergency", "added_at": datetime.now().isoformat()
+        }))
+        await self.redis.incr("word_lib:version")  # 触发所有节点热更新
+</code></pre>
+<h3>版本管理</h3>
+<pre><code>词库版本管理：
+├── v1.0.0（初始版本）
+│   └── 30 万条基础词库
+├── v1.1.0（+5000 条涉政词库更新）
+│   └── 变更记录 + 审批人 + 生效时间
+├── v1.1.1（hotfix: 移除 500 条误判词）
+│   └── 误判案例 + 移除理由
+├── v1.2.0（+8000 条网络黑话更新）
+│   └── 来源：人工审核反馈 + 对抗分析
+└── emergency-20260425-001（紧急：突发事件临时词库）
+    └── 自动过期时间：72 小时
+</code></pre>
+<h2>误判控制</h2>
+<h3>常见误判场景</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">误判类型</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">原因</th>
+<th style="text-align:left">解决方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>正常用词误判</strong></td>
+<td style="text-align:left">"死磕到底" 命中 "死"</td>
+<td style="text-align:left">单字敏感词太激进</td>
+<td style="text-align:left">单字词设为 L4 观察级</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>人名误判</strong></td>
+<td style="text-align:left">角色名含敏感词</td>
+<td style="text-align:left">人名与敏感词重合</td>
+<td style="text-align:left">上下文判断 + 白名单</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>成语误判</strong></td>
+<td style="text-align:left">"杀鸡取卵" 命中 "杀"</td>
+<td style="text-align:left">缺少短语级排除</td>
+<td style="text-align:left">添加白名单短语</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>专业术语误判</strong></td>
+<td style="text-align:left">"注射器" 命中 "注射"</td>
+<td style="text-align:left">医学/科技词汇</td>
+<td style="text-align:left">领域白名单</td>
+</tr>
+</tbody>
+</table>
+<h3>白名单机制</h3>
+<pre><code class="language-python">class WhitelistManager:
+    """白名单管理：防止常见误判"""
+    
+    def __init__(self):
+        self.whitelist = {
+            # 成语/常用短语
+            "phrases": {"杀鸡取卵", "死磕到底", "打死也不说", "气死我了", ...},
+            # 人名（平台注册的笔名）
+            "author_names": set(),  # 动态加载
+            # 专业术语
+            "technical": {"注射器", "爆炸性新闻", "毒液", "杀毒软件", ...},
+            # 书名/作品名
+            "book_titles": set(),  # 动态加载
+        }
+    
+    def is_whitelisted(self, text: str, hit_word: str, hit_position: tuple) -&gt; bool:
+        """检查命中词是否在白名单中（需要上下文）"""
+        context = text[max(0, hit_position[0]-10):hit_position[1]+10]
+        
+        # 检查是否为白名单短语的一部分
+        for phrase in self.whitelist["phrases"]:
+            if phrase in context:
+                return True
+        
+        # 检查是否为人名
+        for name in self.whitelist["author_names"]:
+            if name in context:
+                return True
+        
+        return False
+</code></pre>
+<h2>效果监控</h2>
+<h3>核心指标</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">定义</th>
+<th style="text-align:left">目标</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>命中率</strong></td>
+<td style="text-align:left">命中敏感词的内容 / 总审核内容</td>
+<td style="text-align:left">15-25%</td>
+<td style="text-align:left">太高说明词库太松，太低说明词库无效</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>一命中拦截率</strong></td>
+<td style="text-align:left">仅命中敏感词即最终拦截 / 总拦截</td>
+<td style="text-align:left">30-40%</td>
+<td style="text-align:left">词库直接解决的问题占比</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>误判率</strong></td>
+<td style="text-align:left">命中后被人工改判为安全 / 总命中</td>
+<td style="text-align:left">&lt;10%</td>
+<td style="text-align:left">误判太高说明词库需要清理</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>漏判率</strong></td>
+<td style="text-align:left">人审标记违规但词库未命中 / 总违规</td>
+<td style="text-align:left">&lt;20%</td>
+<td style="text-align:left">漏判太高说明词库覆盖不足</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>词均命中</strong></td>
+<td style="text-align:left">每个敏感词的平均日命中次数</td>
+<td style="text-align:left">&gt;0.1</td>
+<td style="text-align:left">&lt;0.01 的词可能是"僵尸词"</td>
+</tr>
+</tbody>
+</table>
+<h3>自动化维护</h3>
+<pre><code class="language-python">class WordLibMaintainer:
+    """词库自动化维护"""
+    
+    async def weekly_report(self):
+        """每周词库健康报告"""
+        report = {
+            "总词量": await self.count_total(),
+            "本周新增": await self.count_new_this_week(),
+            "本周移除": await self.count_removed_this_week(),
+            "僵尸词": await self.find_zombie_words(threshold_days=90),
+            "高误判词": await self.find_high_false_positive(threshold=0.3),
+            "待补充": await self.find_gaps_from_human_review(),
+        }
+        return report
+    
+    async def find_zombie_words(self, threshold_days: int) -&gt; list:
+        """找出超过 N 天未命中的敏感词"""
+        # 如果一个词 90 天都没命中过，可能已经过时
+        pass
+    
+    async def find_high_false_positive(self, threshold: float) -&gt; list:
+        """找出误判率高于阈值的敏感词"""
+        # 误判率 &gt; 30% 的词需要人工复核
+        pass
+    
+    async def find_gaps_from_human_review(self) -&gt; list:
+        """从人工审核记录中发现词库缺失"""
+        # 人工标记违规但词库未命中的高频词
+        pass
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>AC 自动机是大规模词库匹配的标准方案</strong> — O(n) 复杂度，与模式串数量无关</li>
+<li><strong>分级管理是必须的</strong> — L1 一票否决到 L4 观察，不同级别不同处置</li>
+<li><strong>热更新能力决定应急响应速度</strong> — 突发事件需要分钟级词库生效</li>
+<li><strong>误判控制和漏判控制同等重要</strong> — 白名单 + 上下文判断降低误判</li>
+<li><strong>词库不是独立系统</strong> — 是四层漏斗的第一层，与 AI 模型协同工作</li>
+<li><strong>变体对抗是持续工作</strong> — 谐音/拼音/符号替换每天都在进化</li>
+<li><strong>数据驱动维护</strong> — 僵尸词清理 + 高误判词复核 + 人审反馈补缺</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> — 敏感词是四层漏斗的第一层</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> — 对抗规避检测（变体匹配的深入）</li>
+<li><a href="#/wiki-data-preprocessing">data-preprocessing</a> — 文本标准化处理（与变体匹配配合）</li>
+<li><a href="#/wiki-audit-compliance-framework">audit-compliance-framework</a> — 词库分类与合规法规对齐</li>
+</ul>

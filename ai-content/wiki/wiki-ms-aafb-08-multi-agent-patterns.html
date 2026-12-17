@@ -1,0 +1,331 @@
+{
+  "id": "wiki-ms-aafb-08-multi-agent-patterns",
+  "kind": "wiki",
+  "title": "L08 Multi-Agent 模式：Group Chat/Hand-off/协作过滤",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-08-multi-agent-patterns",
+  "desc": "3 大模式、退款/客服案例、专用+通用 Agent 双层组织",
+  "tags": "Agent Group-Chat Hand-off 协作过滤",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-multi-agent-coordination",
+    "wiki-agent-engineering-practice",
+    "wiki-ms-aafb-07-planning",
+    "wiki-ms-aafb-14-microsoft-agent-framework",
+    "wiki-observability-llm-systems"
+  ],
+  "order": 364
+}
+---
+<h2>概述</h2>
+<p><strong>Multi-Agent = 多个 Agent 协作完成共同目标</strong>。本课讲了 3 种最常用模式（Group Chat / Hand-off / Collaborative Filtering），并给出"退款流程"和"客服流程"两个完整案例分析——演示如何把业务流程拆成"专用 Agent + 通用 Agent"。</p>
+<hr/>
+<h2>1. 何时用 Multi-Agent</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>大工作量</strong></td>
+<td>拆成小任务并行，加速完成（数据处理）</td>
+</tr>
+<tr>
+<td><strong>复杂任务</strong></td>
+<td>拆成子任务由专家 Agent 处理（自动驾驶 = 导航 + 障碍 + V2V）</td>
+</tr>
+<tr>
+<td><strong>多种专长</strong></td>
+<td>不同 Agent 不同专长协同（医疗 = 诊断 + 治疗 + 监测）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. Multi-Agent vs Single-Agent</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Single-Agent</th>
+<th>Multi-Agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>专精度</strong></td>
+<td>通才，复杂任务易混乱</td>
+<td>每 Agent 专一职责</td>
+</tr>
+<tr>
+<td><strong>可扩展</strong></td>
+<td>加能力 = 加复杂度</td>
+<td>加能力 = 加 Agent</td>
+</tr>
+<tr>
+<td><strong>容错</strong></td>
+<td>一挂全挂</td>
+<td>一挂其他继续</td>
+</tr>
+</tbody>
+</table>
+<p><strong>类比</strong>：夫妻店（单 Agent）vs 连锁加盟（多 Agent）。</p>
+<hr/>
+<h2>3. 实施 Multi-Agent 的 6 个 Building Blocks</h2>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>关键问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Agent Communication</strong></td>
+<td>谁跟谁说？怎么共享信息？</td>
+</tr>
+<tr>
+<td><strong>Coordination Mechanisms</strong></td>
+<td>怎么协调动作？</td>
+</tr>
+<tr>
+<td><strong>Agent Architecture</strong></td>
+<td>内部结构怎么决策/学习？</td>
+</tr>
+<tr>
+<td><strong>Visibility into Interactions</strong></td>
+<td>怎么看到 Agent 之间发生了什么？</td>
+</tr>
+<tr>
+<td><strong>Multi-Agent Patterns</strong></td>
+<td>中心化/去中心化/混合？</td>
+</tr>
+<tr>
+<td><strong>Human-in-the-Loop</strong></td>
+<td>何时需要人介入？</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>4. 三大模式</h2>
+<h3>4.1 Group Chat（群聊模式）</h3>
+<ul>
+<li>多 Agent 像群聊一样发消息</li>
+<li>中心化（中央服务器路由）或去中心化（直接互发）</li>
+<li>适合：团队协作、客服、社交网络</li>
+</ul>
+<pre><code>        ┌──────────────┐
+        │   Group Chat  │
+        │   Manager     │
+        └──┬───────────┘
+           │
+   ┌───────┼───────┬─────────┐
+   ↓       ↓       ↓         ↓
+Agent A  Agent B  Agent C  Agent D
+</code></pre>
+<h3>4.2 Hand-off（任务交接）</h3>
+<ul>
+<li>每个 Agent 代表流程的一个步骤</li>
+<li>完成后按规则交给下一个</li>
+<li>适合：客服分级、任务管理、工作流自动化</li>
+</ul>
+<pre><code>[Customer] → [L1 Support] → [L2 Support] → [Engineer] → [Resolution]
+            (handoff if &gt;5min)  (handoff if &gt;1h)
+</code></pre>
+<h3>4.3 Collaborative Filtering（协作过滤）</h3>
+<ul>
+<li>多个专家 Agent 各自给出推荐，融合</li>
+<li>适合：推荐、决策支持、咨询</li>
+</ul>
+<p>例：股票推荐</p>
+<ul>
+<li>Industry Expert Agent</li>
+<li>Technical Analysis Agent</li>
+<li>Fundamental Analysis Agent
+→ 综合 → 给用户</li>
+</ul>
+<hr/>
+<h2>5. 案例：退款流程 Multi-Agent 设计</h2>
+<h3>5.1 退款专用 Agent</h3>
+<ul>
+<li><strong>Customer Agent</strong>：发起退款</li>
+<li><strong>Seller Agent</strong>：处理退款请求</li>
+<li><strong>Payment Agent</strong>：执行退款</li>
+<li><strong>Resolution Agent</strong>：处理过程中的问题</li>
+<li><strong>Compliance Agent</strong>：合规检查</li>
+</ul>
+<h3>5.2 通用 Agent（其他流程也用）</h3>
+<ul>
+<li><strong>Shipping Agent</strong>：寄回商品</li>
+<li><strong>Feedback Agent</strong>：收集反馈</li>
+<li><strong>Escalation Agent</strong>：升级</li>
+<li><strong>Notification Agent</strong>：通知用户</li>
+<li><strong>Analytics Agent</strong>：分析数据</li>
+<li><strong>Audit Agent</strong>：审计</li>
+<li><strong>Reporting Agent</strong>：报表</li>
+<li><strong>Knowledge Agent</strong>：知识库</li>
+<li><strong>Security Agent</strong>：安全检查</li>
+<li><strong>Quality Agent</strong>：质量保证</li>
+</ul>
+<blockquote>
+<p>微软强调：<strong>专用 + 通用</strong> 两层组织，通用层可跨业务复用。</p>
+</blockquote>
+<hr/>
+<h2>6. 可见性：监控 Multi-Agent 系统</h2>
+<p>3 类工具：</p>
+<ul>
+<li><strong>Logging &amp; Monitoring</strong>：每个 Agent 每个动作都记日志（who/what/when/result）</li>
+<li><strong>Visualization</strong>：交互流图、信息流图，识别瓶颈</li>
+<li><strong>Performance Metrics</strong>：完成时长、吞吐、推荐准确率</li>
+</ul>
+<p>参考 <a href="#/wiki-observability-llm-systems">observability-llm-systems</a>。</p>
+<hr/>
+<h2>7. 与本知识库整合</h2>
+<table>
+<thead>
+<tr>
+<th>本课概念</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Group Chat / Hand-off</td>
+<td><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a></td>
+</tr>
+<tr>
+<td>Building Blocks</td>
+<td><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a></td>
+</tr>
+<tr>
+<td>Pattern + Planning</td>
+<td><a href="#/wiki-ms-aafb-07-planning">ms-aafb-07-planning</a></td>
+</tr>
+<tr>
+<td>编排实现</td>
+<td><a href="#/wiki-ms-aafb-14-microsoft-agent-framework">ms-aafb-14-microsoft-agent-framework</a> Workflow</td>
+</tr>
+<tr>
+<td>可见性</td>
+<td><a href="#/wiki-observability-llm-systems">observability-llm-systems</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. 审核业务的 Multi-Agent 改造</h2>
+<h3>8.1 套用三大模式</h3>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Group Chat</td>
+<td>编辑/审核员/作者 三方协商</td>
+</tr>
+<tr>
+<td>Hand-off</td>
+<td>一审 → 上报审 → 终审 → 质检（已有流程！）</td>
+</tr>
+<tr>
+<td>Collaborative Filtering</td>
+<td>多模型投票判定（RoBERTa + Qwen3Guard + Qwen3-8B）</td>
+</tr>
+</tbody>
+</table>
+<h3>8.2 审核业务 Agent 拆解（专用 + 通用）</h3>
+<p><strong>专用审核 Agent</strong>：</p>
+<ul>
+<li><strong>Keyword Agent</strong> 词库扫描</li>
+<li><strong>RoBERTa Agent</strong> 短文本分类</li>
+<li><strong>Qwen3Guard Agent</strong> 长文本审核</li>
+<li><strong>VLM Agent</strong> 图像/视频审核</li>
+<li><strong>Verdict Aggregator Agent</strong> 综合判定</li>
+</ul>
+<p><strong>通用 Agent</strong>：</p>
+<ul>
+<li><strong>Notification Agent</strong> 通知</li>
+<li><strong>Audit Log Agent</strong> 审计</li>
+<li><strong>Analytics Agent</strong> 报表</li>
+<li><strong>Escalation Agent</strong> 上报</li>
+<li><strong>Compliance Agent</strong> 合规</li>
+<li><strong>Knowledge Agent</strong> 法规/判例</li>
+</ul>
+<h3>8.3 完整流程图</h3>
+<pre><code>章节进入
+   ↓
+[Keyword Agent] → [RoBERTa Agent] → [Qwen3Guard Agent]
+                                          ↓
+                                   [VLM Agent] (有图时)
+                                          ↓
+                            [Verdict Aggregator Agent]
+                                          ↓
+                ┌─────置信度 high────────┴─────置信度 low─────┐
+                ↓                                              ↓
+           Direct Output                                 [HITL: Reviewer]
+                ↓                                              ↓
+                └────────[Notification + Audit Log]────────────┘
+</code></pre>
+<hr/>
+<h2>9. 易混淆点</h2>
+<table>
+<thead>
+<tr>
+<th>混淆</th>
+<th>厘清</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-Agent = 多 LLM？</td>
+<td>不一定，同一 LLM 配不同 prompt 也算</td>
+</tr>
+<tr>
+<td>Group Chat vs Hand-off</td>
+<td>前者并发讨论，后者按序传递</td>
+</tr>
+<tr>
+<td>Multi-Agent 一定优于 Single？</td>
+<td>否，简单任务别拆 Agent</td>
+</tr>
+<tr>
+<td>Coordinator Agent 必需？</td>
+<td>中心化必需，去中心化不需要</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>10. 知识检查（课程原题）</h2>
+<blockquote>
+<p>Q: 何时考虑 Multi-Agent？
+A1: 小任务简单 ❌
+A2: 大工作量 ✅
+A3: 简单任务 ❌</p>
+</blockquote>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Multi-Agent ≠ 复杂炫技</strong>，是为了<strong>专精 + 扩展 + 容错</strong></li>
+<li><strong>Group Chat / Hand-off / Collaborative Filtering</strong> 是 3 大基础模式</li>
+<li><strong>专用 + 通用 Agent 两层组织</strong>让通用能力可跨业务复用</li>
+<li><strong>可见性</strong>是 Multi-Agent 的命门，没有 Trace 别上多 Agent</li>
+<li><strong>审核业务</strong>：现有"机审 → 一审 → 上报审"就是 Hand-off 模式</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> — Coordinator/Worker + 邮箱模式</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Multi-Agent 5 大模式之一</li>
+<li><a href="#/wiki-ms-aafb-07-planning">ms-aafb-07-planning</a> — 单 Planner 多 Agent 编排</li>
+<li><a href="#/wiki-ms-aafb-14-microsoft-agent-framework">ms-aafb-14-microsoft-agent-framework</a> — MAF Workflow 实现</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（190 行）</li>
+</ul>

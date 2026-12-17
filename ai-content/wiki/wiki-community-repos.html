@@ -1,0 +1,352 @@
+{
+  "id": "wiki-community-repos",
+  "kind": "wiki",
+  "title": "社区开源实现",
+  "group": "C 知识库维护",
+  "slug": "community-repos",
+  "desc": "karpathy-kb-template 等仓库",
+  "tags": "开源 仓库 工具 社区",
+  "links": [
+    "wiki-ai-prompting-methodology",
+    "wiki-farzapedia",
+    "wiki-llm-wiki-pattern",
+    "wiki-toolchain"
+  ],
+  "order": 463
+}
+---
+<h2>概述</h2>
+<p>Karpathy 发布 LLM Wiki 概念后，社区迅速涌现出大量开源实现。从原始 Gist 到 Claude Code 技能集再到开箱即用模板，覆盖了从学习到直接使用的全部需求。本文在此基础上扩展社区仓库的详细点评、Fork 使用指南、二次开发建议，以及内容审核领域的开源项目推荐。</p>
+<h2>关键仓库</h2>
+<h3>Tier 1：必读</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">仓库</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">亮点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Karpathy 原始 Gist</strong></td>
+<td style="text-align:left">方法论原文</td>
+<td style="text-align:left">抽象模式定义，非具体实现</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>karpathy-kb-template</strong></td>
+<td style="text-align:left">开箱即用模板</td>
+<td style="text-align:left">完整目录结构 + 6 套 Prompt + 示例 Wiki</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>awesome-llm-knowledge-bases</strong></td>
+<td style="text-align:left">资源大全</td>
+<td style="text-align:left">11 分类、80+ 工具按工作流阶段组织</td>
+</tr>
+</tbody>
+</table>
+<h3>Tier 2：特定场景</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">仓库</th>
+<th style="text-align:left">定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>toolboxmd/karpathy-wiki</strong></td>
+<td style="text-align:left">Claude Code 专属技能集（通用 + 项目文档两个版本）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>chirindaopensource/llm_knowledge_bases_karpathy</strong></td>
+<td style="text-align:left">学术级形式化规范</td>
+</tr>
+</tbody>
+</table>
+<h3>Tier 3：扩展生态</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">仓库</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">适用人群</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>mem0ai/mem0</strong></td>
+<td style="text-align:left">AI 记忆层</td>
+<td style="text-align:left">需要持久化 Agent 记忆的开发者</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>langchain-ai/langchain</strong></td>
+<td style="text-align:left">LLM 应用框架</td>
+<td style="text-align:left">构建复杂 LLM 工作流</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>run-llama/llama_index</strong></td>
+<td style="text-align:left">数据索引框架</td>
+<td style="text-align:left">需要 RAG 能力的知识库</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>chroma-core/chroma</strong></td>
+<td style="text-align:left">向量数据库</td>
+<td style="text-align:left">知识库语义搜索</td>
+</tr>
+</tbody>
+</table>
+<h2>核心仓库详细点评</h2>
+<h3>karpathy-kb-template</h3>
+<p><strong>推荐指数</strong>：★★★★★</p>
+<p>这是最推荐的入门仓库，开箱即用的 LLM Wiki 实现。</p>
+<p><strong>优势</strong>：</p>
+<ul>
+<li>完整的目录结构，无需从零设计</li>
+<li>6 套精心设计的 Prompt（ingest/compile/query/lint/slides/visualize）</li>
+<li>包含 Transformer 架构作为示例 Wiki，可直观理解工作成果</li>
+<li>CLAUDE.md 指令文件可直接用于 WorkBuddy/Claude Code</li>
+</ul>
+<p><strong>不足</strong>：</p>
+<ul>
+<li>示例偏技术领域，审核场景需自行适配 Prompt</li>
+<li>缺少中文本地化</li>
+<li>缺少自动化脚本（CI/CD 集成）</li>
+</ul>
+<p><strong>二次开发建议</strong>：</p>
+<ol>
+<li>Fork 后修改 <code>prompts/</code> 目录，将通用 Prompt 替换为审核场景专用版</li>
+<li>在 <code>wiki/_templates/</code> 中添加审核相关模板（如 <code>moderation-rule.md</code>、<code>violation-case.md</code>）</li>
+<li>扩展 <code>scripts/</code> 添加审核日志自动导入脚本</li>
+</ol>
+<h3>karpathy-kb-template 目录结构</h3>
+<pre><code>karpathy-kb-template/
+├── raw/                    # 原始源
+├── wiki/                   # Wiki 页面
+│   └── _templates/         # concept / source-summary / comparison 三种模板
+├── output/                 # 报告/幻灯片/图表
+├── prompts/                # ingest/compile/query/lint/slides/visualize 六套提示词
+├── scripts/                # ingest.sh / lint.sh
+├── examples/               # Transformer 架构示例 Wiki
+└── CLAUDE.md               # Claude Code 指令
+</code></pre>
+<h3>awesome-llm-knowledge-bases</h3>
+<p><strong>推荐指数</strong>：★★★★☆</p>
+<p>工具选择的终极参考，按工作流阶段分类组织。</p>
+<p><strong>优势</strong>：</p>
+<ul>
+<li>覆盖 80+ 工具，从数据采集到可视化全链路</li>
+<li>按工作流阶段分类，易于按需选择</li>
+<li>持续更新，社区维护活跃</li>
+</ul>
+<p><strong>不足</strong>：</p>
+<ul>
+<li>缺少工具间的对比分析</li>
+<li>部分工具链接可能过时</li>
+<li>缺少审核领域的专项推荐</li>
+</ul>
+<p><strong>使用建议</strong>：将其作为工具选型的起点，结合 <a href="#/wiki-toolchain">toolchain</a> 中的选型矩阵做最终决策。</p>
+<h3>toolboxmd/karpathy-wiki</h3>
+<p><strong>推荐指数</strong>：★★★☆☆</p>
+<p>专为 Claude Code 设计的技能集，如果你的主力工具是 WorkBuddy/Claude Code，值得研究。</p>
+<p><strong>优势</strong>：</p>
+<ul>
+<li>深度集成 Claude Code 能力</li>
+<li>通用版和项目文档版两个变体</li>
+<li>Prompt 工程质量较高</li>
+</ul>
+<p><strong>不足</strong>：</p>
+<ul>
+<li>与 Claude Code 强绑定，迁移到其他 Agent 需大量改造</li>
+<li>文档较少</li>
+</ul>
+<h2>Fork 与二次开发指南</h2>
+<h3>Step 1：Fork 基础模板</h3>
+<pre><code class="language-bash"># 推荐从 karpathy-kb-template 开始
+git clone https://github.com/&lt;your-fork&gt;/karpathy-kb-template.git
+cd karpathy-kb-template
+</code></pre>
+<h3>Step 2：适配审核场景目录结构</h3>
+<pre><code>karpathy-kb-template/          # Fork 后改名为你的项目名
+├── raw/
+│   ├── moderation-rules/      # 新增：审核规则原始文档
+│   ├── violation-cases/       # 新增：违规案例库
+│   ├── legal-regulations/     # 新增：法规原文
+│   └── tech-articles/         # 新增：技术文章
+├── wiki/
+│   ├── _templates/
+│   │   ├── concept.md         # 保留
+│   │   ├── moderation-rule.md # 新增：审核规则模板
+│   │   ├── violation-case.md  # 新增：违规案例模板
+│   │   └── tool-evaluation.md # 新增：工具评测模板
+│   ├── rules/                 # 新增：审核规则 Wiki
+│   ├── cases/                 # 新增：案例分析 Wiki
+│   └── tools/                 # 新增：工具评测 Wiki
+├── prompts/
+│   ├── ingest-moderation.md   # 改造：审核素材摄入 Prompt
+│   ├── compile-rule.md        # 新增：规则编译 Prompt
+│   └── query-case.md          # 新增：案例查询 Prompt
+└── CLAUDE.md                  # 改造：添加审核领域指令
+</code></pre>
+<h3>Step 3：定制 Prompt</h3>
+<p>将通用的 <code>ingest</code> Prompt 适配为审核场景：</p>
+<pre><code class="language-markdown">## 审核素材摄入 Prompt（ingest-moderation.md）
+
+你是一位内容审核知识库编译专家。请将以下原始素材编译为结构化的 Wiki 页面。
+
+编译规则：
+1. 提取审核规则的核心判定条件
+2. 标注规则的适用场景和边界 case
+3. 关联相关法规条款
+4. 添加正例和反例
+5. 使用标准 frontmatter（type: moderation-rule）
+</code></pre>
+<h3>Step 4：持续迭代</h3>
+<ul>
+<li>将新的审核规则文档放入 <code>raw/moderation-rules/</code></li>
+<li>运行 ingest 流程生成 Wiki 页面</li>
+<li>定期运行 lint 检查知识库质量</li>
+<li>将审核团队的反馈作为新素材持续摄入</li>
+</ul>
+<h2>内容审核领域开源项目推荐</h2>
+<h3>文本审核</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">语言</th>
+<th style="text-align:left">功能</th>
+<th style="text-align:left">推荐理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>sensitive-word</strong> (houbb)</td>
+<td style="text-align:left">Java</td>
+<td style="text-align:left">中文敏感词过滤</td>
+<td style="text-align:left">Java 原生，高性能 DFA 算法</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>toolgood/ToolGood.Words</strong></td>
+<td style="text-align:left">C#/Java</td>
+<td style="text-align:left">敏感词检测，支持变体</td>
+<td style="text-align:left">支持拼音、繁体、火星文变体</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>facebookresearch/llama-guard</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">LLM 输入/输出安全检测</td>
+<td style="text-align:left">Meta 出品，专为 LLM 安全设计</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>protectai/rebuff</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">Prompt 注入检测</td>
+<td style="text-align:left">保护 LLM 应用免受 Prompt 注入</td>
+</tr>
+</tbody>
+</table>
+<h3>图像/视频审核</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">语言</th>
+<th style="text-align:left">功能</th>
+<th style="text-align:left">推荐理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>GantMan/nsfw_model</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">NSFW 图片分类</td>
+<td style="text-align:left">轻量级，易于部署</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>notAI-tech/NudeNet</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">裸露内容检测</td>
+<td style="text-align:left">支持分类和检测两种模式</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>deepfakes/faceswap</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">Deepfake 检测参考</td>
+<td style="text-align:left">理解 Deepfake 原理以便检测</td>
+</tr>
+</tbody>
+</table>
+<h3>综合审核平台</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">语言</th>
+<th style="text-align:left">功能</th>
+<th style="text-align:left">推荐理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>thunlp/OpenBackdoor</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">后门攻击检测</td>
+<td style="text-align:left">用于检测模型安全性</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>NVIDIA/NeMo-Guardrails</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">LLM 对话护栏</td>
+<td style="text-align:left">企业级 LLM 安全框架</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>guardrails-ai/guardrails</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">输出验证框架</td>
+<td style="text-align:left">确保 LLM 输出符合预期格式</td>
+</tr>
+</tbody>
+</table>
+<h3>Java 开发者友好的审核工具</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">功能</th>
+<th style="text-align:left">集成方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>sensitive-word</strong></td>
+<td style="text-align:left">高性能敏感词过滤</td>
+<td style="text-align:left">Maven 依赖直接引入</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DJL + ONNX</strong></td>
+<td style="text-align:left">加载 Python 训练的审核模型</td>
+<td style="text-align:left">Java 推理</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Spring AI + Guardrails</strong></td>
+<td style="text-align:left">LLM 审核链路集成</td>
+<td style="text-align:left">Spring Boot Starter</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ul>
+<li>karpathy-kb-template 是最推荐的入门仓库，Fork 后可快速适配审核场景</li>
+<li>awesome-llm-knowledge-bases 是工具选择的终极参考</li>
+<li>形式化框架适合需要企业级规范的场景</li>
+<li>审核领域优先关注 sensitive-word（Java）和 NeMo-Guardrails（Python）</li>
+<li>二次开发的核心是定制 Prompt 和模板，目录结构变动应最小化</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> — 所有仓库基于的原始方法论</li>
+<li><a href="#/wiki-toolchain">toolchain</a> — 工具选择指南</li>
+<li><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> — Prompt 定制指南</li>
+<li><a href="#/wiki-farzapedia">farzapedia</a> — 个人知识库的实战案例</li>
+</ul>

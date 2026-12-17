@@ -1,0 +1,29 @@
+{
+  "id": "w13",
+  "kind": "week",
+  "title": "过期的批注为何像新规",
+  "group": "智能体实践",
+  "num": "W13",
+  "desc": "03.26 – 04.01　记忆、上下文与多步检索",
+  "links": [
+    "b3-28",
+    "b3-50",
+    "b3-58",
+    "wiki-ms-aafb-13-agent-memory",
+    "wiki-ms-aafb-12-context-engineering",
+    "b1-03"
+  ],
+  "order": 252
+}
+---
+<div class="eyebrow">记忆、上下文与多步检索</div><div class="story"><p>新规已经贴上墙，小满手里的便签仍写着“预约一律退回”。她顺手照办，直到发现便签背面还有一句，“这是上周的临时安排”。</p><p>师父留下了便签，却把它从办事桌挪进档案室。遇到旧案，它仍然有用。遇到今天的新稿，得先看日期与适用范围。</p></div><div class="concept"><h3><i>01</i>记忆为什么会过期？</h3><p>当前任务的临时状态、过去一次办案的经过、可反复使用的规则和用户偏好有不同寿命。给记忆附租户、主体、来源、适用版本、更新时间和失效条件。历史裁决只能证明当时怎样处理。</p></div><div class="concept"><h3><i>02</i>上下文容量如何分？</h3><p>先给系统约束、当前请求和输出留预算，再填权威证据，最后补历史摘要。截断前记录哪些片段被移走。缺少决定性条款时返回证据不足，不能用旧记忆填空。</p></div><div class="concept"><h3><i>03</i>什么时候继续检索？</h3><p>先列当前缺的事实，优先查询能补齐这一项的来源。若已得到规则却缺卡片核验，继续搜索规则库也无济于事。每轮更新缺口清单，连续两次没有新证据时停止。</p></div><div class="concept"><h3><i>04</i>摘要怎样可回查？</h3><p>每条结论保留来源标识与生效范围。否定、例外、时间、数量应有可定位的原文。新规生效时，将不再适用的记忆排除在当前决策之外；历史回放仍可使用对应版本。</p></div><div class="calc" id="calc13"><div class="eyebrow">跟着算一遍</div><h4>窗口 4,096，固定说明 600，当前输入 900，输出预留 800，剩余 1,796 个位置</h4><p>完整规则占 1,200，核验结果占 300，留给历史摘要 296。把 600 个位置的旧摘要全放进去会超出 304。应先裁掉无关历史，别截断规则尾部的例外。</p></div><details class="qa"><summary><small>反例</small><span>只要设置七天有效期，昨天写入的记忆今天一定能用吗？</span></summary><p>新规可能今天刚生效。时间尚未到期也要检查版本与范围。相反，历史回放有时需要已过期的旧版本。</p></details><div class="labbox" id="lab13"><div class="eyebrow">动手练习　/　W13</div><h4>一份有时效和出处的记忆清单</h4><p>做一张包含旧规、当前规则、另一部作品记录和本次核验结果的表。分别回放昨天与今天，列出每条材料入选或落选的原因。</p><p><b>选做</b>　加入一句会丢失“除外”二字的摘要，对照完整原文重算结论。给每个引用补上回查位置。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W13.py　/　标准库 · 离线</b><pre><code>memory = [
+    ("旧规", "007", "R1"), ("新规", "007", "R2"),
+    ("他书批注", "7", "R2"), ("核验回执", "007", "R2")
+]
+for version in ["R1", "R2"]:
+    found = [name for name, book, v in memory
+             if book == "007" and v == version]
+    print(version, found)
+print("剩余位置", 4096 - 600 - 900 - 800 - 1200 - 300)</code></pre><div class="result"><b>样例输出</b><pre>R1 ['旧规']
+R2 ['新规', '核验回执']
+剩余位置 296</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol3-ch6"><summary><small>记忆分层</small><span>会话摘要和事实库为什么要分开？</span></summary><p>摘要用于恢复上下文，允许省略不重要的对话。事实库需要主体、来源、有效期与更新历史。由摘要提取的事实在核验前只作为候选。</p></details><details class="qa sideq" id="vol3-ch7"><summary><small>上下文预算</small><span>历史对话每轮都把全部旧内容送回，累计成本怎样增长？</span></summary><p>每轮新增 m 个位置，n 轮总计约 m×n(n＋1)/2 个历史相关位置。实际费用还受缓存、计费与裁剪方式影响。先记录真实输入长度分布。</p></details><details class="qa sideq" id="vol3-ch8"><summary><small>固定步骤与动态分支</small><span>怎样保证多个子任务看到的是同一本规则？</span></summary><p>主流程创建一次不可变证据快照，给每个分支同一版本号。合并时核对所有返回版本。不一致时重新读取，避免将旧规判断与新规事实混合。</p></details><details class="qa sideq" id="vol3-ch9"><summary><small>自我复核</small><span>让同一个模型重读自己的答案，为什么可能越改越偏？</span></summary><p>没有新证据或外部校验时，改写可能放大原偏差。记录改对与改错的配对数，引入独立证据，限制修订次数并保留原始版本。</p></details><details class="qa sideq" id="vol3-sup-mem7"><summary><small>记忆设计</small><span>如何选择要长期保存的经验？</span></summary><p>先判断状态会不会随新版本失效、出错的代价多大、以后能不能重新查到。区分工作、事件、实体、偏好与规则等用途。为重要记录设置复核触发条件。</p></details><div class="heading" id="test13"><h3>周四验收</h3></div><p style="padding-bottom:13px">旧版批注不能覆盖新版决策，跨作品和过期记录都要排除。</p><details class="qa defense"><summary><small>答辩 1</small><span>如何验证长期记忆真的有帮助？</span></summary><p>比较有无记忆的相同任务，计量省下的查找时间、错误复用次数和维护成本。特别保留已更新的事实。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>多轮对话中用户更正了信息，能否覆盖审核规则？</span></summary><p>更正属于用户事实的候选更新，规则来自独立的权威来源。先核验更正的字段，再决定是否需要重新处理。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-28">28 长期记忆</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-50">50 研究与证据压缩</a>　·　<a href="#/b3-58">58 经验迁移</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-ms-aafb-13-agent-memory">智能体记忆 ↗</a>　·　<a href="#/wiki-ms-aafb-12-context-engineering">上下文工程 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2307.03172" rel="noopener noreferrer" target="_blank">Lost in the Middle ↗</a>　·　<a href="https://arxiv.org/abs/2210.03629" rel="noopener noreferrer" target="_blank">ReAct · 观察与动作 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W13</div><h4 style="margin:.6em 0">记忆与证据清单</h4><details class="qa"><summary>同一本书的旧核验记录相关度更高，能否优先送入决策？</summary><p>先用作品、修订、权限和生效范围筛掉不适用证据，再谈语义相关度与预算。</p></details><p>第 14 周用过期记录验证审批范围。</p><p class="read"><a href="#/b1-03/read-03">第一季 03　没有盖章的那一页 ↗</a>　<a href="#/b3-28">译馆 28　外部记忆与时间更新 ↗</a></p></div>

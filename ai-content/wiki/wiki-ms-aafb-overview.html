@@ -1,0 +1,294 @@
+{
+  "id": "wiki-ms-aafb-overview",
+  "kind": "wiki",
+  "title": "课程总览（16 课地图）",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-overview",
+  "desc": "微软 16 课系统课程的本库总入口、学习路径、与审核业务映射",
+  "tags": "Agent 微软 课程 教程",
+  "links": [
+    "wiki-ms-aafb-01-intro",
+    "wiki-ms-aafb-02-frameworks",
+    "wiki-ms-aafb-03-design-principles",
+    "wiki-ms-aafb-05-agentic-rag",
+    "wiki-ms-aafb-06-trustworthy",
+    "wiki-ms-aafb-07-planning",
+    "wiki-ms-aafb-08-multi-agent-patterns",
+    "wiki-ms-aafb-09-metacognition",
+    "wiki-ms-aafb-11-protocols-a2a-nlweb",
+    "wiki-ms-aafb-12-context-engineering",
+    "wiki-ms-aafb-13-agent-memory",
+    "wiki-ms-aafb-14-microsoft-agent-framework",
+    "wiki-ms-aafb-15-browser-use-cua",
+    "wiki-agent-engineering-practice",
+    "wiki-function-calling-tool-use",
+    "wiki-observability-llm-systems",
+    "wiki-mlops-engineering",
+    "wiki-mcp-protocol",
+    "wiki-ai-agent-design-patterns",
+    "wiki-memory-system-design"
+  ],
+  "order": 356
+}
+---
+<h2>概述</h2>
+<p><strong>Microsoft AI Agents for Beginners</strong>（github.com/microsoft/ai-agents-for-beginners）是微软出品的从零构建 AI Agent 的开源系统课程，由 16 课构成（含 1 课环境设置），从 Agent 概念入门一路覆盖到 RAG / 多 Agent / 元认知 / 生产可观测性 / Agentic 协议 / Context Engineering / Agent Memory / Microsoft Agent Framework / Computer Use Agent。每课配套 Python + .NET 代码样例（Notebook）。本页是该课程在本知识库的总入口。</p>
+<blockquote>
+<p><strong>本质</strong>：微软用一条以"旅行 Agent"为主线的故事串起来，把 Agent 工程从概念→设计模式→生产→新协议讲透。配套代码全部基于 <strong>Microsoft Agent Framework (MAF) + Azure AI Foundry Agent Service V2</strong>。</p>
+</blockquote>
+<hr/>
+<h2>1. 仓库结构</h2>
+<pre><code>ai-agents-for-beginners/
+├── 00-course-setup/                  课程环境配置
+├── 01-intro-to-ai-agents/            Agent 概念 + 7 种 Agent 类型
+├── 02-explore-agentic-frameworks/    MAF vs Azure AI Agent Service
+├── 03-agentic-design-patterns/       UX 设计原则（Space/Time/Core）
+├── 04-tool-use/                      Function Calling 详解
+├── 05-agentic-rag/                   Agentic RAG（Maker-Checker 循环）
+├── 06-building-trustworthy-agents/   系统提示框架 + 5 类威胁 + HITL
+├── 07-planning-design/               Plan-Execute + 结构化输出
+├── 08-multi-agent/                   Group Chat / Hand-off / Collab Filter
+├── 09-metacognition/                 元认知（思考自己的思考）
+├── 10-ai-agents-production/          Trace/Span/Eval/成本管控
+├── 11-agentic-protocols/             MCP / A2A / NLWeb 三大协议
+├── 12-context-engineering/           Context vs Prompt + 4 大失败模式
+├── 13-agent-memory/                  Working/Short/Long/Persona/Episodic/Entity 7 种
+├── 14-microsoft-agent-framework/     MAF 工作流 / Middleware / Memory
+└── 15-browser-use/                   Computer Use Agent（Browser-Use + CDP）
+</code></pre>
+<blockquote>
+<p>还有 3 课"Coming Soon"：Deploying Scalable Agents / Creating Local AI Agents / Securing AI Agents。</p>
+</blockquote>
+<hr/>
+<h2>2. 16 课逐课速览</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>课</th>
+<th>一句话</th>
+<th>本库对应 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>00</td>
+<td>Setup</td>
+<td>配 Azure AI Foundry / Python 环境</td>
+<td>（跳过）</td>
+</tr>
+<tr>
+<td>01</td>
+<td>Intro</td>
+<td>Agent = LLM + Env + Tools + Memory；7 种 Agent 类型</td>
+<td><a href="#/wiki-ms-aafb-01-intro">ms-aafb-01-intro</a></td>
+</tr>
+<tr>
+<td>02</td>
+<td>Frameworks</td>
+<td>MAF（SDK） vs Azure AI Agent Service（平台）</td>
+<td><a href="#/wiki-ms-aafb-02-frameworks">ms-aafb-02-frameworks</a></td>
+</tr>
+<tr>
+<td>03</td>
+<td>Design Principles</td>
+<td>Space/Time/Core 三维 + 透明/可控/一致</td>
+<td><a href="#/wiki-ms-aafb-03-design-principles">ms-aafb-03-design-principles</a></td>
+</tr>
+<tr>
+<td>04</td>
+<td>Tool Use</td>
+<td>Function Schema → 调用 → 回填 4 步循环</td>
+<td><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a></td>
+</tr>
+<tr>
+<td>05</td>
+<td>Agentic RAG</td>
+<td>LLM 自主"造-查"循环，自纠错</td>
+<td><a href="#/wiki-ms-aafb-05-agentic-rag">ms-aafb-05-agentic-rag</a></td>
+</tr>
+<tr>
+<td>06</td>
+<td>Trustworthy</td>
+<td>系统提示框架 4 步 + 5 类威胁 + HITL</td>
+<td><a href="#/wiki-ms-aafb-06-trustworthy">ms-aafb-06-trustworthy</a></td>
+</tr>
+<tr>
+<td>07</td>
+<td>Planning</td>
+<td>Pydantic 结构化 Plan + Iterative Replan + Magnetic</td>
+<td><a href="#/wiki-ms-aafb-07-planning">ms-aafb-07-planning</a></td>
+</tr>
+<tr>
+<td>08</td>
+<td>Multi-Agent</td>
+<td>Group Chat / Hand-off / Collab Filter</td>
+<td><a href="#/wiki-ms-aafb-08-multi-agent-patterns">ms-aafb-08-multi-agent-patterns</a></td>
+</tr>
+<tr>
+<td>09</td>
+<td>Metacognition</td>
+<td>自我反思 + 错误诊断 + 资源管理</td>
+<td><a href="#/wiki-ms-aafb-09-metacognition">ms-aafb-09-metacognition</a></td>
+</tr>
+<tr>
+<td>10</td>
+<td>Production</td>
+<td>Trace/Span + Online/Offline Eval + 成本三策</td>
+<td><a href="#/wiki-observability-llm-systems">observability-llm-systems</a></td>
+</tr>
+<tr>
+<td>11</td>
+<td>Protocols</td>
+<td>MCP（工具）/ A2A（Agent 互通）/ NLWeb（网站)</td>
+<td><a href="#/wiki-ms-aafb-11-protocols-a2a-nlweb">ms-aafb-11-protocols-a2a-nlweb</a></td>
+</tr>
+<tr>
+<td>12</td>
+<td>Context Engineering</td>
+<td>Context ≠ Prompt + 4 失败模式 + 6 管理策略</td>
+<td><a href="#/wiki-ms-aafb-12-context-engineering">ms-aafb-12-context-engineering</a></td>
+</tr>
+<tr>
+<td>13</td>
+<td>Memory</td>
+<td>7 种记忆 + Mem0 / Cognee / Azure AI Search</td>
+<td><a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a></td>
+</tr>
+<tr>
+<td>14</td>
+<td>MAF Deep</td>
+<td>Workflow Executor/Edge/Event + Middleware + Memory</td>
+<td><a href="#/wiki-ms-aafb-14-microsoft-agent-framework">ms-aafb-14-microsoft-agent-framework</a></td>
+</tr>
+<tr>
+<td>15</td>
+<td>Browser Use</td>
+<td>Browser-Use + Playwright + CDP + 视觉 LLM</td>
+<td><a href="#/wiki-ms-aafb-15-browser-use-cua">ms-aafb-15-browser-use-cua</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>3. 课程的核心思想结构</h2>
+<pre><code>Layer 1：概念基础       01 + 02 + 03
+Layer 2：核心设计模式   04 + 05 + 07 + 08 + 09
+Layer 3：可信与生产     06 + 10
+Layer 4：协议与互通     11
+Layer 5：上下文与记忆   12 + 13
+Layer 6：框架深度       14
+Layer 7：Computer Use   15（前沿）
+</code></pre>
+<hr/>
+<h2>4. 与本知识库的整合</h2>
+<h3>4.1 已有 wiki 直接覆盖（4 课）</h3>
+<ul>
+<li>L04 Tool Use → <a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a></li>
+<li>L10 Production → <a href="#/wiki-observability-llm-systems">observability-llm-systems</a> + <a href="#/wiki-mlops-engineering">mlops-engineering</a></li>
+<li>L11 中的 MCP 部分 → <a href="#/wiki-mcp-protocol">mcp-protocol</a></li>
+<li>L14 中的 Workflow 概念 → <a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a></li>
+</ul>
+<h3>4.2 新增 11 篇深入页（本次 ingest）</h3>
+<p>全部以 <code>ms-aafb-XX-</code> 前缀命名，便于检索和追溯来源。</p>
+<h3>4.3 与审核业务的连接点</h3>
+<table>
+<thead>
+<tr>
+<th>课</th>
+<th>审核业务关联</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L01 Agent 类型</td>
+<td>"学习型 Agent" 对应审核数据飞轮</td>
+</tr>
+<tr>
+<td>L05 Agentic RAG</td>
+<td>审核判例库 + 法规库的检索-评估循环</td>
+</tr>
+<tr>
+<td>L06 Trustworthy</td>
+<td>5 类威胁直接映射审核场景</td>
+</tr>
+<tr>
+<td>L07 Planning</td>
+<td>全本审读任务的子任务编排</td>
+</tr>
+<tr>
+<td>L08 Multi-Agent</td>
+<td>"审核员 + 复核员 + 仲裁员"模式</td>
+</tr>
+<tr>
+<td>L09 Metacognition</td>
+<td>模型自评信心，低置信度转人审</td>
+</tr>
+<tr>
+<td>L11 MCP/A2A</td>
+<td>审核 Agent 暴露/调用工具的标准化</td>
+</tr>
+<tr>
+<td>L12 Context Engineering</td>
+<td>章节文本+判例+法规如何拼 Prompt</td>
+</tr>
+<tr>
+<td>L13 Memory</td>
+<td>作者画像 + 历史判例的长期记忆</td>
+</tr>
+<tr>
+<td>L15 Browser Use</td>
+<td>网页内容审核（直接看页面，不爬数据）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>5. 学习路径建议（针对读者）</h2>
+<pre><code>Week 1：概念 + MAF 入门（L00-02 + L14 选读 + 跑通 Hello World）
+Week 2：核心设计模式（L03-04-05 + 配套 notebook）
+Week 3：生产化（L06-07-09-10 + 接入 Langfuse）
+Week 4：高级（L08-11-12-13 + L15）
+Week 5：把课程 Travel Agent 例子改写为"审核 Agent" demo
+</code></pre>
+<hr/>
+<h2>6. 仓库特点（值得借鉴）</h2>
+<ul>
+<li>🎯 <strong>故事化</strong>：所有例子围绕"旅行 Agent"，便于跨课比较</li>
+<li>🧪 <strong>每课带可运行 Notebook</strong>：Python + .NET 双语言</li>
+<li>🌍 <strong>50+ 语言译本</strong>：自动化翻译流水线</li>
+<li>🤝 <strong>微软全栈</strong>：MAF + Azure AI Foundry + Azure AI Search</li>
+<li>🔓 <strong>开源协议</strong>：MIT，可商用</li>
+</ul>
+<hr/>
+<h2>7. 与其他课程的关系</h2>
+<p>微软配套课程矩阵（适合系统学习）：</p>
+<ul>
+<li><strong>Generative AI for Beginners</strong>：21 课，AIGC 基础</li>
+<li><strong>MCP for Beginners</strong>：MCP 协议详解</li>
+<li><strong>AI for Beginners</strong>：经典 ML/DL</li>
+<li><strong>ML for Beginners</strong>：机器学习基础</li>
+<li><strong>AI Agents for Beginners</strong>：本课程，构建 Agent</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>结构最系统</strong>：业内目前最完整的 Agent 入门课，覆盖到 2025 Q4 最新协议（A2A/NLWeb）</li>
+<li><strong>MAF 是配套主框架</strong>，与 LangGraph/AutoGen 形成对比</li>
+<li><strong>Context Engineering（L12）是当前最值得读的一课</strong>——超越 Prompt Engineering 的新范式</li>
+<li><strong>Memory 7 种分类（L13）</strong>：业内最细的 Agent 记忆分类法</li>
+<li><strong>Browser-Use（L15）</strong>代表 CUA 技术新方向，OpenAI / Anthropic 都在押注</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Agent 框架实战（与本课程互补）</li>
+<li><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> — Tool Use 工程详解</li>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> — Google 5 种 Skill 模式（不同视角）</li>
+<li><a href="#/wiki-mcp-protocol">mcp-protocol</a> — MCP 协议详解</li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> — Claude Code 四类型记忆（不同视角）</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（主仓库 README）</li>
+<li>raw/ai-agents-for-beginners/01~15-*/README.md（16 课英文 README）</li>
+<li>仓库版本：2026-04-29 拉取（最新主分支）</li>
+</ul>

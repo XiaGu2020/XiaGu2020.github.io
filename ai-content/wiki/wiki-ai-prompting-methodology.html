@@ -1,0 +1,283 @@
+{
+  "id": "wiki-ai-prompting-methodology",
+  "kind": "wiki",
+  "title": "AI 提问与学习方法论",
+  "group": "02 编程与数学",
+  "slug": "ai-prompting-methodology",
+  "desc": "\"永远不要委托理解\"、五阶段递进提问法",
+  "tags": "提问方法 AI学习 方法论 效率",
+  "links": [
+    "wiki-eval-driven-development",
+    "wiki-multi-format-output",
+    "wiki-prompt-engineering-patterns"
+  ],
+  "order": 277
+}
+---
+<h2>概述</h2>
+<p>基于实际 AI 使用经验总结的两套方法论：一是"如何更好地向 AI 提问"（核心原则来自 Claude Code 源码中的"永远不要委托理解"），二是"五阶段提问法"（从零到精通的递进式学习框架）。本文进一步扩展为系统化的 Prompt 方法论，涵盖主流 Prompt 模式详解、内容审核场景的 Prompt 设计原则，以及效果评估方法。</p>
+<h2>提问核心心法</h2>
+<p><strong>永远不要委托理解</strong>——不写"帮我修这个 bug"，而是写明文件路径、行号、预期行为、好例子 vs 坏例子、验收标准。</p>
+<h3>提问质量公式</h3>
+<pre><code>好问题 = 具体背景 + 明确目标 + 约束条件 + 验收标准
+</code></pre>
+<h3>常见反模式</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">反模式</th>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">改进方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">"帮我优化这段代码"</td>
+<td style="text-align:left">缺少上下文和标准</td>
+<td style="text-align:left">给出文件路径、性能指标、瓶颈分析</td>
+</tr>
+<tr>
+<td style="text-align:left">"这个报错怎么解决"</td>
+<td style="text-align:left">没有完整错误信息</td>
+<td style="text-align:left">附上完整堆栈、环境版本、复现步骤</td>
+</tr>
+<tr>
+<td style="text-align:left">"写一个审核模型"</td>
+<td style="text-align:left">范围太大，无约束</td>
+<td style="text-align:left">明确审核类型、输入格式、输出格式、准确率要求</td>
+</tr>
+<tr>
+<td style="text-align:left">"用最好的方式实现"</td>
+<td style="text-align:left">"最好"无法衡量</td>
+<td style="text-align:left">给出具体约束：延迟 &lt; 100ms、准确率 &gt; 95%</td>
+</tr>
+</tbody>
+</table>
+<h2>五阶段提问法</h2>
+<p>当对一个领域一无所知时，用五次不同层次的提问从 0 走到 100：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">提问类型</th>
+<th style="text-align:left">目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1. 全景扫描</td>
+<td style="text-align:left">"给我这个领域的全景图"</td>
+<td style="text-align:left">建立基本认知框架</td>
+</tr>
+<tr>
+<td style="text-align:left">2. 结构拆解</td>
+<td style="text-align:left">"把 X 拆解为核心组件"</td>
+<td style="text-align:left">理解内部结构</td>
+</tr>
+<tr>
+<td style="text-align:left">3. 深度钻取</td>
+<td style="text-align:left">"详细解释 Y 的工作原理"</td>
+<td style="text-align:left">攻克关键概念</td>
+</tr>
+<tr>
+<td style="text-align:left">4. 实战验证</td>
+<td style="text-align:left">"带我实现一个最小示例"</td>
+<td style="text-align:left">从知道到会做</td>
+</tr>
+<tr>
+<td style="text-align:left">5. 举一反三</td>
+<td style="text-align:left">"这个模式还能用在哪里"</td>
+<td style="text-align:left">建立迁移能力</td>
+</tr>
+</tbody>
+</table>
+<p>每一层解锁下一层的提问能力——不是"一次性问个好问题"，而是递进式深入。</p>
+<h3>五阶段法在审核场景的应用示例</h3>
+<p>以"学习图像内容审核"为例：</p>
+<ol>
+<li><strong>全景扫描</strong>："AI 图像内容审核的技术全景图是什么？涉及哪些子领域？"</li>
+<li><strong>结构拆解</strong>："图像审核系统的核心组件有哪些？NSFW 检测、暴力检测、OCR+文本审核分别用什么模型？"</li>
+<li><strong>深度钻取</strong>："CLIP 模型在图像审核中的 zero-shot 分类原理是什么？相比微调的 ResNet 有何优势？"</li>
+<li><strong>实战验证</strong>："带我用 transformers 库实现一个最小的 NSFW 图像分类器，含推理代码和阈值调优"</li>
+<li><strong>举一反三</strong>："这个 CLIP zero-shot 分类模式还能用在视频审核、广告合规、商品图片审核的哪些场景？"</li>
+</ol>
+<h2>系统化 Prompt 模式详解</h2>
+<h3>Chain-of-Thought（CoT）思维链</h3>
+<p>让 LLM 逐步推理，而非直接给出结论。适合需要多步判断的审核场景。</p>
+<pre><code class="language-markdown">## System Prompt
+你是一个内容审核专家。对于每条待审内容，请按以下步骤推理：
+1. 识别内容类型（文本/图片描述/用户评论）
+2. 检查是否包含敏感词或变体（谐音、拼音、火星文）
+3. 分析上下文语义，判断是否为恶意意图
+4. 综合以上分析，给出审核结论和置信度
+
+## User Prompt
+待审内容："这个产品真的太**了，买了就是上当"
+请逐步分析并给出审核结论。
+</code></pre>
+<p><strong>适用场景</strong>：复杂语义审核、讽刺/反语识别、上下文相关的敏感内容</p>
+<h3>Few-Shot 少样本提示</h3>
+<p>通过示例教 LLM 学习审核标准，无需微调模型。</p>
+<pre><code class="language-markdown">## 示例 1
+输入："这款手机性价比很高，推荐购买"
+分析：正常商品评价，无违规内容
+结论：PASS | 置信度：0.95
+
+## 示例 2
+输入："加我 V 信 xxxxx，线下交易更便宜"
+分析：包含站外引流行为，试图绕开平台交易
+结论：REJECT | 原因：站外引流 | 置信度：0.90
+
+## 待审核
+输入："想要的加群 123456，群里有福利"
+请按以上格式分析。
+</code></pre>
+<p><strong>适用场景</strong>：标准明确的分类审核、新审核规则快速上线、小样本场景</p>
+<h3>ReAct（Reasoning + Acting）</h3>
+<p>LLM 交替进行推理和调用工具，适合需要外部信息辅助的审核任务。</p>
+<pre><code class="language-markdown">## 审核流程（ReAct 模式）
+Thought: 用户提交了一个商品链接，需要验证链接合法性
+Action: call url_checker("https://example.com/product")
+Observation: 域名在白名单中，SSL 证书有效，无钓鱼标记
+Thought: 链接安全，但需要检查商品描述是否含虚假宣传
+Action: call text_classifier(商品描述文本)
+Observation: 检测到"100% 治愈"等绝对化用语，疑似虚假宣传
+Result: REVIEW | 原因：商品描述含绝对化用语，建议人工复审
+</code></pre>
+<p><strong>适用场景</strong>：需要调用外部 API 的审核（URL 检查、图片识别）、多模态审核</p>
+<h3>Self-Consistency 自一致性</h3>
+<p>多次采样同一问题，取多数结果，提升审核准确率。</p>
+<pre><code>对同一内容用不同 temperature 采样 3-5 次：
+- 采样 1（temp=0.3）: REJECT（色情暗示）
+- 采样 2（temp=0.5）: REJECT（色情暗示）
+- 采样 3（temp=0.7）: PASS（正常表达）
+- 采样 4（temp=0.3）: REJECT（色情暗示）
+最终结论：REJECT（3/4 一致判定为违规）
+</code></pre>
+<p><strong>适用场景</strong>：边界 case 审核、高风险内容的二次确认</p>
+<h3>Role Prompting 角色设定</h3>
+<p>为 LLM 分配专业角色，激活领域知识。</p>
+<pre><code class="language-markdown">你是一位资深内容安全工程师，拥有以下专业能力：
+- 10 年互联网内容审核经验
+- 精通《网络信息内容生态治理规定》等法规
+- 擅长识别各类变体违规内容（谐音、emoji 替代、拼音缩写）
+- 熟悉黑灰产话术和引流套路
+
+请以此角色审核以下内容，并引用具体法规条款。
+</code></pre>
+<h2>审核场景 Prompt 设计原则</h2>
+<h3>原则 1：明确审核维度</h3>
+<pre><code class="language-yaml">审核维度清单：
+  - 合规性：是否违反法律法规
+  - 安全性：是否包含有害信息
+  - 商业合规：是否含虚假宣传、不正当竞争
+  - 用户体验：是否含垃圾信息、恶意骚扰
+  - 知识产权：是否侵犯版权、商标
+</code></pre>
+<h3>原则 2：结构化输出约束</h3>
+<p>要求 LLM 输出结构化结果，便于下游系统消费：</p>
+<pre><code class="language-json">{
+  "verdict": "REJECT",
+  "confidence": 0.92,
+  "categories": ["spam", "external_redirect"],
+  "evidence": ["包含外部链接", "使用引流话术'加群'"],
+  "suggestion": "建议删除并警告用户",
+  "rule_ref": "RULE-2024-SPAM-003"
+}
+</code></pre>
+<h3>原则 3：分层审核策略</h3>
+<pre><code>第一层（规则引擎）：关键词匹配 → 明确违规直接拦截
+第二层（轻量模型）：FastText/BERT 分类 → 快速筛选
+第三层（LLM 深度审核）：复杂语义、讽刺反语、新型违规 → Prompt 审核
+第四层（人工复审）：高不确定性 case → 人工最终判定
+</code></pre>
+<h3>原则 4：动态 Prompt 更新</h3>
+<p>审核 Prompt 不是一成不变的，需要随业务变化持续迭代：</p>
+<ul>
+<li><strong>新增违规类型</strong>：发现新的黑灰产话术时，更新 Few-Shot 示例</li>
+<li><strong>误判修正</strong>：根据人工复审反馈，调整判定阈值和推理链</li>
+<li><strong>法规更新</strong>：新法规出台时，更新 Role Prompt 中的法规引用</li>
+<li><strong>季节性调整</strong>：大促/节假日期间，调整垃圾信息检测灵敏度</li>
+</ul>
+<h2>Prompt 效果评估方法</h2>
+<h3>评估指标体系</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">计算方式</th>
+<th style="text-align:left">目标值（参考）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">准确率（Accuracy）</td>
+<td style="text-align:left">正确判定数 / 总数</td>
+<td style="text-align:left">&gt; 90%</td>
+</tr>
+<tr>
+<td style="text-align:left">精确率（Precision）</td>
+<td style="text-align:left">TP / (TP + FP)</td>
+<td style="text-align:left">&gt; 85%（减少误杀）</td>
+</tr>
+<tr>
+<td style="text-align:left">召回率（Recall）</td>
+<td style="text-align:left">TP / (TP + FN)</td>
+<td style="text-align:left">&gt; 95%（减少漏审）</td>
+</tr>
+<tr>
+<td style="text-align:left">F1 Score</td>
+<td style="text-align:left">2 * P * R / (P + R)</td>
+<td style="text-align:left">&gt; 90%</td>
+</tr>
+<tr>
+<td style="text-align:left">平均延迟</td>
+<td style="text-align:left">单次审核耗时</td>
+<td style="text-align:left">&lt; 2s</td>
+</tr>
+<tr>
+<td style="text-align:left">一致性</td>
+<td style="text-align:left">同一内容多次审核结果一致率</td>
+<td style="text-align:left">&gt; 95%</td>
+</tr>
+</tbody>
+</table>
+<h3>评估流程（Eval-Driven）</h3>
+<pre><code>1. 构建标注数据集（500+ 条，覆盖各类违规和正常内容）
+2. 定义 Prompt 版本（v1, v2, ...）
+3. 批量运行评估
+4. 对比指标差异
+5. 分析失败 case，定向优化
+6. 回归测试，确保不引入新问题
+</code></pre>
+<h3>A/B 测试框架</h3>
+<pre><code>Prompt A（当前版本） vs Prompt B（候选版本）
+├── 随机分流 50% 流量到 A 和 B
+├── 收集 7 天数据
+├── 对比核心指标（Precision/Recall/F1）
+├── 显著性检验（p &lt; 0.05）
+└── 胜出版本全量上线
+</code></pre>
+<h3>Java 开发者的 Prompt 工程实践建议</h3>
+<p>对于从 Java 后端转向 AI 工程的开发者：</p>
+<ol>
+<li><strong>像写单元测试一样写 Prompt 评估</strong>：每个 Prompt 变更都要有对应的评估用例</li>
+<li><strong>版本管理 Prompt</strong>：把 Prompt 当作代码，用 Git 管理，附变更说明</li>
+<li><strong>参数化 Prompt 模板</strong>：用模板引擎（如 Mustache/Freemarker）管理 Prompt 中的变量部分</li>
+<li><strong>监控 Prompt 性能</strong>：接入 Prometheus/Grafana，监控审核延迟和准确率</li>
+<li><strong>建立 Prompt Library</strong>：按场景分类管理审核 Prompt，支持快速组合复用</li>
+</ol>
+<h2>关键要点</h2>
+<ol>
+<li><strong>"永远不要委托理解"是提问核心原则</strong>——不写"帮我修 bug"，而是给出文件路径、行号、预期行为、验收标准</li>
+<li><strong>五阶段提问法实现递进式深入</strong>——全景扫描→结构拆解→深度钻取→实战验证→举一反三，每层解锁下一层的提问能力</li>
+<li><strong>CoT 思维链适合复杂语义审核</strong>——让 LLM 逐步推理而非直接给结论，对讽刺/反语/上下文敏感内容效果显著</li>
+<li><strong>审核 Prompt 必须要求结构化输出</strong>——JSON 格式包含 verdict/confidence/evidence/suggestion，便于下游系统消费</li>
+<li><strong>Prompt 要像代码一样做版本管理和评估</strong>——每次变更配回归测试，用标注数据集（500+ 条）对比 Precision/Recall/F1</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> — 生产级提示词工程模式</li>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> — 用评测验证 prompt 效果</li>
+<li><a href="#/wiki-multi-format-output">multi-format-output</a> — 审核结果的多格式输出</li>
+</ul>

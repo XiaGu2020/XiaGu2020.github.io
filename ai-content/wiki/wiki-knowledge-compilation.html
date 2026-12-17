@@ -1,0 +1,243 @@
+{
+  "id": "wiki-knowledge-compilation",
+  "kind": "wiki",
+  "title": "知识编译",
+  "group": "C 知识库维护",
+  "slug": "knowledge-compilation",
+  "desc": "LLM 将原始文档编译为结构化 Wiki",
+  "tags": "核心概念 大模型 知识管理",
+  "links": [
+    "wiki-ingest-workflow",
+    "wiki-knowledge-compounding",
+    "wiki-llm-wiki-pattern",
+    "wiki-schema-config",
+    "wiki-lint-workflow",
+    "wiki-moderation-2026-10",
+    "wiki-moderation-2026-11",
+    "wiki-everything-claude-code"
+  ],
+  "order": 453
+}
+---
+<h2>概述</h2>
+<p>知识编译是 LLM Wiki 模式的核心过程，指 LLM 读取原始文档后将其"编译"为结构化的 Markdown 百科页面，类似编程中源代码被编译为可执行程序。与 RAG 的按需检索不同，编译是一次性完成、持续增量更新的。</p>
+<h2>详细内容</h2>
+<h3>编译 vs 检索</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left"></th>
+<th style="text-align:left">编译（LLM Wiki）</th>
+<th style="text-align:left">检索（RAG）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>时机</strong></td>
+<td style="text-align:left">资料入库时一次性处理</td>
+<td style="text-align:left">每次查询时临时处理</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>产物</strong></td>
+<td style="text-align:left">持久化的 Markdown 页面</td>
+<td style="text-align:left">一次性的查询结果</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>积累性</strong></td>
+<td style="text-align:left">知识越来越丰富</td>
+<td style="text-align:left">每次从零开始</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>人可读性</strong></td>
+<td style="text-align:left">完全可读可审计</td>
+<td style="text-align:left">向量不可读</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>维护方式</strong></td>
+<td style="text-align:left">增量更新受影响页面</td>
+<td style="text-align:left">重新索引全部向量</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>错误修正</strong></td>
+<td style="text-align:left">直接编辑 Markdown</td>
+<td style="text-align:left">需重新嵌入源文档</td>
+</tr>
+</tbody>
+</table>
+<h3>编译过程详解</h3>
+<p>一份新资料的摄入（Ingest）通常触发 <strong>10-15 个 Wiki 页面</strong>的更新：</p>
+<pre><code>                    ┌─────────────────────────────────┐
+                    │       知识编译完整流程           │
+                    └─────────────────────────────────┘
+
+  ┌──────────┐
+  │ 原始文档  │
+  │ (raw/)   │
+  └────┬─────┘
+       │
+       ▼
+  ┌──────────────────┐     ┌──────────────────┐
+  │ 1. 阅读 &amp; 理解    │────▶│ 2. 概念提取       │
+  │  解析文档结构      │     │  识别关键实体      │
+  │  理解核心论点      │     │  提取定义和关系    │
+  └──────────────────┘     └────────┬─────────┘
+                                    │
+       ┌────────────────────────────┼────────────────┐
+       ▼                            ▼                ▼
+  ┌──────────┐             ┌──────────────┐   ┌──────────┐
+  │ 3a. 创建  │             │ 3b. 更新      │   │ 3c. 生成 │
+  │ 新概念页  │             │ 已有页面      │   │ 摘要页   │
+  └────┬─────┘             └──────┬───────┘   └────┬─────┘
+       │                          │                 │
+       └──────────┬───────────────┘                 │
+                  ▼                                  │
+       ┌──────────────────┐                         │
+       │ 4. 交叉引用       │◀────────────────────────┘
+       │  建立双向链接      │
+       │  更新 related 字段 │
+       └────────┬─────────┘
+                │
+                ▼
+       ┌──────────────────┐
+       │ 5. 更新索引       │
+       │  index.md 追加条目│
+       │  log.md 记录变更  │
+       └──────────────────┘
+</code></pre>
+<p><strong>步骤 1：阅读与理解</strong>
+LLM 完整阅读原始文档，理解文档类型（论文/报告/博客/代码），提取核心论点和结论。此步骤产出一份内部分析，不直接写入 Wiki。</p>
+<p><strong>步骤 2：概念提取</strong>
+从文档中识别：</p>
+<ul>
+<li><strong>新概念</strong>：文档引入的、Wiki 中尚不存在的术语或方法</li>
+<li><strong>已有概念的新信息</strong>：对 Wiki 中已有页面的补充或修正</li>
+<li><strong>实体与关系</strong>：人物、组织、工具及其关联</li>
+</ul>
+<p><strong>步骤 3：页面生成/更新</strong></p>
+<ul>
+<li>3a. 为每个新概念创建独立页面，填写 frontmatter（title/type/tags/sources/related/confidence）</li>
+<li>3b. 为已有概念追加新信息段落，标注信息来源</li>
+<li>3c. 为原始文档本身生成一个摘要页（source-summary 类型）</li>
+</ul>
+<p><strong>步骤 4：交叉引用</strong>
+在所有新建/更新的页面之间建立 <code>双向链接</code>，并更新 frontmatter 中的 <code>related</code> 字段。</p>
+<p><strong>步骤 5：索引更新</strong>
+在 <code>index.md</code> 中追加新条目，在 <code>log.md</code> 中记录本次编译的摘要。</p>
+<h3>编译器设计原则</h3>
+<p>将 LLM 视为"知识编译器"，其设计遵循与软件编译器类似的原则：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">编译器概念</th>
+<th style="text-align:left">LLM Wiki 对应</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">源代码</td>
+<td style="text-align:left"><code>raw/</code> 中的原始文档</td>
+<td style="text-align:left">输入是人类书写的非结构化文本</td>
+</tr>
+<tr>
+<td style="text-align:left">编译产物</td>
+<td style="text-align:left"><code>wiki/</code> 中的 Markdown 页面</td>
+<td style="text-align:left">输出是结构化、可执行的知识</td>
+</tr>
+<tr>
+<td style="text-align:left">符号表</td>
+<td style="text-align:left"><code>index.md</code></td>
+<td style="text-align:left">全局概念→页面的映射</td>
+</tr>
+<tr>
+<td style="text-align:left">链接器</td>
+<td style="text-align:left">交叉引用机制</td>
+<td style="text-align:left">解析 <code>引用</code> 为实际页面</td>
+</tr>
+<tr>
+<td style="text-align:left">增量编译</td>
+<td style="text-align:left">只更新受影响的页面</td>
+<td style="text-align:left">避免全量重建</td>
+</tr>
+<tr>
+<td style="text-align:left">编译警告</td>
+<td style="text-align:left">Lint 健康检查</td>
+<td style="text-align:left">发现矛盾、死链等问题</td>
+</tr>
+</tbody>
+</table>
+<p><strong>幂等性原则</strong>：对同一份原始文档重复编译应产生相同结果。如果发现编译结果不一致，说明提示词或 LLM 行为需要调整。</p>
+<p><strong>最小变更原则</strong>：每次编译只修改必须修改的页面。不相关的页面不应被"顺便"修改，以保持变更的可追溯性。</p>
+<h3>增量编译策略</h3>
+<p>新数据到来时只更新受影响的部分，而非全量重建。这意味着：</p>
+<ul>
+<li>100 篇文章的知识库，摄入第 101 篇时只需更新 10-15 页</li>
+<li>编译成本随知识库增长<strong>边际递减</strong></li>
+</ul>
+<p><strong>影响范围判定</strong>：</p>
+<pre><code>新文档 → 提取概念列表
+          │
+          ├─ 概念已存在于 Wiki → 更新该页面 + 其直接关联页面
+          │
+          └─ 概念为全新 → 创建新页面 + 更新最相关的 3-5 个已有页面
+</code></pre>
+<p><strong>增量编译的三种模式</strong>：</p>
+<ol>
+<li><strong>追加模式</strong>：新文档引入全新主题，主要是创建新页面，对已有页面影响小</li>
+<li><strong>深化模式</strong>：新文档补充已有主题的细节，主要是更新已有页面内容</li>
+<li><strong>修正模式</strong>：新文档推翻或修正已有认知，需要仔细审查并更新多个相关页面</li>
+</ol>
+<h3>交叉引用维护</h3>
+<p>交叉引用是知识网络的"血管系统"，维护规则：</p>
+<ul>
+<li><strong>双向性</strong>：如果 A 链接到 B，B 的 <code>related</code> 中也应包含 A</li>
+<li><strong>语义相关性阈值</strong>：只链接真正相关的概念，避免"链接泛滥"</li>
+<li><strong>链接分类</strong>：在链接旁用简短文字说明关系类型，如 <code>X — X 是本概念的具体实现</code></li>
+<li><strong>孤立检测</strong>：每次编译后检查是否产生了没有任何入链的"孤岛"页面</li>
+</ul>
+<h3>质量检查清单</h3>
+<p>每次编译后应验证：</p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>新页面的 frontmatter 完整（title/type/tags/sources/related/confidence）</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>所有 <code>引用</code> 指向真实存在的页面</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>新信息标注了来源（sources 字段）</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>已有页面的更新不破坏原有内容的正确性</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>index.md 已更新</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>log.md 已记录本次变更摘要</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>没有引入矛盾信息（与已有页面的论述一致或明确标注分歧）</li>
+</ul>
+<h3>在审核知识库中的编译实践</h3>
+<p>在 AI 内容审核知识库中，知识编译有其特殊性：</p>
+<ul>
+<li><strong>审核规则的编译</strong>：将各平台的审核政策文档编译为统一格式的规则页面，便于跨平台比较</li>
+<li><strong>技术方案的编译</strong>：将论文中的检测算法编译为"问题→方案→评估"结构的实践页面</li>
+<li><strong>案例的编译</strong>：将真实审核案例编译为带标注的训练样本页面</li>
+</ul>
+<h3>同一篇论文修订后，保留哪一个数字</h3>
+<p>以 WildAIGC-Bench 为例，10 月首版摘要写的是 407 张生成或编辑图，11 月修订摘要写的是 600 张生成或编辑图和 638 张真图。存原始资料时同时保留两条带版本的原文链接。编译到主题页时先写清数字指的是什么，再解释新版加入真图后才具备哪些新的比较条件。这样查询“10 月当时已知什么”和“11 月可采用哪版评测”都能得到有日期的答案。WildAIGC-Bench 的 10 月首版与 11 月修订</p>
+<p>遇到同一论文有多个比例，也要检查分母。ModerationBench 的随机流和语义近邻各有一千条，人工违规数相差很大。资料摘记中将抽样方法、分子、分母一起保存；在 wiki 中解释业务问题；查询报告引用对应主题。下次修改某个数字时，可沿月报和评测专题的入链查找需要更新的位置。ModerationBench 的四种抽样与人工参照</p>
+<h2>关键要点</h2>
+<ul>
+<li>编译思维是 LLM Wiki 与传统 RAG 的本质区别</li>
+<li>一次编译 + 持续增量更新 &gt;&gt; 每次查询从头检索</li>
+<li>Karpathy 的比喻：Obsidian 是 IDE，LLM 是程序员，Wiki 是代码库</li>
+<li>增量编译是可扩展性的关键——边际成本递减</li>
+<li>交叉引用的质量决定了知识网络的连通性和查询效果</li>
+</ul>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-10">10 月审核专题</a> · <a href="#/wiki-moderation-2026-11">11 月审核专题</a></p>
+<ul>
+<li><a href="#/wiki-ingest-workflow">ingest-workflow</a> — 摄取工作流（编译的具体步骤）</li>
+<li><a href="#/wiki-knowledge-compounding">knowledge-compounding</a> — 知识复利效应</li>
+<li><a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> — 整体模式</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li><p>参考资料：WildAIGC-Bench 的 10 月首版与 11 月修订</p>
+</li>
+<li><p>参考资料：ModerationBench 的四种抽样与人工参照</p>
+</li>
+
+<li><p><a href="#/wiki-everything-claude-code">everything-claude-code</a></p>
+</li>
+</ul>

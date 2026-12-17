@@ -1,0 +1,142 @@
+{
+  "id": "wiki-ai-landscape-2026-h2",
+  "kind": "wiki",
+  "title": "2026 年下半年 AI 内容审核进展",
+  "group": "A 专题与行业回顾",
+  "slug": "ai-landscape-2026-h2",
+  "desc": "沿同一条作品推荐视频查规则、来源、模型和运营决策。",
+  "tags": "内容审核 多模态 模型评测 Agent",
+  "links": [
+    "wiki-policy-conditioned-moderation",
+    "wiki-synthetic-content-disclosure",
+    "wiki-mcp-protocol",
+    "wiki-llm-vlm-model-index",
+    "wiki-evaluation-metrics",
+    "wiki-small-language-models-on-device",
+    "wiki-moderation-2026-09",
+    "wiki-moderation-2026-10",
+    "wiki-moderation-2026-11",
+    "wiki-knowledge-compilation",
+    "wiki-ai-career-strategy",
+    "wiki-content-credentials-verification",
+    "wiki-audit-human-review",
+    "wiki-qwen3guard-long-text"
+  ],
+  "order": 422
+}
+---
+<h2>概述</h2>
+<p>本期覆盖 2026 年 9 月 1 日至 11 月 30 日。三篇月度笔记收录与 AI 内容审核直接相关的一手研究、监管公告、工具和标准，按发布或修订时间归档。可按月份阅读，也可以从下面的一条作品推荐视频开始，沿审核流程查找细节。</p>
+<h2>详细内容</h2>
+<h3>按月份阅读</h3>
+<table>
+<thead>
+<tr>
+<th>月度笔记</th>
+<th>想解决的业务问题</th>
+<th>读完可重做的练习</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#/wiki-moderation-2026-09">9 月 · 规则变更与图文抽样</a></td>
+<td>辟谣引用和直接主张能否按不同条款判？图文帖要怎样抽样才能估计漏审？</td>
+<td>复算两组配对正确率，比较随机流与相似遗漏样本，再检查透明封面的两个展示版本</td>
+</tr>
+<tr>
+<td><a href="#/wiki-moderation-2026-10">10 月 · 多标签视频与来源凭证</a></td>
+<td>视频被送审，理由是否完整？一条字幕或一份模型文件的签名能证明什么？</td>
+<td>计算一条多标签视频的 Jaccard，拆分请求和回答，核验主视频与外置字幕的绑定</td>
+</tr>
+<tr>
+<td><a href="#/wiki-moderation-2026-11">11 月 · 判例、视听证据与人工队列</a></td>
+<td>规则更新后哪些判例还能投票？声音是否改变判断？拦截前观众看到了多少？</td>
+<td>重放一次判例投票，计算自动处置错误率和可见风险帧，区分两种图像检测基准</td>
+</tr>
+</tbody>
+</table>
+<h3>用一条案例贯穿三个月</h3>
+<p>假设一位作者上传有透明封面、旁白和外置字幕的作品推荐视频。帖子还声称某位作家为它代言。以下是本库的教学案例，可以从三个岗位各自追问。</p>
+<ol>
+<li><strong>策略负责人先写两版规则。</strong> 分别给“新闻报道中引用推荐语”和“以本人身份作出代言”定标。固定原帖、账号上下文及人工裁决，再按参考结论应保持和应改变分组。若一改规则，两组都同时退化，先检查提供给模型的身份及引文是否完整。见 <a href="#/wiki-policy-conditioned-moderation">规则变化与配对评测</a>。DECO 的参考标签与配对分母</li>
+<li><strong>多模态工程师还原用户看到的内容。</strong> 对比封面在推荐页和播放页的两个成品，把未进入缩略图的声明记下来；把旁白、字幕和关键画面按同一时钟对齐。在发布记录中同时保留生成提示、服务备案关联、授权核对结果。视频、字幕和封面的签名各按其绑定对象解释。见 <a href="#/wiki-content-credentials-verification">C2PA 来源凭证核验</a>。Qwen-Image-2.1 的透明图层与局部编辑 C2PA 2.5 变更记录与可签署资产 国内标识办法与两份备案公告</li>
+<li><strong>审核运营回放最终处置。</strong> 用新旧两版判例库对照，查看模型引用了谁的主张、哪一个时间段，以及哪些判例有效。统计自动通过、自动拦截和转人工的数量，再对两个自动处置组抽查。若风险集中在播出前几秒，还要从实际展示日志计算拦截前暴露。见 <a href="#/wiki-audit-human-review">人工审核工作台</a>。CaseLaw 的判例结构、阈值和弃权 TrustMod-SM 的五维可信度评测 流式生成视频的可见帧暴露与核查预算</li>
+</ol>
+<h3>遇到指标冲突时怎么查</h3>
+<table>
+<thead>
+<tr>
+<th>看起来矛盾的结果</th>
+<th>先核对哪个条件</th>
+<th>能据此决定什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>随机流人工标违规 2.7%，相似遗漏组 34.6%</td>
+<td>是否按相似度从未被标记的帖子中定向选样。两组各一千条</td>
+<td>用前一组估计同来源流量情况，用后一组发现错误类型。ModerationBench 的四种抽样与人工参照</td>
+</tr>
+<tr>
+<td>同一视频二元送审正确，多标签集合得分很低</td>
+<td>缺了哪个标签、多了哪个标签，两组标签的并集有多大</td>
+<td>调整具体类别、路由和复核理由。ATPO 的多标签视频实验与训练条件</td>
+</tr>
+<tr>
+<td>增加音频证据有收益，多轮 Agent 却更耗资源</td>
+<td>是否固定了感知模块、推理器、测试集和硬件</td>
+<td>先比较增加的证据，再决定传递证据需要多少轮。视频审核中视觉、声音与人工证据的受控比较</td>
+</tr>
+<tr>
+<td>新图像检测器在大样本测试表现好，却漏掉事件图片</td>
+<td>图片来源、编辑方式、真图对照、版本和上线阈值是否一致</td>
+<td>同时做生成器留出和真实发布场景验证。WildAIGC-Bench 的 10 月首版与 11 月修订 AIGI-26 的生成器覆盖与测试分母</td>
+</tr>
+</tbody>
+</table>
+<h3>从阅读到留下一份能复查的结果</h3>
+<p>做工程练习时，可依次产出一份逐条预测表、一份包含分母的误差分析、一份写明复核容量的决策说明。<a href="#/wiki-ai-career-strategy">职业发展与项目练习</a> 给出了可在面试中演示的做法。做知识库维护时，把版本、数据构成和出处一起写入摘记；若后续论文变更样本，月报保留原月事实，专题页并列解释新旧版本。<a href="#/wiki-knowledge-compilation">知识编译</a> 以 10 月和 11 月两版图像检测论文为例说明这个过程。</p>
+<h3>端侧选型核对</h3>
+<p>Qwen 官方已提供 Qwen3.5-4B、9B 和 Qwen3.8-27B 模型卡。前两项可列入端侧候选。对一套审核任务，先固定测试集和硬件，再比较不同候选的分项召回、每章延迟和峰值内存。需要流式审核时另查 Qwen3Guard-Stream 的分类头接口。见 <a href="#/wiki-llm-vlm-model-index">审核模型索引</a> 和 <a href="#/wiki-qwen3guard-long-text">长文本审核</a>。</p>
+<h2>关键要点</h2>
+<p>论文成绩记录数据集与评测条件，公告数字记录统计时点，协议能力记录稳定或测试状态。选型结论还需要本地回放。</p>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-09">9 月审核专题</a> · <a href="#/wiki-moderation-2026-10">10 月审核专题</a> · <a href="#/wiki-moderation-2026-11">11 月审核专题</a> · <a href="#/wiki-knowledge-compilation">知识编译</a> · <a href="#/wiki-ai-career-strategy">职业发展与项目练习</a></p>
+<p><a href="#/wiki-policy-conditioned-moderation">规则变化与配对评测</a> · <a href="#/wiki-synthetic-content-disclosure">生成标识与登记</a> · <a href="#/wiki-mcp-protocol">MCP 协议</a> · <a href="#/wiki-llm-vlm-model-index">审核模型索引</a> · <a href="#/wiki-evaluation-metrics">审核评估指标</a> · <a href="#/wiki-small-language-models-on-device">端侧小模型</a></p>
+<h2>来源</h2>
+<ul>
+<li><p>参考资料：DECO 的参考标签与配对分母</p>
+</li>
+<li><p>参考资料：ModerationBench 的四种抽样与人工参照</p>
+</li>
+<li><p>参考资料：Qwen-Image-2.1 的透明图层与局部编辑</p>
+</li>
+<li><p>参考资料：C2PA 2.5 变更记录与可签署资产</p>
+</li>
+<li><p>参考资料：CaseLaw 的判例结构、阈值和弃权</p>
+</li>
+<li><p>参考资料：TrustMod-SM 的五维可信度评测</p>
+</li>
+<li><p>参考资料：流式生成视频的可见帧暴露与核查预算</p>
+</li>
+<li><p>参考资料：ATPO 的多标签视频实验与训练条件</p>
+</li>
+<li><p>参考资料：视频审核中视觉、声音与人工证据的受控比较</p>
+</li>
+<li><p>参考资料：WildAIGC-Bench 的 10 月首版与 11 月修订</p>
+</li>
+<li><p>参考资料：AIGI-26 的生成器覆盖与测试分母</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+<li><p>参考资料：打开摘记</p>
+</li>
+</ul>

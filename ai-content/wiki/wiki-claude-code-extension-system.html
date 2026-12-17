@@ -1,0 +1,357 @@
+{
+  "id": "wiki-claude-code-extension-system",
+  "kind": "wiki",
+  "title": "Claude Code 扩展体系",
+  "group": "B Claude Code 工程案例",
+  "slug": "claude-code-extension-system",
+  "desc": "八大机制",
+  "tags": "Claude-Code 扩展机制 Agent Skill Hook MCP",
+  "links": [
+    "wiki-claude-code-overview",
+    "wiki-mcp-protocol",
+    "wiki-multi-agent-coordination",
+    "wiki-permission-system"
+  ],
+  "order": 440
+}
+---
+<h2>概述</h2>
+<p>Claude Code 的扩展体系由八大机制组成：Subagents / Commands / Skills / Workflows / Hooks / MCP Servers / Plugins / Memory。这八者的分层关系是：Memory 提供持久化上下文，Commands 注入知识，Skills 封装能力包，Subagents 拥有独立上下文，Hooks 处理事件，MCP 连接外部工具，Plugins 打包分发，Workflows 将前述组件编排为完整流程。</p>
+<p>这套扩展体系的设计哲学与 Spring Boot 的自动装配机制高度相似——通过约定优于配置的方式，让开发者在固定的扩展点上插入自定义逻辑，而无需修改框架核心代码。对于构建 AI 内容审核系统，理解这套扩展体系可以直接指导审核规则引擎的插件化设计。</p>
+<h2>八大机制对比</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">机制</th>
+<th style="text-align:left">位置</th>
+<th style="text-align:left">独立上下文？</th>
+<th style="text-align:left">核心用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Subagents</strong></td>
+<td style="text-align:left"><code>.claude/agents/&lt;name&gt;.md</code></td>
+<td style="text-align:left">✅ 独立</td>
+<td style="text-align:left">专职功能代理（审查/测试/部署）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Commands</strong></td>
+<td style="text-align:left"><code>.claude/commands/&lt;name&gt;.md</code></td>
+<td style="text-align:left">❌ 共享</td>
+<td style="text-align:left">日常工作流的一键触发</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Skills</strong></td>
+<td style="text-align:left"><code>.claude/skills/&lt;name&gt;/SKILL.md</code></td>
+<td style="text-align:left">可选 fork</td>
+<td style="text-align:left">可预加载的知识包 + 脚本</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Workflows</strong></td>
+<td style="text-align:left">编排多个组件</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">Command → Agent → Skill 链路</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Hooks</strong></td>
+<td style="text-align:left">settings.json</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">事件驱动处理（格式化/验证/通知）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MCP</strong></td>
+<td style="text-align:left">mcp.json</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">连接外部工具/数据库/API</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Plugins</strong></td>
+<td style="text-align:left">包分发</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">完整能力包（Skill+Agent+Hook+MCP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Memory</strong></td>
+<td style="text-align:left"><code>CLAUDE.md</code></td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">持久化上下文和项目约定</td>
+</tr>
+</tbody>
+</table>
+<h2>编排模式</h2>
+<pre><code>Command（用户触发）
+   → Agent（独立上下文执行）
+      → Skill（加载专业知识）
+         → MCP（调用外部工具）
+            → Hook（事件回调验证）
+</code></pre>
+<h3>编排流程详解</h3>
+<p>一个典型的复杂操作（例如 <code>/review-pr</code>）的完整执行链路：</p>
+<pre><code class="language-typescript">// 1. 用户输入 /review-pr → 命令路由匹配 CommandDefinition
+const command = commandRegistry.resolve('/review-pr');
+
+// 2. Command 创建专职 Subagent（独立上下文，避免污染主会话）
+const agent = await createSubagent({
+  prompt: command.buildPrompt(prContext),
+  tools: command.requiredTools,  // 只暴露必要工具
+  context: 'fork',               // 继承父上下文快照
+});
+
+// 3. Agent 执行过程中加载 Skill（注入 PR 审查知识）
+agent.loadSkill('code-review');  // 读取 SKILL.md 中的审查规范
+
+// 4. Agent 调用 MCP 工具获取外部数据
+const diff = await mcpTool('github', 'get_pr_diff', { pr: 123 });
+
+// 5. Hook 在工具执行前后触发验证
+hooks.emit('tool:before', { tool: 'github', action: 'get_pr_diff' });
+</code></pre>
+<h2>扩展点分类</h2>
+<p>八大机制按<strong>扩展维度</strong>可分为三类：</p>
+<h3>知识扩展（What to Know）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">机制</th>
+<th style="text-align:left">作用域</th>
+<th style="text-align:left">加载方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Memory (CLAUDE.md)</strong></td>
+<td style="text-align:left">项目/用户/全局</td>
+<td style="text-align:left">每次会话开始自动加载</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Skills</strong></td>
+<td style="text-align:left">按需加载</td>
+<td style="text-align:left"><code>context: preload</code> 或运行时触发</td>
+</tr>
+</tbody>
+</table>
+<p>Memory 文件是最基础的扩展——它本质上是一个 System Prompt 的延伸。CLAUDE.md 支持三级作用域：</p>
+<ul>
+<li><code>~/.claude/CLAUDE.md</code> — 用户级全局配置（编码风格、语言偏好）</li>
+<li><code>项目根/CLAUDE.md</code> — 项目级约定（技术栈、代码规范、禁止操作）</li>
+<li><code>子目录/CLAUDE.md</code> — 模块级覆盖（特定模块的额外约束）</li>
+</ul>
+<p>这与 Spring Boot 的 <code>application.yml</code> 三级覆盖（默认 → profile → 环境变量）完全同构。</p>
+<h3>能力扩展（What to Do）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">机制</th>
+<th style="text-align:left">触发方式</th>
+<th style="text-align:left">隔离级别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Commands</strong></td>
+<td style="text-align:left">用户 <code>/slash</code> 触发</td>
+<td style="text-align:left">共享主会话上下文</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Subagents</strong></td>
+<td style="text-align:left">代码或 Command 创建</td>
+<td style="text-align:left">独立上下文 + 工具白名单</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MCP Servers</strong></td>
+<td style="text-align:left">工具调用时按需连接</td>
+<td style="text-align:left">进程级隔离（独立进程）</td>
+</tr>
+</tbody>
+</table>
+<h3>生命周期扩展（When to Act）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">机制</th>
+<th style="text-align:left">触发时机</th>
+<th style="text-align:left">典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Hooks</strong></td>
+<td style="text-align:left">事件驱动（before/after）</td>
+<td style="text-align:left">代码格式化、安全检查、通知</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Plugins</strong></td>
+<td style="text-align:left">安装时注册</td>
+<td style="text-align:left">打包分发完整能力</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Workflows</strong></td>
+<td style="text-align:left">编排执行</td>
+<td style="text-align:left">多步骤自动化流程</td>
+</tr>
+</tbody>
+</table>
+<h2>工具系统详解</h2>
+<p>Claude Code 的 39 个内置工具是整个 Agent 能力的基石。每个工具遵循统一的注册接口：</p>
+<pre><code class="language-typescript">interface ToolDefinition {
+  name: string;
+  description: string;              // LLM 用来决定何时调用
+  inputSchema: ZodSchema;           // Zod v4 输入验证
+  permission: PermissionLevel;      // 'allowed' | 'ask' | 'denied'
+  timeout?: number;                 // 执行超时（默认 120s）
+  isAvailable?: () =&gt; boolean;      // 动态可用性判断
+  execute: (input: T) =&gt; Promise&lt;ToolResult&gt;;
+}
+</code></pre>
+<p><strong>工具分类</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类别</th>
+<th style="text-align:left">工具示例</th>
+<th style="text-align:left">权限级别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">文件读取</td>
+<td style="text-align:left">Read, Glob, Grep</td>
+<td style="text-align:left">allowed（安全操作）</td>
+</tr>
+<tr>
+<td style="text-align:left">文件写入</td>
+<td style="text-align:left">Write, Edit, MultiEdit</td>
+<td style="text-align:left">ask（需用户确认）</td>
+</tr>
+<tr>
+<td style="text-align:left">命令执行</td>
+<td style="text-align:left">Bash, BashBackground</td>
+<td style="text-align:left">ask（危险操作）</td>
+</tr>
+<tr>
+<td style="text-align:left">搜索</td>
+<td style="text-align:left">WebSearch, WebFetch</td>
+<td style="text-align:left">allowed</td>
+</tr>
+<tr>
+<td style="text-align:left">代理</td>
+<td style="text-align:left">Agent, SendMessage</td>
+<td style="text-align:left">allowed</td>
+</tr>
+<tr>
+<td style="text-align:left">系统</td>
+<td style="text-align:left">TaskCreate, TaskUpdate</td>
+<td style="text-align:left">allowed</td>
+</tr>
+</tbody>
+</table>
+<p><strong>工具执行的安全模型</strong>：每个工具调用经过三层门控：</p>
+<ol>
+<li><strong>权限检查</strong> — 该工具是否在当前权限策略下可用</li>
+<li><strong>输入验证</strong> — Zod Schema 验证参数合法性</li>
+<li><strong>沙箱执行</strong> — Bash 工具在受限环境中执行（禁止网络访问、限制文件系统路径）</li>
+</ol>
+<h2>MCP 集成细节</h2>
+<p>MCP（Model Context Protocol）是 Anthropic 提出的开放协议，Claude Code 作为 MCP Client 连接外部 MCP Server：</p>
+<pre><code class="language-json">// .claude/mcp.json 配置示例
+{
+  "servers": {
+    "github": {
+      "command": "npx",
+      "args": ["@anthropic/mcp-server-github"],
+      "env": { "GITHUB_TOKEN": "${GITHUB_TOKEN}" }
+    },
+    "database": {
+      "url": "http://localhost:3001/mcp",
+      "transport": "streamable-http"
+    }
+  }
+}
+</code></pre>
+<p><strong>MCP 连接生命周期</strong>：</p>
+<ol>
+<li>会话开始 → 读取 <code>mcp.json</code> → 按需启动 MCP Server 子进程（或连接远程 URL）</li>
+<li>工具发现 → Server 暴露 <code>tools/list</code>，Client 注册到 ToolRegistry</li>
+<li>工具调用 → Client 发送 <code>tools/call</code>，Server 返回结果</li>
+<li>会话结束 → 优雅关闭所有 MCP Server 子进程</li>
+</ol>
+<p><strong>对审核系统的启示</strong>：MCP 协议可以直接用于审核系统的外部能力集成——将 OCR 服务、语音转文字服务、图片识别服务各自封装为 MCP Server，审核引擎作为 MCP Client 统一调用。这比传统的 REST API 集成多了工具发现和 Schema 自描述能力。</p>
+<h2>与 WorkBuddy 的对应关系</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Claude Code</th>
+<th style="text-align:left">WorkBuddy</th>
+<th style="text-align:left">差异</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">CLAUDE.md</td>
+<td style="text-align:left">AGENTS.md + Working Memory</td>
+<td style="text-align:left">WB 分文件管理，更灵活</td>
+</tr>
+<tr>
+<td style="text-align:left">Subagents</td>
+<td style="text-align:left">Task（子代理）</td>
+<td style="text-align:left">功能相似</td>
+</tr>
+<tr>
+<td style="text-align:left">Skills</td>
+<td style="text-align:left">Skills（技能系统）</td>
+<td style="text-align:left">WB 有市场生态</td>
+</tr>
+<tr>
+<td style="text-align:left">Hooks</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">WB 暂无事件钩子</td>
+</tr>
+<tr>
+<td style="text-align:left">Scheduled Tasks</td>
+<td style="text-align:left">自动化（automation）</td>
+<td style="text-align:left">WB 更成熟（RRULE + 一次性）</td>
+</tr>
+<tr>
+<td style="text-align:left">MCP Servers</td>
+<td style="text-align:left">MCP（mcp.json）</td>
+<td style="text-align:left">完全兼容</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ul>
+<li>Plugin 是最终的分发形态——一个 Plugin 打包 Skill + Agent + Hook + MCP</li>
+<li>Memory 文件控制在 200 行以内——超过后影响缓存和推理质量</li>
+<li>Skills 的 <code>context: fork</code> 支持隔离运行——类似 Claude Code 源码中的 Fork 子代理</li>
+<li>Hook 的五个事件点：<code>tool:before</code> / <code>tool:after</code> / <code>session:start</code> / <code>session:end</code> / <code>notification</code></li>
+<li>MCP 的进程隔离保证了外部工具的崩溃不会影响主进程</li>
+<li>工具的 <code>isAvailable()</code> 实现动态注册——类似 Spring 的 <code>@ConditionalOnProperty</code></li>
+</ul>
+<h3>Hooks 机制详解</h3>
+<p>Hooks 是 Claude Code 中最接近 Spring AOP 的机制——在特定事件点插入自定义逻辑：</p>
+<pre><code class="language-json">// settings.json 中的 Hook 配置
+{
+  "hooks": {
+    "tool:after": [
+      {
+        "matcher": { "tool": "Write" },
+        "command": "prettier --write $FILE_PATH"
+      }
+    ],
+    "tool:before": [
+      {
+        "matcher": { "tool": "Bash" },
+        "command": "security-check.sh $COMMAND"
+      }
+    ]
+  }
+}
+</code></pre>
+<p>Hook 执行是同步阻塞的——如果 Hook 命令返回非零退出码，对应的工具调用将被阻止。这为企业环境提供了强制合规检查点：代码写入前必须通过安全扫描，命令执行前必须通过白名单验证。</p>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-claude-code-overview">claude-code-overview</a> — Claude Code 整体架构</li>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> — Subagents 的底层协调机制</li>
+<li><a href="#/wiki-mcp-protocol">mcp-protocol</a> — MCP 协议详解</li>
+</ul>

@@ -1,0 +1,158 @@
+{
+  "id": "wiki-interview-core-questions-ml-llm",
+  "kind": "wiki",
+  "title": "ML/LLM 高频题库",
+  "group": "11 项目与答辩",
+  "slug": "interview-core-questions-ml-llm",
+  "desc": "6 大域 13 组高频题，每题\"一句话原理→追问链→P8/P9 升维\"",
+  "tags": "面试 题库 机器学习 NLP LLM 八股",
+  "links": [
+    "wiki-interview-p8-p9-strategy",
+    "wiki-transformer-architecture",
+    "wiki-attention-mechanism",
+    "wiki-lora-and-peft",
+    "wiki-dpo-grpo-alignment",
+    "wiki-rag-engineering",
+    "wiki-agent-engineering-practice",
+    "wiki-precision-and-quantization",
+    "wiki-llm-inference-engines",
+    "wiki-reasoning-models-and-test-time-compute",
+    "wiki-llm-as-judge-and-red-teaming",
+    "wiki-ai-2026-interview-roadmap",
+    "wiki-attention-variants",
+    "wiki-bert-for-audit",
+    "wiki-roberta-short-text",
+    "wiki-three-model-cascade",
+    "wiki-qwen3guard-lora-demo-practice",
+    "wiki-rlhf-safety-alignment",
+    "wiki-rag-vs-llm-wiki",
+    "wiki-fault-taxonomy",
+    "wiki-abort-controller-topology",
+    "wiki-multi-agent-coordination",
+    "wiki-mcp-protocol",
+    "wiki-memory-system-design",
+    "wiki-ai-agent-design-patterns",
+    "wiki-model-formats-gguf-onnx",
+    "wiki-eval-driven-development",
+    "wiki-evaluation-metrics",
+    "wiki-aigc-detection",
+    "wiki-audit-anti-evasion",
+    "wiki-interview-moderation-system-design"
+  ],
+  "order": 420
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<blockquote>
+<p>本页为面试练习提纲。归档材料可核对技术或业务背景，具体公司的题频、职级口径与个人项目成效仍待原始材料佐证。</p>
+</blockquote>
+<p>本页把 ML 与 LLM 练习题组织成六组。每题先解释原理，再讨论工程取舍，最后用审核场景说明如何验证结果。见 <a href="#/wiki-ai-2026-interview-roadmap">ai-2026-interview-roadmap</a>。</p>
+<hr/>
+<h2>一、Transformer / Attention 域</h2>
+<h3>Q1 为什么是 Attention 而不是 RNN？</h3>
+<ul>
+<li><strong>一句话</strong>：RNN 串行且有长程衰减，Attention 用 QK 点积让任意两位置直连，可全并行。</li>
+<li><strong>追问链</strong>：① 复杂度 O(n²d) 怎么来的？→ ② 长上下文为什么贵？→ ③ 你知道哪些降复杂度方案？（<a href="#/wiki-attention-variants">attention-variants</a>：FlashAttention 改 IO 不改复杂度 / 稀疏注意力改 n²）</li>
+<li><strong>P8 升维</strong>：结合审核场景——"整章 1 万字审核时 KV Cache 是显存瓶颈，我们按段落分窗 + 章节级摘要，本质是在上下文完整性和成本间做 trade-off。"</li>
+</ul>
+<h3>Q2 Decoder-only 为什么赢了？</h3>
+<ul>
+<li><strong>一句话</strong>：训练目标统一（next token prediction）、scaling 最平滑、zero-shot 涌现最好。</li>
+<li><strong>追问链</strong>：① Encoder-only（BERT）为什么不适合生成？→ ② 什么场景该用 BERT？（<strong>这是读者的主场</strong>：短文本分类/敏感识别，<a href="#/wiki-bert-for-audit">bert-for-audit</a> · <a href="#/wiki-roberta-short-text">roberta-short-text</a>）→ ③ MoE 为什么是 2026 主流？</li>
+<li><strong>P9 升维</strong>："我实际是『级联主义』——4B 判别模型放一层、LLM 生成放二层，判别任务永远不浪费生成能力（<a href="#/wiki-three-model-cascade">three-model-cascade</a>）。"</li>
+</ul>
+<h3>Q3 位置编码演进？</h3>
+<ul>
+<li><strong>一句话</strong>：绝对（sinusoidal）→ 可学习 → RoPE 相对旋转；RoPE 外推性好、和 Attention 融合自然。</li>
+<li><strong>追问链</strong>：① RoPE 怎么做长度外推（NTK/YaRN）？→ ② 为什么 Qwen 用 RoPE + GQA？→ ③ GQA/KV Cache 关系（<a href="#/wiki-llm-inference-engines">llm-inference-engines</a>）</li>
+</ul>
+<h2>二、微调与对齐域</h2>
+<h3>Q4 LoRA 原理和超参怎么选？</h3>
+<ul>
+<li><strong>一句话</strong>：冻结基座，只训低秩增量 ΔW=BA（r=8~64），可训参数 &lt;1%。</li>
+<li><strong>追问链</strong>：① r 和 alpha 关系？→ ② 挂哪些层（q_proj/v_proj vs 全层）？→ ③ QLoRA 的 4bit 基座 + LoRA 怎么工作的？→ ④ 灾难性遗忘怎么办？（数据混入通用语料 / 降低 lr / EWC）</li>
+<li><strong>P8 升维</strong>：用真实经验答——"我在 Qwen3Guard-4B 上做 LoRA 时发现审核长文场景最容易遗忘通用能力，解法是混 10% 通用指令数据（<a href="#/wiki-qwen3guard-lora-demo-practice">qwen3guard-lora-demo-practice</a> · <a href="#/wiki-lora-and-peft">lora-and-peft</a>）。"</li>
+</ul>
+<h3>Q5 SFT / DPO / RLHF / GRPO 的关系？</h3>
+<ul>
+<li><strong>一句话</strong>：SFT 教"怎么做"，偏好对齐教"哪个更好"——RLHF 用奖励模型+PPO（不稳），DPO 直接从偏好对推导策略（省 RM），GRPO 是组内相对优势（R1 同款）。</li>
+<li><strong>追问链</strong>：① DPO 为什么能绕过 RM？→ ② GRPO 相对 PPO 省了什么（critic）？→ ③ 对齐税（alignment tax）听说过吗？</li>
+<li><strong>P9 升维</strong>：映射审核——"审核对齐的本质是『误伤 vs 漏过』的偏好定义，这比通用聊天对齐更清晰，因为人工审核记录天然就是偏好对（<a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a> · <a href="#/wiki-rlhf-safety-alignment">rlhf-safety-alignment</a>）。"</li>
+</ul>
+<h2>三、RAG 域（面试必问 ★）</h2>
+<h3>Q6 RAG 全链路每个环节你会优化什么？</h3>
+<ul>
+<li><strong>一句话</strong>：解析→切块→embedding→检索→rerank→生成，每个环节都有 trade-off，先定位再优化。</li>
+<li><strong>追问链</strong>：① 切块：固定长度 vs 语义切分？→ ② 混合检索：BM25+向量+RRF 为什么？→ ③ Lost in the Middle？→ ④ 检索质量怎么评估（recall@k / MRR）和答案质量怎么分开评？→ ⑤ 什么时候该放弃 RAG 去微调？</li>
+<li><strong>P8 升维</strong>：用知识库经验答——"我自己维护 180+ 页审核知识库，最大教训是<strong>检索质量差八成是切块先坏了</strong>，换 embedding 模型是最后手段（<a href="#/wiki-rag-engineering">rag-engineering</a> · <a href="#/wiki-rag-vs-llm-wiki">rag-vs-llm-wiki</a>）。"</li>
+</ul>
+<h3>Q7 知识库更新怎么做防旧索引污染？</h3>
+<ul>
+<li><strong>追问链</strong>：① 增量索引 vs 全量重建？→ ② 删除文档后向量库的幽灵数据？→ ③ 元数据过滤和权限隔离？</li>
+</ul>
+<h2>四、Agent 域</h2>
+<h3>Q8 Agent 和 Workflow 的边界？什么时候不该用 Agent？</h3>
+<ul>
+<li><strong>一句话</strong>：Workflow 路径预编码、可控；Agent 动态决策、上限高但方差大——<strong>确定性收益选 Workflow，探索性收益才选 Agent</strong>。</li>
+<li><strong>追问链</strong>：① ReAct 循环的死循环/成本失控怎么防（<a href="#/wiki-fault-taxonomy">fault-taxonomy</a> · <a href="#/wiki-abort-controller-topology">abort-controller-topology</a>）？→ ② 多 Agent 什么时候值得（<a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a>）？→ ③ MCP 协议解决了什么（<a href="#/wiki-mcp-protocol">mcp-protocol</a>，注意 2026-07 无状态化修订）？→ ④ 记忆系统怎么做分层（<a href="#/wiki-memory-system-design">memory-system-design</a>）？</li>
+<li><strong>P9 升维</strong>："审核场景 90% 是 Workflow、10% 边界才上 Agent——因为审核要可解释可回滚，方差是奢侈品（<a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a>）。"</li>
+</ul>
+<h2>五、推理优化域（2026 分水岭 ★）</h2>
+<h3>Q9 KV Cache 是什么，为什么是核心？</h3>
+<ul>
+<li><strong>一句话</strong>：自回归生成的 K/V 缓存复用，把每步 O(n) 重复计算变 O(1)，代价是显存 O(n·layers)。</li>
+<li><strong>追问链</strong>：① GQA 为什么省显存？→ ② PagedAttention 解决什么（碎片）？→ ③ Prefill 和 Decode 阶段的瓶颈差异（计算瓶颈 vs 带宽瓶颈）？</li>
+<li><strong>P8 升维</strong>：算给他看——"4B 模型 8K 上下文下 KV Cache 占显存比权重还大，审核长文本场景必须上量化 KV 或滑窗（<a href="#/wiki-precision-and-quantization">precision-and-quantization</a>）。"</li>
+</ul>
+<h3>Q10 INT4 量化为什么精度损失可控？</h3>
+<ul>
+<li><strong>一句话</strong>：权重分布近似高斯，离群值少；GPTQ/AWQ 对离群通道保护后 PPL 损失 &lt;1%。</li>
+<li><strong>追问链</strong>：① 量化感知训练 vs 后训练量化？→ ② W4A16 vs W8A8 谁快？→ ③ 你本地跑 Qwen3Guard 用的什么格式（<strong>GGUF，<a href="#/wiki-model-formats-gguf-onnx">model-formats-gguf-onnx</a></strong>）</li>
+</ul>
+<h3>Q11 vLLM 为什么吞吐高？</h3>
+<ul>
+<li><strong>一句话</strong>：PagedAttention + continuous batching + 算子融合，batch 维度吃满 GPU。</li>
+<li><strong>追问链</strong>：① 和 Ollama 的适用差异（单机开发 vs 服务化）？→ ② TTFT 和 TPOT 分别怎么压？</li>
+</ul>
+<h2>六、评估域（审核人的主场 ★）</h2>
+<h3>Q12 LLM 系统怎么评估？</h3>
+<ul>
+<li><strong>一句话</strong>：分层——组件级（检索/生成各自有指标）+ 端到端（业务指标）+ 人工抽检校准；LLM-as-Judge 用于规模化但要做 bias 校验。</li>
+<li><strong>追问链</strong>：① Judge 的位置偏差/长度偏差怎么防？→ ② 线上线下指标不一致怎么办？→ ③ 红队测试怎么做（<a href="#/wiki-llm-as-judge-and-red-teaming">llm-as-judge-and-red-teaming</a>）？</li>
+<li><strong>P9 升维</strong>："审核业务的评估最成熟——误伤/漏过就是天然的混淆矩阵，多条人工记录就是 ground truth 池，我把评估体系直接建在质检流程上（<a href="#/wiki-eval-driven-development">eval-driven-development</a> · <a href="#/wiki-evaluation-metrics">evaluation-metrics</a>）。"</li>
+</ul>
+<h3>Q13 AIGC 检测（2026 热点）</h3>
+<ul>
+<li><strong>一句话</strong>：水印（SynthID/Anthropic 文本水印）可靠性最高但需生成端配合；检测器对混合内容的表现需按样本和阈值评估，<strong>不能单独作为处置依据</strong>。</li>
+<li><strong>追问链</strong>：① EU AI Act Art.50 对平台的标识义务？→ ② 检测器为什么易被改写攻击绕过（<a href="#/wiki-aigc-detection">aigc-detection</a> · <a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a>）？</li>
+</ul>
+<hr/>
+<h2>使用方法</h2>
+<ol>
+<li><strong>一轮过</strong>：每天 10 题，能独立说出"一句话+追问链"算过</li>
+<li><strong>二轮标</strong>：被卡住的题标记 ⚠️，24h 内读对应链接页</li>
+<li><strong>三轮练</strong>：模拟面试专挑自己的 ⚠️ 题打</li>
+<li><strong>面试后回写</strong>：真实面试遇到的新题/新追问链，直接补进本页对应域</li>
+</ol>
+<h2>关键要点</h2>
+<ol>
+<li>一句话原理是入场券，<strong>追问链下的 trade-off 才定级</strong></li>
+<li>每题最后都要能落到"我在审核业务里怎么用的"——这是和科班生的差异化</li>
+<li>推理优化（KV Cache/量化/vLLM）是 2026 二面分水岭，必须能算数</li>
+<li>评估域是审核人的主场，主动把话题往这引</li>
+<li>题库是活的：每次面试后回写，越面越厚</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-interview-p8-p9-strategy">interview-p8-p9-strategy</a> — 轮次打法与自我介绍</li>
+<li><a href="#/wiki-interview-moderation-system-design">interview-moderation-system-design</a> — 系统设计专项</li>
+<li><a href="#/wiki-ai-2026-interview-roadmap">ai-2026-interview-roadmap</a> — 21 周学习路线</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>2026 字节/快手/腾讯/Shopee 真实面经</p>
+</li>
+</ul>

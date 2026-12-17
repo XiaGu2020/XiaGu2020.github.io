@@ -1,0 +1,411 @@
+{
+  "id": "wiki-ms-aafb-12-context-engineering",
+  "kind": "wiki",
+  "title": "L12 Context Engineering：超越 Prompt Engineering",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-12-context-engineering",
+  "desc": "5 类 Context，6 种管理",
+  "tags": "Context-Engineering Prompt-Engineering 上下文管理",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-context-compression",
+    "wiki-prompt-engineering-patterns",
+    "wiki-ms-aafb-13-agent-memory",
+    "wiki-rag-engineering",
+    "wiki-function-calling-tool-use"
+  ],
+  "order": 361
+}
+---
+<h2>概述</h2>
+<p><strong>Context Engineering = 让 AI Agent 有"恰到好处"的信息以执行下一步</strong>。它是 2024-2026 年 Agent 工程最重要的范式跃迁——从"调 Prompt"到"管 Context"。本课讲清楚 Context 的 5 类来源、4 大失败模式、6 大管理策略，是想做生产级 Agent 必读的一课。</p>
+<blockquote>
+<p><strong>核心洞察</strong>：Prompt Engineering 是写一段静态指令；Context Engineering 是建立一套动态信息管理系统。</p>
+</blockquote>
+<hr/>
+<h2>1. Context Engineering vs Prompt Engineering</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Prompt Engineering</th>
+<th>Context Engineering</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>对象</strong></td>
+<td>单一静态指令</td>
+<td>动态信息流</td>
+</tr>
+<tr>
+<td><strong>目标</strong></td>
+<td>引导 LLM 单次输出</td>
+<td>持续给 Agent 合适的信息</td>
+</tr>
+<tr>
+<td><strong>复杂度</strong></td>
+<td>短期</td>
+<td>跨任务、跨会话</td>
+</tr>
+<tr>
+<td><strong>核心问题</strong></td>
+<td>"怎么问得好？"</td>
+<td>"怎么管好上下文窗口？"</td>
+</tr>
+<tr>
+<td><strong>关系</strong></td>
+<td>Prompt 是 Context 的一部分</td>
+<td>Context 是更大概念</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>Prompt Engineering ⊂ Context Engineering</p>
+</blockquote>
+<hr/>
+<h2>2. 五种 Context 类型</h2>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>内容</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Instructions</strong></td>
+<td>规则（system prompt + few-shot + 工具说明）</td>
+<td>"你是审核员，按 X 规则…"</td>
+</tr>
+<tr>
+<td><strong>Knowledge</strong></td>
+<td>事实/记忆/RAG 检索结果</td>
+<td>相似判例 + 法规条款</td>
+</tr>
+<tr>
+<td><strong>Tools</strong></td>
+<td>函数/API/MCP Server 定义 + 工具返回结果</td>
+<td>judge_chapter() 的描述与结果</td>
+</tr>
+<tr>
+<td><strong>Conversation History</strong></td>
+<td>对话历史</td>
+<td>多轮判定中的前轮内容</td>
+</tr>
+<tr>
+<td><strong>User Preferences</strong></td>
+<td>用户偏好</td>
+<td>"审核员习惯 9 点上班"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务对照</strong>：</p>
+<ul>
+<li>Instructions = 审核 system prompt</li>
+<li>Knowledge = 判例库 + 法规库</li>
+<li>Tools = 词库查询 + 模型判定 + 数据库</li>
+<li>History = 同章节的多轮分析</li>
+<li>Preferences = 该作者历史/审核员偏好</li>
+</ul>
+<hr/>
+<h2>3. Context 规划三步法</h2>
+<h3>1. Define Clear Results</h3>
+<p>"任务完成后世界应该是什么样？"
+→ 审核业务：判定 + 引用 + 处置建议</p>
+<h3>2. Map the Context</h3>
+<p>"为完成任务 Agent 需要什么信息？"
+→ 章节文本 + 词库结果 + 相似判例 + 相关法规 + 作者画像</p>
+<h3>3. Create Context Pipelines</h3>
+<p>"信息怎么流到 Agent？"
+→ RAG / MCP Server / 工具调用 / 缓存</p>
+<hr/>
+<h2>4. 6 大 Context 管理策略（最实用）</h2>
+<h3>4.1 Agent Scratchpad（草稿板）</h3>
+<ul>
+<li>Agent 在单会话中边干边记</li>
+<li><strong>存在 context window 之外</strong>（文件/runtime 对象）</li>
+<li>需要时再拉回 context</li>
+</ul>
+<p><strong>审核应用</strong>：分析复杂章节时，每段的中间分析存 scratchpad，最后汇总判定。</p>
+<h3>4.2 Memories（记忆）</h3>
+<ul>
+<li>跨会话的信息存储</li>
+<li>总结、用户偏好、历史反馈</li>
+<li>详见 <a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a></li>
+</ul>
+<h3>4.3 Compressing Context（压缩）</h3>
+<ul>
+<li>接近上下文上限时</li>
+<li>总结历史 / 删除最旧消息</li>
+<li>保留最相关信息</li>
+</ul>
+<h3>4.4 Multi-Agent Systems</h3>
+<ul>
+<li>每 Agent 自己一个 context window</li>
+<li>跨 Agent 信息共享要规划</li>
+<li>= 天然的 context 分担</li>
+</ul>
+<h3>4.5 Sandbox Environments（沙箱环境）</h3>
+<ul>
+<li>代码执行/大文档处理</li>
+<li>在沙箱中执行，<strong>只把结果读回 context</strong></li>
+<li>节省 token</li>
+</ul>
+<p><strong>审核应用</strong>：调用 PaddleOCR 处理图片时，只把识别文字回填到 context，不要把整张图字节流塞进去。</p>
+<h3>4.6 Runtime State Objects</h3>
+<ul>
+<li>创建容器存子任务结果</li>
+<li>Context 只关联当前子任务</li>
+<li>类似变量作用域</li>
+</ul>
+<hr/>
+<h2>5. 4 大 Context 失败模式（必懂）</h2>
+<blockquote>
+<p>微软原创术语：Poisoning / Distraction / Confusion / Clash</p>
+</blockquote>
+<h3>5.1 Context Poisoning（中毒）</h3>
+<p><strong>症状</strong>：幻觉/错误进了 context，被反复引用，Agent 追求不可能目标</p>
+<p><strong>例</strong>：Agent 幻觉了一个不存在的航班 → 写进 context → 之后反复尝试订该航班</p>
+<p><strong>对策</strong>：</p>
+<ul>
+<li><strong>Validation</strong>：写入长期记忆前校验</li>
+<li><strong>Quarantine</strong>：检测到中毒 → 开新 context 线程，隔离</li>
+</ul>
+<h3>5.2 Context Distraction（分心）</h3>
+<p><strong>症状</strong>：context 太大，模型过分关注历史，忽略训练知识</p>
+<p><strong>例</strong>：聊了很久旅行，最后问"找个便宜机票"，Agent 还在纠结历史背包客装备</p>
+<p><strong>对策</strong>：</p>
+<ul>
+<li><strong>Summarization</strong>：定期压缩历史成简短摘要</li>
+<li>只保留最近且相关的</li>
+</ul>
+<h3>5.3 Context Confusion（混乱）</h3>
+<p><strong>症状</strong>：工具太多 → Agent 选错工具或调无关工具</p>
+<p><strong>例</strong>：30+ 个工具，问"巴黎怎么出行" → Agent 试图调"book_flight"飞回巴黎</p>
+<p><strong>对策</strong>：</p>
+<ul>
+<li><strong>Tool Loadout Management</strong>：用 RAG 给工具描述也建索引</li>
+<li>每次只给 LLM 最相关的工具子集（推荐 &lt; 30 个）</li>
+</ul>
+<h3>5.4 Context Clash（冲突）</h3>
+<p><strong>症状</strong>：context 有矛盾信息，Agent 推理不一致</p>
+<p><strong>例</strong>：先说"经济舱"，后改"商务舱"——两条都在 context</p>
+<p><strong>对策</strong>：</p>
+<ul>
+<li><strong>Pruning</strong>：新指令矛盾时，删旧的或显式覆盖</li>
+<li><strong>Offloading</strong>：用 scratchpad 在主 context 外协调冲突</li>
+</ul>
+<hr/>
+<h2>6. 完整对照表</h2>
+<table>
+<thead>
+<tr>
+<th>失败</th>
+<th>根因</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Poisoning</td>
+<td>错误信息持续传播</td>
+<td>Validation + Quarantine</td>
+</tr>
+<tr>
+<td>Distraction</td>
+<td>历史太多噪声</td>
+<td>Summarization</td>
+</tr>
+<tr>
+<td>Confusion</td>
+<td>工具/信息选择困难</td>
+<td>RAG over Tools + Loadout</td>
+</tr>
+<tr>
+<td>Clash</td>
+<td>矛盾共存</td>
+<td>Pruning + Offloading</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. 极简 Context 改造示例</h2>
+<h3>Bad（仅 Prompt Engineering）</h3>
+<pre><code>User: 帮我订巴黎之行
+LLM: 你想什么时候去？
+（什么都不知道，只能反复问）
+</code></pre>
+<h3>Good（含 Context Engineering）</h3>
+<pre><code>Agent 启动后：
+1. 检查日历 → 找到 10 月第一周空闲
+2. 召回长期记忆 → 用户偏 [Direct Flight + Air France + 中等预算]
+3. 识别可用工具 → 含 flight_search / hotel_search
+4. 拼成 context
+
+回复：
+"嗨[名字]！看到你 10 月初有空。
+要不要我用 [Air France] 找直飞，预算 [范围] 内的？"
+</code></pre>
+<hr/>
+<h2>8. 与本知识库映射</h2>
+<table>
+<thead>
+<tr>
+<th>本课概念</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Context Engineering 范式</td>
+<td>全新主题，本页第一手</td>
+</tr>
+<tr>
+<td>Context 压缩</td>
+<td><a href="#/wiki-context-compression">context-compression</a>（Claude Code 三层防线）</td>
+</tr>
+<tr>
+<td>Memory 管理</td>
+<td><a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a></td>
+</tr>
+<tr>
+<td>Tool Loadout</td>
+<td><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a></td>
+</tr>
+<tr>
+<td>Prompt Engineering 对比</td>
+<td><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a></td>
+</tr>
+<tr>
+<td>RAG</td>
+<td><a href="#/wiki-rag-engineering">rag-engineering</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 审核业务 Context Engineering 设计</h2>
+<h3>9.1 Context 来源</h3>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Instructions</td>
+<td>审核 system prompt（按违规类别有差异）</td>
+</tr>
+<tr>
+<td>Knowledge</td>
+<td>法规条款 + 相似判例 + 敏感词命中</td>
+</tr>
+<tr>
+<td>Tools</td>
+<td>judge / search / VLM / OCR</td>
+</tr>
+<tr>
+<td>History</td>
+<td>同书前几章的判定</td>
+</tr>
+<tr>
+<td>Preferences</td>
+<td>平台偏严/偏松配置</td>
+</tr>
+</tbody>
+</table>
+<h3>9.2 应对 4 大失败</h3>
+<table>
+<thead>
+<tr>
+<th>失败</th>
+<th>审核场景对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Poisoning</td>
+<td>OCR 识别错把"棒棒糖"识别成违禁词 → 写入 context 影响判定 → 用 NER 校验</td>
+</tr>
+<tr>
+<td>Distraction</td>
+<td>上下文塞了 50 章 → Qwen3Guard 忘了重点 → 截最近 5 章 + 全书摘要</td>
+</tr>
+<tr>
+<td>Confusion</td>
+<td>给了 20 个工具 → 模型乱调 → 按章节类型动态裁剪到 5 个</td>
+</tr>
+<tr>
+<td>Clash</td>
+<td>"本书之前定为成人向" + "本章按青少年标准" → 显式覆盖</td>
+</tr>
+</tbody>
+</table>
+<h3>9.3 Pipelines</h3>
+<pre><code>章节进入 →
+1. 元数据 Context（书名/类型/作者/级别）
+2. 历史 Context（前一章判定+摘要）
+3. RAG Context（判例 + 法规 Top-5）
+4. Tool Loadout（按类型选 5 个最相关工具）
+5. 拼装 → Qwen3Guard
+6. Scratchpad（中间分析存外）
+7. 最终判定 → 摘要回写到长期记忆
+</code></pre>
+<hr/>
+<h2>10. 易混淆与陷阱</h2>
+<table>
+<thead>
+<tr>
+<th>混淆</th>
+<th>厘清</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Context = History?</td>
+<td>History 只是 5 类之一</td>
+</tr>
+<tr>
+<td>Context Engineering = RAG?</td>
+<td>RAG 是工具，CE 是范式</td>
+</tr>
+<tr>
+<td>Long Context Model 解决一切</td>
+<td>否，Distraction 模型还是会犯</td>
+</tr>
+<tr>
+<td>上下文越多越好？</td>
+<td>否，质量 &gt; 数量</td>
+</tr>
+<tr>
+<td>上下文窗口大就不用压缩？</td>
+<td>仍要压（注意力涣散 + 成本）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Context Engineering 是 2025 最重要的工程范式</strong>，超越 Prompt Engineering</li>
+<li><strong>5 种 Context 来源</strong> + <strong>6 种管理策略</strong> 是核心框架</li>
+<li><strong>4 大失败模式</strong> Poisoning / Distraction / Confusion / Clash 是面试常考</li>
+<li><strong>Tool Loadout &lt; 30 个</strong> 是经验法则（更多 = 模型混乱）</li>
+<li><strong>审核业务</strong>应明确"5 类 context 各从哪来 + 怎么管"，不要把所有信息塞 prompt</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-context-compression">context-compression</a> — 上下文压缩三层防线</li>
+<li><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> — Prompt 模式</li>
+<li><a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a> — Memory 管理</li>
+<li><a href="#/wiki-rag-engineering">rag-engineering</a> — RAG 工具</li>
+<li><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> — Tool Use（含 Loadout）</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（157 行）</li>
+</ul>

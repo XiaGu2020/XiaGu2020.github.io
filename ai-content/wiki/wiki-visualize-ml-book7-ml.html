@@ -1,0 +1,391 @@
+{
+  "id": "wiki-visualize-ml-book7-ml",
+  "kind": "wiki",
+  "title": "Visualize-ML Book7《机器学习》",
+  "group": "02 编程与数学",
+  "slug": "visualize-ml-book7-ml",
+  "desc": "ML 实战，43 个 Notebook、13 个 Streamlit App",
+  "tags": "机器学习 OLS回归 逻辑回归 SVM PCA Streamlit 鸢尾花书",
+  "links": [
+    "wiki-visualize-ml-book6-data-science",
+    "wiki-visualize-ml-series-overview",
+    "wiki-ml-basics-learning-doc",
+    "wiki-ai-ml-basics-for-devs"
+  ],
+  "order": 287
+}
+---
+<blockquote>
+<p>鸢尾花书系列 Book7 | 作者：生姜 DrGinger | ⭐ 3.2k | GitHub: Visualize-ML/Book7_Visualizations-for-Machine-Learning</p>
+</blockquote>
+<h2>概述</h2>
+<p>用同一数据比较回归、分类、投影和聚类。第 11 章支持向量机，第 14 章主成分分析，第 20 章 k 均值，第 21–22 章进入高斯混合与最大期望。</p>
+<h2>原书章名与配套文件</h2>
+<p>按本机 PDF 原件顺序列出。右栏取同章编号的首份笔记本。章号只用于此表的原书导航。下面的知识整理按专题重排，含拓展应用。</p>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>打开原章</th>
+<th>同章示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01</td>
+<td>机器学习</td>
+<td>见本章 PDF</td>
+</tr>
+<tr>
+<td>02</td>
+<td>回归分析</td>
+<td>Bk7_Ch02_01.ipynb</td>
+</tr>
+<tr>
+<td>03</td>
+<td>多元线性回归</td>
+<td>Bk7_Ch03_01.ipynb</td>
+</tr>
+<tr>
+<td>04</td>
+<td>非线性回归</td>
+<td>Bk7_Ch04_01.ipynb</td>
+</tr>
+<tr>
+<td>05</td>
+<td>正则化</td>
+<td>Bk7_Ch05_01.ipynb</td>
+</tr>
+<tr>
+<td>06</td>
+<td>贝叶斯回归</td>
+<td>Bk7_Ch06_01.ipynb</td>
+</tr>
+<tr>
+<td>07</td>
+<td>高斯过程</td>
+<td>Bk7_Ch07_01.ipynb</td>
+</tr>
+<tr>
+<td>08</td>
+<td>最近邻分类</td>
+<td>Bk7_Ch08_01.ipynb</td>
+</tr>
+<tr>
+<td>09</td>
+<td>朴素贝叶斯分类</td>
+<td>Bk7_Ch09_01.ipynb</td>
+</tr>
+<tr>
+<td>10</td>
+<td>高斯判别分析</td>
+<td>Bk7_Ch10_02.ipynb</td>
+</tr>
+<tr>
+<td>11</td>
+<td>支持向量机</td>
+<td>Bk7_Ch11_01.ipynb</td>
+</tr>
+<tr>
+<td>12</td>
+<td>核技巧</td>
+<td>Bk7_Ch12_01.ipynb</td>
+</tr>
+<tr>
+<td>13</td>
+<td>决策树</td>
+<td>Bk7_Ch13_01.ipynb</td>
+</tr>
+<tr>
+<td>14</td>
+<td>主成分分析</td>
+<td>Bk7_Ch14_01.ipynb</td>
+</tr>
+<tr>
+<td>15</td>
+<td>截断型奇异值分解</td>
+<td>Bk7_Ch15_01.ipynb</td>
+</tr>
+<tr>
+<td>16</td>
+<td>主成分分析进阶</td>
+<td>Bk7_Ch16_01.ipynb</td>
+</tr>
+<tr>
+<td>17</td>
+<td>主成分分析与回归</td>
+<td>Bk7_Ch17_01.ipynb</td>
+</tr>
+<tr>
+<td>18</td>
+<td>核主成分分析</td>
+<td>Bk7_Ch18_01.ipynb</td>
+</tr>
+<tr>
+<td>19</td>
+<td>典型相关分析</td>
+<td>Bk7_Ch19_01.ipynb</td>
+</tr>
+<tr>
+<td>20</td>
+<td>k均值聚类</td>
+<td>Bk7_Ch20_01.ipynb</td>
+</tr>
+<tr>
+<td>21</td>
+<td>高斯混合模型</td>
+<td>Bk7_Ch21_01.ipynb</td>
+</tr>
+<tr>
+<td>22</td>
+<td>最大期望算法</td>
+<td>见本章 PDF</td>
+</tr>
+<tr>
+<td>23</td>
+<td>层次聚类</td>
+<td>Bk7_Ch23_01.ipynb</td>
+</tr>
+<tr>
+<td>24</td>
+<td>密度聚类</td>
+<td>Bk7_Ch24_01.ipynb</td>
+</tr>
+<tr>
+<td>25</td>
+<td>谱聚类</td>
+<td>Bk7_Ch25_01.ipynb</td>
+</tr>
+</tbody>
+</table>
+<h2>延伸专题与应用</h2>
+<h3>模块 1：线性回归★特色：几何直观</h3>
+<ul>
+<li><strong>一元/二元 OLS 线性回归</strong></li>
+<li><strong>多元 OLS</strong>（AAPL + MCD → S&amp;P500 三变量回归）</li>
+<li><strong>教学创新</strong>：将相关系数 r 映射为向量夹角 arccos(r)，用 quiver 箭头图展示；3D 散点图 + 回归平面 wireframe 叠加</li>
+<li><strong>Streamlit 交互</strong>：可在带应用脚本的目录尝试更改参数</li>
+</ul>
+<h3>模块 2：正则化与诊断</h3>
+<ul>
+<li><strong>Lasso（L1）/Ridge（L2）正则化</strong></li>
+<li>回归诊断与假设检验</li>
+<li><strong>优化视角</strong>：将正则化解释为约束优化问题（拉格朗日乘子），几何直观极强</li>
+</ul>
+<h3>模块 3：分类模型</h3>
+<ul>
+<li><strong>逻辑回归</strong>（Logistic Regression）</li>
+<li>分类模型进阶（ROC 曲线、AUC 计算）</li>
+<li><strong>审核应用</strong>：逻辑回归是二分类审核任务（合规/不合规）的基础模型，可解释性强</li>
+</ul>
+<h3>模块 4：决策树与集成</h3>
+<ul>
+<li>决策树原理 / 集成学习（Random Forest / GBDT）</li>
+<li><strong>决策树可视化</strong>（Graphviz 渲染）</li>
+<li><strong>审核应用</strong>：决策树规则可直接转化为审核规则引擎的 IF-THEN 规则</li>
+</ul>
+<h3>模块 5：降维与聚类</h3>
+<ul>
+<li><strong>PCA 降维</strong> / KMeans 聚类</li>
+<li><strong>技术栈</strong>：sklearn.decomposition.PCA + sklearn.cluster.KMeans</li>
+<li><strong>审核应用</strong>：PCA 用于高维敏感词向量降维；聚类用于违规内容模式发现</li>
+</ul>
+<h3>模块 6：SVM 与核方法</h3>
+<ul>
+<li><strong>支持向量机（SVM）</strong> / 核技巧（Kernel Trick）</li>
+<li><strong>数学深度</strong>：SVM 对偶问题、核函数映射到无限维空间，是 ML 数学的进阶内容</li>
+</ul>
+<h2>机器学习核心算法概览</h2>
+<p>本页涉及的算法可按任务类型分为三大类：</p>
+<h3>回归算法</h3>
+<table>
+<thead>
+<tr>
+<th>算法</th>
+<th>核心思想</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OLS 线性回归</td>
+<td>最小化残差平方和</td>
+<td>审核模型置信度校准（预测连续分数）</td>
+</tr>
+<tr>
+<td>Ridge 回归（L2）</td>
+<td>加 L2 惩罚防过拟合</td>
+<td>高维特征（词向量）回归时防止过拟合</td>
+</tr>
+<tr>
+<td>Lasso 回归（L1）</td>
+<td>加 L1 惩罚产生稀疏解</td>
+<td>特征选择——自动筛选有效审核特征</td>
+</tr>
+</tbody>
+</table>
+<h3>分类算法</h3>
+<table>
+<thead>
+<tr>
+<th>算法</th>
+<th>核心思想</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>逻辑回归</td>
+<td>Sigmoid 映射到概率</td>
+<td>二分类审核（合规/不合规），可解释性强</td>
+</tr>
+<tr>
+<td>决策树</td>
+<td>IF-THEN 规则递归分裂</td>
+<td>规则引擎生成，可直接转化为审核策略</td>
+</tr>
+<tr>
+<td>Random Forest</td>
+<td>多棵决策树投票</td>
+<td>集成多维度审核特征，鲁棒性强</td>
+</tr>
+<tr>
+<td>GBDT</td>
+<td>残差拟合的梯度提升</td>
+<td>XGBoost/LightGBM 的基础，高性能审核模型</td>
+</tr>
+<tr>
+<td>SVM</td>
+<td>最大间隔超平面</td>
+<td>小样本审核场景（新增违规类型初期数据少）</td>
+</tr>
+</tbody>
+</table>
+<h3>无监督算法</h3>
+<table>
+<thead>
+<tr>
+<th>算法</th>
+<th>核心思想</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PCA</td>
+<td>最大方差方向投影</td>
+<td>高维审核特征降维，可视化分析</td>
+</tr>
+<tr>
+<td>KMeans</td>
+<td>最小化簇内距离</td>
+<td>违规内容模式发现，新型违规聚类</td>
+</tr>
+</tbody>
+</table>
+<h2>分类/回归/聚类在审核中的应用</h2>
+<h3>分类：审核判定的核心</h3>
+<p>内容审核本质上是分类任务：</p>
+<ul>
+<li><strong>二分类</strong>：合规 vs 不合规（逻辑回归  是最佳入门）</li>
+<li><strong>多分类</strong>：色情/暴力/政治/正常（多类逻辑回归 + softmax）</li>
+<li><strong>多标签分类</strong>：一条内容可能同时违规多个维度（需独立训练多个二分类器）</li>
+<li><strong>级联分类</strong>：先粗筛快速模型→ 再精审（复杂模型），类似 Book7 中的模型对比思路</li>
+</ul>
+<h3>回归：审核分数预测</h3>
+<ul>
+<li><strong>置信度分数</strong>：回归模型输出 0~1 之间的违规概率，用于设定审核阈值</li>
+<li><strong>严重程度评估</strong>：预测违规内容的严重等级（1~5），用于优先级排队</li>
+<li><strong>回归诊断</strong>：分析审核模型的残差分布，发现系统性偏差</li>
+</ul>
+<h3>聚类：违规模式发现</h3>
+<ul>
+<li><strong>新型违规发现</strong>：对未标注内容做 KMeans 聚类，人工审核聚类中心附近的样本</li>
+<li><strong>用户画像分群</strong>：根据用户行为向量聚类，识别高风险用户群体</li>
+<li><strong>规则挖掘</strong>：聚类后分析各簇特征，自动生成审核规则候选</li>
+</ul>
+<h2>模型选型建议</h2>
+<p>针对内容审核场景的模型选择指南：</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>推荐模型</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>快速基线</td>
+<td>逻辑回归</td>
+<td>训练快、可解释、线上推理延迟低</td>
+</tr>
+<tr>
+<td>规则引擎生成</td>
+<td>决策树</td>
+<td>规则可直接导出为 IF-THEN 逻辑</td>
+</tr>
+<tr>
+<td>高精度需求</td>
+<td>GBDT/XGBoost</td>
+<td>表格特征效果最好，工业界标准</td>
+</tr>
+<tr>
+<td>小样本新类型</td>
+<td>SVM + 核方法</td>
+<td>小样本泛化能力强</td>
+</tr>
+<tr>
+<td>探索性分析</td>
+<td>PCA + KMeans</td>
+<td>降维后聚类，可视化发现模式</td>
+</tr>
+</tbody>
+</table>
+<p><strong>进阶路径</strong>：Book7 的传统 ML 算法掌握后，可进入深度学习领域——逻辑回归 → 神经网络（多层逻辑回归），决策树 → 神经网络中的门控机制，SVM → Kernel Attention。</p>
+<h2>交互练习</h2>
+<p>可在配套文件夹查找 Streamlit 脚本，运行前核对依赖和示例数据。</p>
+<h2>与三大主题的关联性</h2>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>关联强度</th>
+<th>关键内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>审核业务</td>
+<td>★★★★☆</td>
+<td>逻辑回归二分类（合规判断）、决策树规则引擎、异常检测（回归诊断）</td>
+</tr>
+<tr>
+<td>AI 工程</td>
+<td>★★★★★</td>
+<td>完整监督学习算法体系、sklearn Pipeline、模型评估（ 在 Book1）、Streamlit 原型开发</td>
+</tr>
+<tr>
+<td>机器学习数学基础</td>
+<td>★★★★☆</td>
+<td>OLS 矩阵推导、正则化优化视角、SVM 对偶问题/核技巧</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ul>
+<li><strong>最大特色</strong>：13 个 Streamlit 交互 App 是系列最多，适合用来做内部分享和算法原理演示</li>
+<li><strong>数据特色</strong>：使用真实金融数据（yfinance 下载 AAPL/S&amp;P500 收益率），比鸢尾花玩具数据集更有实战感</li>
+<li><strong>可直接复用</strong>：Streamlit App 模板可直接改用于审核结果可视化；逻辑回归/决策树代码可直接作为基线模型</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p><code>raw/Visualize-ML/Book7_Visualizations-for-Machine-Learning/</code> 全目录</p>
+</li>
+
+</ul>
+<h2>相关页面</h2>
+<ul>
+<li><a href="#/wiki-visualize-ml-book6-data-science">visualize-ml-book6-data-science</a></li>
+</ul>

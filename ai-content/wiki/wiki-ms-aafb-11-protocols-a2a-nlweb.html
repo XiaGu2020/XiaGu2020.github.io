@@ -1,0 +1,385 @@
+{
+  "id": "wiki-ms-aafb-11-protocols-a2a-nlweb",
+  "kind": "wiki",
+  "title": "L11 Agentic Protocols：A2A 与 NLWeb 详解",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-11-protocols-a2a-nlweb",
+  "desc": "三协议（MCP/A2A/NLWeb）定位与对比",
+  "tags": "A2A NLWeb MCP 协议 Agent-通信",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-mcp-protocol",
+    "wiki-function-calling-tool-use",
+    "wiki-agent-engineering-practice",
+    "wiki-ms-aafb-14-microsoft-agent-framework"
+  ],
+  "order": 365
+}
+---
+<h2>概述</h2>
+<p>2025 年 Agent 协议三剑客：<strong>MCP</strong>（Agent ↔ Tool）、<strong>A2A</strong>（Agent ↔ Agent）、<strong>NLWeb</strong>（Agent ↔ Website）。MCP 已有 <a href="#/wiki-mcp-protocol">mcp-protocol</a> 详述，本页深入讲 <strong>A2A</strong>（Google 主导的 Agent 间通信协议）和 <strong>NLWeb</strong>（微软主导的网站自然语言接口标准）。</p>
+<blockquote>
+<p><strong>核心</strong>：三协议各管一层——MCP 接工具/数据，A2A 接 Agent，NLWeb 接网站。</p>
+</blockquote>
+<blockquote>
+<p>🆕 <strong>2026-09 状态刷新</strong>：<strong>A2A 1.0 已于 2026-03-12 正式 GA</strong>（首个稳定版）——Agent Card 升级为<strong>密码学可验证</strong>（JWS RFC 7515 签名 + RFC 8785 JSON 规范化），交互模型保持 Task-based（submitted/working/completed/failed → Artifact），三种 normative 绑定（JSON-RPC / gRPC / HTTP+JSON，单一 <code>a2a.proto</code> 为唯一事实源），新增多租户（一个 endpoint 安全托管多 Agent）。<strong>150+ 组织支持</strong>（2026-04），TSC 含 AWS/Cisco/Google/IBM/MS/Salesforce/SAP/ServiceNow；Microsoft Agent Framework 1.0 与 Google ADK 2.0 已原生集成，Azure AI Foundry / AWS Bedrock AgentCore / Google Cloud 均内置。两大协议均归 Linux Foundation 治理。框架侧 2026 共识：<strong>"MCP 管工具、A2A 管代理"</strong>，框架选择的重要性已让位于协议覆盖度（2026 评测中 MCP+A2A 支持被视为硬性要求，LangGraph 1.x / CrewAI 1.14.7 / LlamaIndex Workflows 1.0 / Pydantic AI 2.0 / OpenAI Agents SDK / Claude Agent SDK 全部原生 MCP）。MCP 侧 2026-07-28 无状态化大修订见 <a href="#/wiki-mcp-protocol">mcp-protocol</a>。</p>
+</blockquote>
+<hr/>
+<h2>1. 三协议定位（一图看懂）</h2>
+<pre><code>┌──────────────────────────────────────────────────┐
+│            User                                    │
+│             ↓                                      │
+│      AI Assistant / Agent                          │
+│             ↓                                      │
+│  ┌──────────┴──────────┬───────────────┐          │
+│  ↓                     ↓                ↓          │
+│ MCP                   A2A             NLWeb        │
+│  ↓                     ↓                ↓          │
+│ Tools/Data            其他 Agent      Websites     │
+│ (DB/API/File)        (跨厂商)         (商品/内容)   │
+└──────────────────────────────────────────────────┘
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>协议</th>
+<th>作用</th>
+<th>类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MCP</strong></td>
+<td>LLM ↔ 工具/数据的标准接口</td>
+<td>"USB-C for AI tools"</td>
+</tr>
+<tr>
+<td><strong>A2A</strong></td>
+<td>Agent ↔ Agent 跨厂商通信</td>
+<td>"HTTP for agents"</td>
+</tr>
+<tr>
+<td><strong>NLWeb</strong></td>
+<td>Website ↔ Agent 自然语言接口</td>
+<td>"HTML for AI agents"</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. MCP（速记，详见 <a href="#/wiki-mcp-protocol">mcp-protocol</a>）</h2>
+<h3>2.1 三组件</h3>
+<ul>
+<li><strong>Hosts</strong>：LLM 应用（VSCode/Claude Desktop）</li>
+<li><strong>Clients</strong>：Host 中维护连接</li>
+<li><strong>Servers</strong>：暴露能力</li>
+</ul>
+<h3>2.2 三原语</h3>
+<ul>
+<li><strong>Tools</strong>：可执行的动作（get_weather, purchase_product）</li>
+<li><strong>Resources</strong>：只读数据（文件/DB/日志）</li>
+<li><strong>Prompts</strong>：预置 prompt 模板</li>
+</ul>
+<h3>2.3 关键优势</h3>
+<ul>
+<li><strong>Dynamic Tool Discovery</strong>：Agent 动态获取工具列表</li>
+<li><strong>跨 LLM 互通</strong>：换模型不改集成</li>
+<li><strong>标准化认证</strong></li>
+</ul>
+<hr/>
+<h2>3. A2A（Agent-to-Agent Protocol）</h2>
+<h3>3.1 一句话</h3>
+<p><strong>A2A = Agent 之间跨组织/跨技术栈协作的标准协议</strong>。MCP 让 Agent 用工具，A2A 让 Agent 用其他 Agent。</p>
+<h3>3.2 核心组件</h3>
+<h4>Agent Card（自我介绍卡）</h4>
+<p>类似 OpenAPI doc，但描述 Agent 而非 API：</p>
+<ul>
+<li>名字</li>
+<li>通用任务描述</li>
+<li>技能列表 + 描述</li>
+<li>Endpoint URL</li>
+<li>版本 + 能力（streaming / push notifications）</li>
+</ul>
+<h4>Agent Executor</h4>
+<ul>
+<li>接收上下文</li>
+<li>用自己的 LLM 解析请求</li>
+<li>用自己的内部工具执行</li>
+</ul>
+<h4>Artifact（工作产物）</h4>
+<p>完成任务后产出：</p>
+<ul>
+<li>结果数据</li>
+<li>完成内容描述</li>
+<li>文本上下文</li>
+<li>完成后连接关闭</li>
+</ul>
+<h4>Event Queue</h4>
+<ul>
+<li>处理更新和消息传递</li>
+<li>防止长任务时连接超时关闭</li>
+</ul>
+<h3>3.3 优势</h3>
+<table>
+<thead>
+<tr>
+<th>优势</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>跨厂商协作</strong></td>
+<td>不同公司的 Agent 互通</td>
+</tr>
+<tr>
+<td><strong>模型选择灵活</strong></td>
+<td>每 Agent 用自己最优 LLM</td>
+</tr>
+<tr>
+<td><strong>内置认证</strong></td>
+<td>协议级安全</td>
+</tr>
+</tbody>
+</table>
+<h3>3.4 例子：旅行 Agent</h3>
+<pre><code>用户："订完整 Honolulu 之旅"
+   ↓
+[Travel Agent] (我自己的)
+   ↓ A2A 协议
+   ├─→ [Airline Agent]   (航空公司 A 的)
+   ├─→ [Hotel Agent]     (Booking.com 的)
+   └─→ [Car Rental Agent] (Hertz 的)
+       ↓
+   各自用 LLM + 工具（可能含 MCP Server）完成任务
+       ↓
+   返回 Artifact → Travel Agent 综合 → 用户
+</code></pre>
+<h3>3.5 A2A vs MCP</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>MCP</th>
+<th>A2A</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>通信对象</td>
+<td>LLM ↔ 工具</td>
+<td>Agent ↔ Agent</td>
+</tr>
+<tr>
+<td>传输</td>
+<td>工具调用</td>
+<td>任务委派</td>
+</tr>
+<tr>
+<td>智能度</td>
+<td>工具是哑的</td>
+<td>Agent 有智能</td>
+</tr>
+<tr>
+<td>长任务</td>
+<td>短调用</td>
+<td>长任务（Event Queue）</td>
+</tr>
+</tbody>
+</table>
+<p>二者<strong>互补</strong>：A2A Agent 内部可暴露 MCP Server。</p>
+<hr/>
+<h2>4. NLWeb（Natural Language Web）</h2>
+<h3>4.1 一句话</h3>
+<p><strong>NLWeb = 给任意网站加自然语言接口 + Schema.org 结构化响应</strong>，让 AI Agent 能"理解和使用"网站，就像 HTML 让浏览器能展示网站一样。</p>
+<h3>4.2 核心组件</h3>
+<h4>NLWeb Application（核心服务）</h4>
+<p>处理 NL 问题，连接平台各部分生成响应。</p>
+<h4>NLWeb Protocol</h4>
+<ul>
+<li>网站交互的 NL 规则集</li>
+<li>JSON 响应（用 Schema.org）</li>
+<li>类比：HTML 之于文档，NLWeb 之于"AI Web"</li>
+</ul>
+<h4>MCP Server（每个 NLWeb 实例都自带）</h4>
+<p>暴露 <code>ask</code> 等方法给其他 AI Agent → 网站成为 Agent 生态的一部分。</p>
+<h4>Embedding Models</h4>
+<p>把网站内容转向量。可选：bge / openai 等。</p>
+<h4>Vector Database</h4>
+<p>存网站嵌入。支持 Qdrant / Snowflake / Milvus / Azure AI Search / Elasticsearch。</p>
+<h3>4.3 例子：旅行预订网站</h3>
+<pre><code>1. Data Ingestion
+   网站把产品目录（航班/酒店/旅游包）按 Schema.org 格式化
+   NLWeb 摄入 → 生成 embedding → 入向量库
+
+2. 用户在网站对话框问：
+   "找 next week 一个家庭友好的有泳池的 Honolulu 酒店"
+
+3. NLWeb 处理：
+   - 把 query 给 LLM 理解
+   - 同时查向量库找相关酒店
+
+4. 返回：
+   LLM 综合结果，引用真实酒店（不是编的）
+
+5. AI Agent 也可调用：
+   外部 AI 旅行 Agent 通过 MCP `ask` 方法直接查这个网站
+   ask("Are there any vegan-friendly restaurants in the Honolulu area...")
+   → 结构化 JSON 响应
+</code></pre>
+<h3>4.4 NLWeb 的革命性</h3>
+<ul>
+<li><strong>网站自动 Agent 化</strong>：装 NLWeb，无需重写</li>
+<li><strong>AI 优先 Web</strong>：内容能被 AI 理解和检索</li>
+<li><strong>避免 LLM 幻觉</strong>：响应必须基于真实内容</li>
+<li><strong>GitHub</strong>：https://github.com/nlweb-ai/NLWeb</li>
+</ul>
+<hr/>
+<h2>5. 三协议对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>MCP</th>
+<th>A2A</th>
+<th>NLWeb</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>谁连谁</strong></td>
+<td>Agent → 工具/数据</td>
+<td>Agent → Agent</td>
+<td>Agent → 网站</td>
+</tr>
+<tr>
+<td><strong>谁主导</strong></td>
+<td>Anthropic</td>
+<td>Google</td>
+<td>Microsoft</td>
+</tr>
+<tr>
+<td><strong>传输内容</strong></td>
+<td>工具调用</td>
+<td>任务 + Artifact</td>
+<td>NL 查询 + 结构化 JSON</td>
+</tr>
+<tr>
+<td><strong>响应格式</strong></td>
+<td>工具结果</td>
+<td>Agent 工作产物</td>
+<td>Schema.org</td>
+</tr>
+<tr>
+<td><strong>存储</strong></td>
+<td>—</td>
+<td>—</td>
+<td>内置向量库</td>
+</tr>
+<tr>
+<td><strong>2026 状态</strong></td>
+<td>标准化主流</td>
+<td>快速采纳中</td>
+<td>早期采纳中</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>6. 与本知识库映射</h2>
+<table>
+<thead>
+<tr>
+<th>本课主题</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MCP</td>
+<td><a href="#/wiki-mcp-protocol">mcp-protocol</a></td>
+</tr>
+<tr>
+<td>A2A</td>
+<td>本页（首次详述）</td>
+</tr>
+<tr>
+<td>NLWeb</td>
+<td>本页（首次详述）</td>
+</tr>
+<tr>
+<td>MAF 集成 A2A</td>
+<td><a href="#/wiki-ms-aafb-14-microsoft-agent-framework">ms-aafb-14-microsoft-agent-framework</a></td>
+</tr>
+<tr>
+<td>跨 Agent 工具</td>
+<td><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. 审核业务的协议化收益</h2>
+<h3>7.1 MCP 应用</h3>
+<p>把现有审核能力包成 MCP Server：</p>
+<ul>
+<li><code>judge_chapter</code> Tool</li>
+<li><code>query_cases</code> Tool</li>
+<li><code>query_regulations</code> Tool</li>
+<li>任何支持 MCP 的客户端（VSCode/Claude/Cursor）都可调</li>
+</ul>
+<h3>7.2 A2A 应用</h3>
+<p>内部多团队 Agent 互通：</p>
+<ul>
+<li>内容审核 Agent ↔ 法务合规 Agent ↔ 风控 Agent</li>
+<li>通过 A2A 标准化通信，不必互相改 API</li>
+</ul>
+<h3>7.3 NLWeb 应用</h3>
+<p>公司内容平台对接：</p>
+<ul>
+<li>给作者后台加 NLWeb 接口</li>
+<li>AI Agent 可直接问"这本书的章节有哪些违规风险？"</li>
+<li>返回 Schema.org 格式数据</li>
+</ul>
+<hr/>
+<h2>8. 部署示例（A2A）</h2>
+<pre><code class="language-python"># 创建 A2A Agent
+from agent_framework import A2AAgent
+
+agent = A2AAgent(
+    name=agent_card.name,
+    description=agent_card.description,
+    agent_card=agent_card,
+    url="https://your-a2a-agent-host"
+)
+
+# 像普通 Agent 一样调用
+result = await agent.run("What are the best places to visit in Honolulu?")
+</code></pre>
+<hr/>
+<h2>9. 关键参考</h2>
+<ul>
+<li><strong>MCP</strong>：https://modelcontextprotocol.io</li>
+<li><strong>A2A</strong>：https://google.github.io/A2A</li>
+<li><strong>NLWeb</strong>：https://github.com/nlweb-ai/NLWeb</li>
+<li><strong>MCP for Beginners</strong>（微软另课程）：https://aka.ms/mcp-for-beginners</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>MCP / A2A / NLWeb 三剑客</strong>分别管工具/Agent/网站</li>
+<li><strong>A2A 的 Agent Card</strong>是 Agent 的自我介绍标准</li>
+<li><strong>NLWeb 让网站直接 Agent 化</strong>，类似 HTML 之于浏览器</li>
+<li><strong>三者可叠加</strong>：A2A Agent 内部暴露 MCP Server，对外用 NLWeb</li>
+<li><strong>审核业务</strong>可把审核能力同时按三协议暴露，最大化集成性</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-mcp-protocol">mcp-protocol</a> — MCP 协议详解</li>
+<li><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> — 工具调用</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Agent 框架</li>
+<li><a href="#/wiki-ms-aafb-14-microsoft-agent-framework">ms-aafb-14-microsoft-agent-framework</a> — MAF 中的 A2A 集成</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（174 行）</li>
+</ul>

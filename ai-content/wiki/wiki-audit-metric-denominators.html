@@ -1,0 +1,109 @@
+{
+  "id": "wiki-audit-metric-denominators",
+  "kind": "wiki",
+  "title": "审核指标口径与人审流量核对",
+  "group": "04 数据与评测",
+  "slug": "audit-metric-denominators",
+  "desc": "用同一张混淆矩阵核对四种比率，按请求去重统计人工量。",
+  "tags": "内容审核 评测 人机协同",
+  "links": [
+    "wiki-evaluation-metrics",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-monitoring-alerting",
+    "wiki-three-model-cascade",
+    "wiki-audit-four-layer-funnel",
+    "wiki-audit-human-review",
+    "wiki-audit-ai-optimization-plan"
+  ],
+  "order": 310
+}
+---
+<h2>概述</h2>
+<p>看见“漏审率上升”，先问分母是实际违规、自动放行，还是本次完成质检的放行样本。三个数字对应不同决策。下面用两批独立的教学数据演示如何回查报表。</p>
+<h2>详细内容</h2>
+<h3>一批内容为什么有四种错误率</h3>
+<p>假设同一版本、同一天的 1,000 条内容均已完成独立复核，每条只计一次。以违规为正类，先保留机审当时的结论，再关联人工裁决。</p>
+<table>
+<thead>
+<tr>
+<th>人工裁决</th>
+<th style="text-align:right">机审拦截</th>
+<th style="text-align:right">机审放行</th>
+<th style="text-align:right">合计</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>违规</td>
+<td style="text-align:right">80</td>
+<td style="text-align:right">20</td>
+<td style="text-align:right">100</td>
+</tr>
+<tr>
+<td>安全</td>
+<td style="text-align:right">45</td>
+<td style="text-align:right">855</td>
+<td style="text-align:right">900</td>
+</tr>
+<tr>
+<td>合计</td>
+<td style="text-align:right">125</td>
+<td style="text-align:right">875</td>
+<td style="text-align:right">1,000</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>要回答的问题</th>
+<th>算式</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>实际违规中漏掉多少？</td>
+<td>FN / (TP + FN) = 20/100 = 20%</td>
+<td>检查规则或模型覆盖</td>
+</tr>
+<tr>
+<td>放行内容里混入多少违规？</td>
+<td>FN / (TN + FN) = 20/875 ≈ 2.29%</td>
+<td>估计已放行内容风险</td>
+</tr>
+<tr>
+<td>实际安全中误拦多少？</td>
+<td>FP / (TN + FP) = 45/900 = 5%</td>
+<td>衡量对正常作者的影响</td>
+</tr>
+<tr>
+<td>被拦内容里有多少误拦？</td>
+<td>FP / (TP + FP) = 45/125 = 36%</td>
+<td>评估拦截队列质量</td>
+</tr>
+</tbody>
+</table>
+<p>若实际只随机复核了 100 条放行内容，发现 2 条违规，应报“放行抽检违规 2/100”。其余 775 条没有人工标签，不能用 2/875 估计整个放行池的风险。若只抽取了申诉件，这个比率只能描述已复核的申诉件。分母为零时显示“无可评估样本”。</p>
+<h3>复核量为什么不能直接相加</h3>
+<p>另一批 10,000 个去重请求，沿用路由页的比例假设。首轮 8,000 条直接出结果，1,500 条升级模型，500 条直接进人工。升级的 1,500 条里有 1,200 条由模型完成，另有 300 条转人工。</p>
+<ul>
+<li>首轮直接进人工占 500/10,000 = 5%。</li>
+<li>升级后转人工在升级组内占 300/1,500 = 20%，折算到全部请求占 3%。</li>
+<li>最终进人工为 800/10,000 = 8%。核对终点时，8,000 + 1,200 + 800 = 10,000。</li>
+<li>若 800 条中有 50 条再次上报，按每条多一次复核计算，人工工作量为 850 次，进入人工的请求仍为 800 条。</li>
+</ul>
+<p>四层漏斗原图将 2%–5% 标在 AI 到人工的路径上。其分母及是否含二次升级需另查。三模型级联的比例来自另一套假设，比较前先统一流量与阶段。</p>
+<h3>一个容易遗漏的路由边界</h3>
+<p>若二分类输出为安全 0.52、违规 0.48，最大概率为 0.52。任意两个非负且和为 1 的概率，较大者至少为 0.5。因此用最大概率作分数时，“低于 0.5 直接人工”在该二分类器上无法触发。多分类、自报分数及单独的风险概率应分别验证。回放时按模型保存原始分数、分数含义、阈值版本和实际走到的分支。</p>
+<h3>日报核对顺序</h3>
+<ol>
+<li>按提交时间和内容版本固定同一批请求。重试按请求标识去重，再次编辑的内容另存版本。</li>
+<li>在同一结算时刻分别统计待处理、自动完成和人工完成。跨日才裁决的案件回填原批次，保留报告快照时间。</li>
+<li>对自动通过、自动拦截分别抽样，记录抽样率和已裁决量。若各层抽样率不同，先算各层比例，再按各层真实流量加权。缺少某一层时标出缺口。</li>
+<li>发现异常后先核对样本数、规则版本、模型版本和分数单位，再沿请求标识查看原文证据、首轮结果、升级结果及最终处置。</li>
+</ol>
+<h2>关键要点</h2>
+<p>同一张报表应给每个比率附上分子、分母、时间窗口和裁决完成度。人员排班看处理次数，评估路由看去重请求，评估模型看有独立参照的样本。</p>
+<h2>相关概念</h2>
+<p><a href="#/wiki-evaluation-metrics">evaluation-metrics</a> · <a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> · <a href="#/wiki-audit-monitoring-alerting">audit-monitoring-alerting</a> · <a href="#/wiki-three-model-cascade">three-model-cascade</a> · <a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> · <a href="#/wiki-audit-human-review">audit-human-review</a> · <a href="#/wiki-audit-ai-optimization-plan">audit-ai-optimization-plan</a></p>

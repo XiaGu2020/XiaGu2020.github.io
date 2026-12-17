@@ -1,0 +1,502 @@
+{
+  "id": "wiki-audit-anti-evasion",
+  "kind": "wiki",
+  "title": "对抗规避检测体系",
+  "group": "08 多模态审核",
+  "slug": "audit-anti-evasion",
+  "desc": "谐音/火星文/emoji 等变体的检测与对抗",
+  "tags": "内容审核 大模型",
+  "links": [
+    "wiki-audit-harness-pattern",
+    "wiki-audit-multi-role-review",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-data-strategy",
+    "wiki-multimodal-content-audit",
+    "wiki-llm-as-judge-and-red-teaming",
+    "wiki-prompt-injection-defense",
+    "wiki-ai-prompt-detection-finetune",
+    "wiki-audit-four-layer-funnel",
+    "wiki-audit-agent-framework",
+    "wiki-audit-llm-integration",
+    "wiki-data-augmentation-techniques",
+    "wiki-data-preprocessing",
+    "wiki-roberta-short-text",
+    "wiki-sensitive-word-engineering"
+  ],
+  "order": 385
+}
+---
+<h2>概述</h2>
+<p>对抗规避检测是审核系统中与用户创造力的持续"军备竞赛"。用户会使用谐音替换、火星文、符号插入、emoji 隐喻、拆分发送等手段绕过审核。应对策略分三层：基础规则处理 80% 已知变体，语义模型捕捉 15% 未知变体，LLM 处理最后 5% 的复杂隐晦表达。对抗检测贯穿四层漏斗架构的前两层（关键词层+规则层），是整个审核系统的<strong>第一道防线</strong>。</p>
+<hr/>
+<h2>一、常见对抗手段与应对策略</h2>
+<h3>1.1 对抗手段分类</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">对抗手段</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">技术层级</th>
+<th style="text-align:left">应对方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>谐音替换</strong></td>
+<td style="text-align:left">"色qing"、"瑟清"、"shai 情"</td>
+<td style="text-align:left">L1 规则</td>
+<td style="text-align:left">拼音映射表 + 谐音字库</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>同音字替换</strong></td>
+<td style="text-align:left">"涩晴"（色情）、"薇信"（微信）</td>
+<td style="text-align:left">L1 规则</td>
+<td style="text-align:left">同音字库 + 拼音还原</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数字替换</strong></td>
+<td style="text-align:left">"s3x"、"1314"（一生一世）</td>
+<td style="text-align:left">L1 规则</td>
+<td style="text-align:left">数字-汉字映射</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>火星文/符号插入</strong></td>
+<td style="text-align:left">"色★情"、"s.e.x"、"色　情"</td>
+<td style="text-align:left">L1 规则</td>
+<td style="text-align:left">符号清洗 + 零宽字符去除</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>全半角混用</strong></td>
+<td style="text-align:left">"ＶＸ加我"、"微信"</td>
+<td style="text-align:left">L1 规则</td>
+<td style="text-align:left">全角转半角标准化</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>繁简混用</strong></td>
+<td style="text-align:left">"審核"混入简体文本</td>
+<td style="text-align:left">L1 规则</td>
+<td style="text-align:left">繁简转换（OpenCC）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Emoji 隐喻</strong></td>
+<td style="text-align:left">表情组合暗示违规内容</td>
+<td style="text-align:left">L2 模型</td>
+<td style="text-align:left">Emoji 语义映射 + 组合检测</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>拆分发送</strong></td>
+<td style="text-align:left">分多条消息发敏感内容</td>
+<td style="text-align:left">L2 规则</td>
+<td style="text-align:left">上下文窗口：合并同用户近 N 条消息</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>图片文字</strong></td>
+<td style="text-align:left">把违规内容做成图片</td>
+<td style="text-align:left">L2 模型</td>
+<td style="text-align:left">OCR -&gt; 文本审核链路</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>反讽/暗示</strong></td>
+<td style="text-align:left">不含敏感词但意思违规</td>
+<td style="text-align:left">L3 LLM</td>
+<td style="text-align:left">LLM 深度语义理解</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>新造词/黑话</strong></td>
+<td style="text-align:left">社区内部暗语、网络新梗</td>
+<td style="text-align:left">L3 LLM</td>
+<td style="text-align:left">周期性扫描新热词 + 快速更新词库</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI 生成内容混入</strong></td>
+<td style="text-align:left">AI 指令残留在正文中</td>
+<td style="text-align:left">L2 模型</td>
+<td style="text-align:left">AI 提示词检测模型（见 <a href="#/wiki-ai-prompt-detection-finetune">ai-prompt-detection-finetune</a>）</td>
+</tr>
+</tbody>
+</table>
+<h3>1.2 对抗难度分级</h3>
+<pre><code>L1 已知变体（80%）：正则+映射表可解，成本极低
+  "微信" -&gt; "薇信"/"vx"/"V信" -&gt; 查映射表即可还原
+
+L2 未知变体（15%）：需要语义模型
+  新出现的黑话、Emoji 组合、上下文暗示
+  -&gt; RoBERTa + FGM 对抗训练提升鲁棒性
+
+L3 深度隐晦（5%）：需要 LLM 理解
+  "那一夜的月色很美"（言情语境下可能是暗示）
+  -&gt; Qwen3Guard 读上下文综合判断
+</code></pre>
+<hr/>
+<h2>二、文本归一化管道（Normalization Pipeline）</h2>
+<h3>2.1 完整处理流程</h3>
+<pre><code>原文
+  |
+  v  Step 1: 去 HTML 标签
+  v  Step 2: 去零宽字符（\u200b \u200c \u200d \ufeff）
+  v  Step 3: 全角 -&gt; 半角转换
+  v  Step 4: 繁体 -&gt; 简体转换（OpenCC）
+  v  Step 5: 去干扰符号（★、·、空格插入等）
+  v  Step 6: 谐音字映射（拼音还原）
+  v  Step 7: 数字替代还原
+  v  Step 8: Emoji 语义化（映射为文字描述）
+  v  Step 9: 统一小写
+  |
+  v
+标准化文本 -&gt; 送入关键词匹配/模型推理
+</code></pre>
+<h3>2.2 Python 实现</h3>
+<pre><code class="language-python">import re
+
+class TextNormalizer:
+    """文本标准化：对抗谐音字、火星文、特殊符号等变体"""
+
+    # 谐音字映射表（核心！需持续维护）
+    HOMOPHONE_MAP = {
+        "薇": "微", "威": "微", "韦": "微",
+        "信": "信", "芯": "信",
+        "瑟": "色", "涩": "色",
+        "晴": "情", "清": "情", "请": "情",
+        "佳": "加", "架": "加",
+        "裙": "群", "羣": "群",
+    }
+
+    # Emoji 语义映射表
+    EMOJI_MAP = {
+        "\U0001F351": "桃子",  # 可能暗示
+        "\U0001F346": "茄子",  # 可能暗示
+        "\U0001F4A6": "水滴",  # 可能暗示
+        "\U0001F525": "火热",
+        "\U0001F4B0": "金钱",  # 可能涉及交易
+    }
+
+    def normalize(self, text: str) -&gt; str:
+        """完整归一化管道"""
+        # Step 1: 去 HTML
+        text = re.sub(r'&lt;[^&gt;]+&gt;', '', text)
+
+        # Step 2: 去零宽字符
+        text = re.sub(r'[\u200b\u200c\u200d\ufeff]', '', text)
+
+        # Step 3: 全角 -&gt; 半角
+        text = self._full2half(text)
+
+        # Step 4: 繁简转换（需安装 opencc-python-reimplemented）
+        # text = opencc.OpenCC('t2s').convert(text)
+
+        # Step 5: 去干扰符号
+        text = re.sub(r'[★☆♠♣♥♦○●◇◆□■△▲▽▼※]', '', text)
+        text = re.sub(r'(?&lt;=\w)[.\s·]{1,3}(?=\w)', '', text)  # 去字间插入的符号
+
+        # Step 6: 谐音字映射
+        for char, replacement in self.HOMOPHONE_MAP.items():
+            text = text.replace(char, replacement)
+
+        # Step 7: 数字替代还原
+        text = text.replace('0', 'o').replace('1', 'l')  # 简化示例
+
+        # Step 8: Emoji 语义化
+        for emoji, meaning in self.EMOJI_MAP.items():
+            text = text.replace(emoji, f'[{meaning}]')
+
+        # Step 9: 统一小写
+        return text.lower().strip()
+
+    def _full2half(self, text: str) -&gt; str:
+        """全角转半角"""
+        result = []
+        for char in text:
+            code = ord(char)
+            if 0xFF01 &lt;= code &lt;= 0xFF5E:
+                result.append(chr(code - 0xFEE0))
+            elif code == 0x3000:
+                result.append(' ')
+            else:
+                result.append(char)
+        return ''.join(result)
+</code></pre>
+<hr/>
+<h2>三、关键词匹配与白名单机制</h2>
+<h3>3.1 三级关键词库</h3>
+<pre><code class="language-python">class KeywordFilter:
+    """三级关键词过滤"""
+
+    def __init__(self):
+        self.hard_block_words = [...]   # 一级：直接拦截（零容忍）
+        self.high_risk_words = [...]     # 二级：提升风险分（需模型复核）
+        self.suspicious_words = [...]    # 三级：轻微提升风险（辅助信号）
+
+    def filter(self, text: str) -&gt; FilterResult:
+        # 先归一化
+        normalized = self._normalize(text)
+
+        # 一级关键词：直接拦截
+        hard_hits = self._match_keywords(normalized, self.hard_block_words)
+        if hard_hits:
+            return FilterResult(action="block", details=hard_hits)
+
+        # 二级关键词：提升风险分
+        high_hits = self._match_keywords(normalized, self.high_risk_words)
+
+        # 正则匹配（引流检测）
+        regex_hits = self._match_regex(normalized)
+
+        # 三级关键词：轻微提升
+        suspicious_hits = self._match_keywords(normalized, self.suspicious_words)
+
+        # 计算风险增量
+        risk_delta = (len(high_hits) * 30 +
+                      len(regex_hits) * 20 +
+                      len(suspicious_hits) * 10)
+
+        return FilterResult(action="continue", risk_delta=min(risk_delta, 80))
+</code></pre>
+<h3>3.2 白名单上下文机制</h3>
+<p>白名单解决"杀毒软件"被"杀"字命中的问题：</p>
+<pre><code class="language-python"># 每条关键词规则支持白名单上下文
+keyword_rules = {
+    "杀": {
+        "level": "high_risk",
+        "whitelist_context": ["杀毒", "杀价", "杀青", "自相残杀", "杀手锏"]
+    },
+    "毒": {
+        "level": "suspicious",
+        "whitelist_context": ["杀毒", "消毒", "解毒", "病毒"]
+    }
+}
+
+def match_with_whitelist(text, keyword, rule):
+    """匹配关键词时检查白名单上下文"""
+    pos = text.find(keyword)
+    if pos == -1:
+        return False
+    # 取关键词周围 +-5 个字符
+    context = text[max(0, pos-5):pos+len(keyword)+5]
+    # 检查白名单
+    for wl_word in rule.get("whitelist_context", []):
+        if wl_word in context:
+            return False  # 命中白名单，跳过
+    return True  # 确认命中
+</code></pre>
+<hr/>
+<h2>四、对抗训练（FGM）</h2>
+<h3>4.1 为什么需要对抗训练</h3>
+<p>用户绕过审核时，修改的是文字但语义不变。FGM 在训练时模拟这种"微小扰动"：</p>
+<pre><code>1. 正常输入"加V看完整版" -&gt; 计算 Loss
+2. 在词向量上加微小扰动（模拟"加 V"、"加v"等变形）
+3. 扰动后再算一次 Loss -&gt; 用这个 Loss 更新模型
+4. 恢复扰动，进入下一条
+</code></pre>
+<h3>4.2 FGM 实现</h3>
+<pre><code class="language-python">class FGM:
+    """对抗训练：模拟暗语变形攻击"""
+
+    def __init__(self, model, epsilon=1.0):
+        self.model = model
+        self.epsilon = epsilon
+        self.backup = {}
+
+    def attack(self, emb_name='word_embeddings'):
+        """在 Embedding 层加扰动"""
+        for name, param in self.model.named_parameters():
+            if param.requires_grad and emb_name in name:
+                self.backup[name] = param.data.clone()
+                norm = torch.norm(param.grad)
+                if norm != 0:
+                    r_at = self.epsilon * param.grad / norm
+                    param.data.add_(r_at)
+
+    def restore(self, emb_name='word_embeddings'):
+        """恢复原始 Embedding"""
+        for name, param in self.model.named_parameters():
+            if param.requires_grad and emb_name in name:
+                param.data = self.backup[name]
+        self.backup = {}
+</code></pre>
+<h3>4.3 审核场景注意事项</h3>
+<ul>
+<li><strong>只短文本需要 FGM</strong>：短文本中暗语密度高，对抗变体是主要威胁</li>
+<li><strong>长文本不需要</strong>：长文本中暗语密度低，上下文足以辅助判断</li>
+<li><strong>epsilon=1.0</strong>：扰动幅度经验好值，过大会导致训练不稳定</li>
+</ul>
+<hr/>
+<h2>五、黑话增强数据</h2>
+<h3>5.1 黑话变体库</h3>
+<pre><code class="language-python">dark_variants = {
+    "微信": ["V", "vx", "薇", "威信", "薇信", "微心", "v信"],
+    "加我": ["+我", "加我", "佳我", "架我"],
+    "QQ":   ["qq", "Q Q", "扣扣", "q扣"],
+    "群":   ["qun", "裙", "羣"],
+    "色情": ["瑟清", "se qing", "色★情", "涩晴"],
+    "赌博": ["du bo", "堵薄", "赌★博"],
+}
+
+def augment_dark_language(text, label):
+    """用黑话变体扩充训练数据"""
+    augmented = []
+    for original, variants in dark_variants.items():
+        if original in text:
+            for variant in variants:
+                augmented.append({
+                    "text": text.replace(original, variant),
+                    "label": label
+                })
+    return augmented
+</code></pre>
+<h3>5.2 增强效果</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">原始数据量</th>
+<th style="text-align:left">增强后数据量</th>
+<th style="text-align:left">对抗检测提升</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">不增强</td>
+<td style="text-align:left">15 万条</td>
+<td style="text-align:left">15 万条</td>
+<td style="text-align:left">基线</td>
+</tr>
+<tr>
+<td style="text-align:left">黑话变体增强</td>
+<td style="text-align:left">15 万条</td>
+<td style="text-align:left">~20 万条</td>
+<td style="text-align:left">对抗检测 +15-20%</td>
+</tr>
+<tr>
+<td style="text-align:left">黑话 + FGM</td>
+<td style="text-align:left">15 万条</td>
+<td style="text-align:left">~20 万条</td>
+<td style="text-align:left">对抗检测 +25-30%</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>六、词库分级管理</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">层级</th>
+<th style="text-align:left">名称</th>
+<th style="text-align:left">管理方</th>
+<th style="text-align:left">更新频率</th>
+<th style="text-align:left">审批流程</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">L1</td>
+<td style="text-align:left">国家级词库</td>
+<td style="text-align:left">监管机构下发</td>
+<td style="text-align:left">不定期</td>
+<td style="text-align:left">直接执行</td>
+</tr>
+<tr>
+<td style="text-align:left">L2</td>
+<td style="text-align:left">行业级词库</td>
+<td style="text-align:left">合规运营组</td>
+<td style="text-align:left">周级</td>
+<td style="text-align:left">法务审核确认</td>
+</tr>
+<tr>
+<td style="text-align:left">L3</td>
+<td style="text-align:left">业务级词库</td>
+<td style="text-align:left">各业务线</td>
+<td style="text-align:left">日级</td>
+<td style="text-align:left">运营可调整</td>
+</tr>
+<tr>
+<td style="text-align:left">L4</td>
+<td style="text-align:left">热点临时词库</td>
+<td style="text-align:left">值班合规</td>
+<td style="text-align:left">实时</td>
+<td style="text-align:left">即时生效，事后复核</td>
+</tr>
+</tbody>
+</table>
+<p><strong>词库管理要求</strong>：</p>
+<ul>
+<li><strong>版本管理</strong>：每次更新记录操作者、时间、变更内容</li>
+<li><strong>审计日志</strong>：方便追溯"为什么这条内容被拦截"</li>
+<li><strong>双缓冲热更新</strong>：增量构建新 AC 自动机 -&gt; 原子切换，不中断服务</li>
+<li><strong>白名单审核</strong>：白名单变更需合规确认（防止放行真违规）</li>
+</ul>
+<hr/>
+<h2>七、新型对抗手段主动挖掘</h2>
+<h3>7.1 LLM 生成对抗样本</h3>
+<pre><code class="language-python">def generate_adversarial_samples(original_text, model="qwen3:8b"):
+    """用 LLM 生成对抗变体，测试当前模型薄弱点"""
+    prompt = f"""
+    请将以下违规文本改写成 5 种绕过审核的变体，使用以下手段：
+    1. 谐音替换
+    2. 符号插入
+    3. 表情隐喻
+    4. 拆分表达
+    5. 委婉暗示
+
+    原文：{original_text}
+    """
+    # 调用 LLM 生成变体
+    # 对每个变体测试当前审核模型是否能检出
+    # 未检出的 -&gt; 加入训练集
+</code></pre>
+<h3>7.2 合规约束</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据类型</th>
+<th style="text-align:left">生成量限制</th>
+<th style="text-align:left">存储要求</th>
+<th style="text-align:left">审批流程</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">涉政对抗样本</td>
+<td style="text-align:left">月 &lt;= 500 条</td>
+<td style="text-align:left">加密隔离沙箱</td>
+<td style="text-align:left">三级审批（算法-&gt;合规-&gt;法务）</td>
+</tr>
+<tr>
+<td style="text-align:left">涉黄/低俗样本</td>
+<td style="text-align:left">月 &lt;= 5000 条</td>
+<td style="text-align:left">RBAC 权限控制</td>
+<td style="text-align:left">二级审批（算法-&gt;合规）</td>
+</tr>
+<tr>
+<td style="text-align:left">广告引流样本</td>
+<td style="text-align:left">不限</td>
+<td style="text-align:left">常规存储</td>
+<td style="text-align:left">无需审批</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>纯规则永远滞后于用户创造力</strong> -- 需要语义模型兜底</li>
+<li><strong>文本归一化是第一道防线</strong> -- 谐音/火星文/Emoji/零宽字符全部在关键词匹配前处理</li>
+<li><strong>白名单防误伤</strong> -- 每条关键词规则支持上下文白名单（"杀毒软件"不拦截）</li>
+<li><strong>FGM 对抗训练只用于短文本</strong> -- 长文本上下文足以辅助判断</li>
+<li><strong>黑话增强 + FGM 组合</strong> -- 对抗检测提升 25-30%</li>
+<li><strong>词库四级分级管理</strong> -- 国家级/行业级/业务级/热点临时词库</li>
+<li><strong>主动挖掘新型对抗</strong> -- 定期用 LLM 生成变体测试薄弱点</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> -- 对抗检测分布在前两层（关键词层+规则层）</li>
+<li><a href="#/wiki-audit-agent-framework">audit-agent-framework</a> -- Java 框架中的 KeywordRule.normalize</li>
+<li><a href="#/wiki-audit-llm-integration">audit-llm-integration</a> -- 第三层 LLM 处理深度隐晦表达</li>
+<li><a href="#/wiki-data-augmentation-techniques">data-augmentation-techniques</a> -- 8 大数据增强技术（含黑话变体增强）</li>
+<li><a href="#/wiki-data-preprocessing">data-preprocessing</a> -- 数据预处理流程（含文本归一化）</li>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> -- RoBERTa + FGM 对抗训练</li>
+<li><a href="#/wiki-ai-prompt-detection-finetune">ai-prompt-detection-finetune</a> -- AI 生成内容检测</li>
+</ul>
+<h2>来源</h2>
+
+<ul>
+<li><a href="#/wiki-sensitive-word-engineering">sensitive-word-engineering</a></li>
+</ul>

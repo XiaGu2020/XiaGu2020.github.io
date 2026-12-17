@@ -1,0 +1,32 @@
+{
+  "id": "w07",
+  "kind": "week",
+  "title": "被裁在下一页的半条规定",
+  "group": "检索与规则",
+  "num": "W07",
+  "desc": "02.12 – 02.18　版本管理、切块与检索单元",
+  "links": [
+    "b3-23",
+    "b3-27",
+    "wiki-rag-engineering",
+    "wiki-embedding-models-comparison",
+    "lab-b05",
+    "b1-03",
+    "b3-28"
+  ],
+  "order": 246
+}
+---
+<div class="eyebrow">版本管理、切块与检索单元</div><div class="story"><p>小满把规章剪成一摞小纸条。第一张写着“面向读者的预约邀请须送审”，第二张写着“但已经核验的站内卡片除外”。柜员每次只取第一张，办得又快又错。</p><p>她把两张纸钉回同一个条款下，又在背面添了生效日。下一次查旧案时，柜员终于知道，今天生效的例外不能拿去改写昨天的记录。</p></div><div class="concept"><h3><i>01</i>先把哪一刻固定下来？</h3><p>课程用模拟政策。R1 在 2 月 15 日之前有效，公开预约邀请转人工。R2 从当天起生效，新增“绑定已核验站内卡片”例外。各自采用左闭右开的有效区间。历史回放按事件发生日，按新规重评则另起一次实验。</p></div><div class="concept"><h3><i>02</i>切块的边界在哪里？</h3><p>先按篇、节、条保留结构，再按长度切分。每块带 rule_id、version、parent_id、起止位置和可见范围。标题能帮助理解，但只有标题而没有事实的块不应当作充分证据。遇到例外和否定优先回取整条。</p></div><div class="concept"><h3><i>03</i>向量到底表示什么？</h3><p>编码器把问题与条款分别变成向量。余弦相似度比较方向，向量归一化后可用内积计算。两套模型即使输出维度相同，坐标系也可能不同。重建索引时同时记录模型、切块策略与原文摘要。</p></div><div class="concept"><h3><i>04</i>如何把检索和生成拆开？</h3><p>先让检索返回版本正确、范围可见的候选，再把证据交给回答模型。对每一次误判保存查询、候选、最终上下文和引用位置。给模型直接提供正确条款重答一次，可以帮助区分查找与理解。</p></div><div class="calc" id="calc7"><div class="eyebrow">跟着算一遍</div><h4>2 月 14 日查 R1，2 月 15 日查 R2。两天的文案相同，核验字段都为真，期望由转人工变为放行</h4><p>把同一批次再运行一次，唯一变化为核验字段缺失，R2 便不再满足例外。本课设为转人工。文本中自称“已核验”不能代替外部状态。</p></div><details class="qa"><summary><small>反例</small><span>给每个块多加 50 个重叠词能保证例外完整吗？</span></summary><p>不能。例外可能跨过更大的段落或引用另一条。先测证据是否齐全，再比较重叠造成的额外索引量和重复候选。</p></details><div class="labbox" id="lab7"><div class="eyebrow">动手练习　/　W07</div><h4>带来源和有效期的最小条款库</h4><p>手写两版规则与四个查询，覆盖生效前、当天、已核验和状态缺失。标注每条必须出现的证据范围。</p><p><b>选做</b>　比较整条检索与子块命中后回取父条款。保留相同查询和预算，统计完整证据命中数。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W07.py　/　标准库 · 离线</b><pre><code>from datetime import date
+cut = date(2027, 2, 15)
+def replay(day, verified):
+    policy = "R2" if day &gt;= cut else "R1"
+    # 本组输入都带有公开的预约邀请
+    ok = policy == "R2" and verified is True
+    return policy, ("放行" if ok else "复核")
+for day in (date(2027, 2, 14), cut):
+    for status in (True, None):
+        print(day, status, *replay(day, status))</code></pre><div class="result"><b>样例输出</b><pre>2027-02-14 True R1 复核
+2027-02-14 None R1 复核
+2027-02-15 True R2 放行
+2027-02-15 None R2 复核</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol2-ch1"><summary><small>检索链路</small><span>怎样用一个问题定位链路中的首处错误？</span></summary><p>保存标准条款 ID 和它必须包含的文字。依次核对入库文本、候选集、排位、最终提示和答案引用。最先丢失的那一项决定先修复哪一段。</p></details><details class="qa sideq" id="vol2-ch2"><summary><small>切块策略</small><span>长 1,000 个位置，块长 300、重叠 50，需要几块？</span></summary><p>起点为 0、250、500、750，共四块。末块只到原文末尾。实际索引共 1,150 个位置，额外 150 来自重复区。遇到结构边界时再检查例外是否完整。</p></details><details class="qa sideq" id="vol2-ch3"><summary><small>嵌入选型</small><span>更换向量模型需要重建什么？</span></summary><p>重新编码语料和查询，记录分词、池化、归一化和版本。旧索引留作对照。相同维度只保证数值形状兼容，不能保证相同近邻关系。</p></details><div class="heading" id="test7"><h3>周四验收</h3></div><p style="padding-bottom:13px">生效边界前后只返回当时有效的版本；主句、例外和同一出处一起出现。</p><details class="qa defense"><summary><small>答辩 1</small><span>为什么不把整本手册直接塞给模型？</span></summary><p>作为小规模基线完全可以。与检索方案比较相同问集的证据完整性、错误类型、延迟和成本，再决定是否增加系统复杂度。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>重建索引时最怕缺哪一项？</span></summary><p>旧文档与新向量混用却无法辨认。版本应同时指向文档快照、编码器、切块配置和索引。切换前用固定查询核对。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-23">23 检索增强生成</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-27">27 选择性状态空间</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-rag-engineering">RAG 检索增强生成工程实战 ↗</a>　·　<a href="#/wiki-embedding-models-comparison">Embedding 模型选型与对比 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-b05">B05 降维与聚类 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2005.11401" rel="noopener noreferrer" target="_blank">RAG · 检索与生成 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W07</div><h4 style="margin:.6em 0">可追溯的条款库</h4><details class="qa"><summary>刚收到一份写着下月生效的新规，今天的请求按哪版判断？</summary><p>分别记录接收、生效与业务发生时间，按适用时点匹配。再查撤销和替代关系。</p></details><p>第 8 周用条款编号做召回金标准。</p><p class="read"><a href="#/b1-03/read-03">第一季 03　没有盖章的那一页 ↗</a>　<a href="#/b3-28">译馆 28　外部记忆与时间更新 ↗</a></p></div>

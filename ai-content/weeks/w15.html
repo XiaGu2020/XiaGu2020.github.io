@@ -1,0 +1,27 @@
+{
+  "id": "w15",
+  "kind": "week",
+  "title": "第一行迟迟没有出现",
+  "group": "推理与部署",
+  "num": "W15",
+  "desc": "04.09 – 04.15　首字延迟、生成速度与 KV 缓存",
+  "links": [
+    "b3-42",
+    "b3-46",
+    "wiki-attention-variants",
+    "wiki-observability-llm-systems",
+    "b1-02"
+  ],
+  "order": 254
+}
+---
+<div class="eyebrow">首字延迟、生成速度与 KV 缓存</div><div class="story"><p>老板说译馆每秒能写五十个字。小满等了三秒，才看到第一个字浮出来。她指着钟问：“你说的那一秒，从什么时候开始？”</p><p>账房把一只钟换成了三只。一只从投递走到第一个字，一只记录后面每个字的间隔，还有一只直到整间屋子的工作全部结束才停下来。</p></div><div class="concept"><h3><i>01</i>首字延迟包含哪些时间？</h3><p>在客户端记录发送、收到首个有效输出和收到最后一个有效输出的时刻。TTFT 可能包含排队、网络、预填充与第一次生成。连接握手或空事件不算有效输出。服务端计时另列，避免两套时钟直接相减。</p></div><div class="concept"><h3><i>02</i>平均生成时间的分母是什么？</h3><p>收到 n 个输出 token，首个到末个只有 n−1 段间隔。单条请求 TPOT＝(末时刻−首时刻)/(n−1)。只有一个 token 时该量无定义。分片可能一次带多个 token，应注明测得的是分片还是 token。</p></div><div class="concept"><h3><i>03</i>为什么缓存键和值？</h3><p>在因果解码中，新位置会查询以前各层留下的键和值。复用它们可以省去部分重复计算，但仍要读取历史缓存。普通稠密 KV 估算需要层数、KV 头数、头维度、上下文长度、元素字节数和序列数。</p></div><div class="concept"><h3><i>04</i>减少缓存就能同比提速吗？</h3><p>GQA 让多个查询头共享一组键值头，MQA 进一步共享到一组。压缩潜在表示的架构要按实际缓存形状另算。显存变少后，等待也可能主要来自排队、算子或网络，不能把容量比当速度比。</p></div><div class="calc" id="calc15"><div class="eyebrow">跟着算一遍</div><h4>2 × 32 层 × 8 个 KV 头 × 128 维 × 4,096 个位置 × 2 字节＝536,870,912 字节＝512 MiB</h4><p>第一项 2 代表 K 和 V。只有一条序列，未计权重、临时空间和分配碎片。把 KV 头降到 2，保持其他量不变，理论值为 128 MiB。</p></div><details class="qa"><summary><small>反例</small><span>5 个 token 从第一个到最后一个共 80 毫秒，平均每步是 16 毫秒吗？</span></summary><p>4 段间隔，平均 20 毫秒。若起点改为请求发出，算出的量还混入首字等待。</p></details><div class="labbox" id="lab15"><div class="eyebrow">动手练习　/　W15</div><h4>一份延迟分解和显存预算</h4><p>手写一条完整请求的三个时间戳，用 1 个和 5 个输出分别试算，再按两档 KV 头数估缓存。</p><p><b>选做</b>　若有本地推理环境，保留硬件、精度、预热次数、并发、长度和版本。不能从理论字节数推断实测延迟。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W15.py　/　标准库 · 离线</b><pre><code>def mib(kv_heads, seq=4096):
+    return 2 * 32 * kv_heads * 128 * seq * 2 / 2**20
+print(mib(8), mib(2), "MiB")
+for timestamps in [[120], [120,140,155,175,200]]:
+    n = len(timestamps)
+    tpot = ((timestamps[-1]-timestamps[0])/(n-1)
+            if n &gt; 1 else None)
+    print("首字", timestamps[0], "平均间隔", tpot)</code></pre><div class="result"><b>样例输出</b><pre>512.0 128.0 MiB
+首字 120 平均间隔 None
+首字 120 平均间隔 20.0</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol4-ch1"><summary><small>预填充与解码</small><span>相同总长度的两条请求为什么延迟不同？</span></summary><p>长输入短输出主要消耗预填充，短输入长输出需要更多逐步解码。对照实验分别固定输入和输出，比较首字时间与后续间隔。</p></details><details class="qa sideq" id="vol4-ch2"><summary><small>性能统计</small><span>平均每个请求的生成速度能代替整机吞吐吗？</span></summary><p>不能。并行请求的时间互相重叠，整机吞吐用同一窗口的总生成量除以窗口时长。单请求速度则按各自有效时段计算，并注明是否包含首字。</p></details><details class="qa sideq" id="vol4-ch3"><summary><small>缓存预算</small><span>有 10 GiB 空闲，能承载多少条每条 512 MiB 的序列？</span></summary><p>纯容量上限为 20 条。分配碎片、保留区和后续生成增长都会压低可承载量。以实测峰值和操作余量决定并发，不能把 20 当作承诺。</p></details><div class="heading" id="test15"><h3>周四验收</h3></div><p style="padding-bottom:13px">从时间戳计算 TTFT、TPOT，按 KV 头数和元素字节数复算显存。</p><details class="qa defense"><summary><small>答辩 1</small><span>为什么整机吞吐变高，单个读者仍会觉得更慢？</span></summary><p>更大的批次可能让硬件更忙，却延长排队与轮转等待。对照相同到达流量下的首字和生成间隔分布。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>要看长文归纳慢在哪里，先改哪个变量？</span></summary><p>固定输出和并发，只改变输入长度。记录排队和首字时间，再固定输入、增加输出长度，分别观察两个阶段。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-42">42 KV Cache</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-46">46 键值压缩</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-attention-variants">注意力效率优化 ↗</a>　·　<a href="#/wiki-observability-llm-systems">模型服务观测 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2305.13245" rel="noopener noreferrer" target="_blank">GQA · 键值共享 ↗</a>　·　<a href="https://arxiv.org/abs/2309.06180" rel="noopener noreferrer" target="_blank">PagedAttention · 缓存管理 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W15</div><h4 style="margin:.6em 0">时延和 KV 预算</h4><details class="qa"><summary>两个模型的参数量不同，理论 KV 缓存一定不同吗？</summary><p>还取决于层数、位置、KV 头数、头维和精度。按相同单位重算，并把权重与临时张量分项记录。</p></details><p>作为第 16 周分页估算的连续存储基线。</p><p class="read"><a href="#/b1-02/read-02">第一季 02　一间只收纸条的工场 ↗</a>　<a href="#/b3-42">译馆 42　因果解码、KV Cache 与 GQA ↗</a></p></div>

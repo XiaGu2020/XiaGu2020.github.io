@@ -1,0 +1,759 @@
+{
+  "id": "wiki-ccbp-overview",
+  "kind": "wiki",
+  "title": "Claude Code 社区实践目录",
+  "group": "B Claude Code 工程案例",
+  "slug": "ccbp-overview",
+  "desc": "按本地归档版本查工作流、配置和示例。",
+  "tags": "Claude-Code 最佳实践 字典",
+  "links": [
+    "wiki-ccbp-orchestration-workflow",
+    "wiki-ccbp-tips-82",
+    "wiki-ccbp-2026-features",
+    "wiki-claude-code-best-practices",
+    "wiki-claude-code-extension-system",
+    "wiki-everything-claude-code",
+    "wiki-claude-code-overview",
+    "wiki-mcp-protocol",
+    "wiki-memory-system-design"
+  ],
+  "order": 442
+}
+---
+<h2>概述</h2>
+<p><strong>shanraisshan/claude-code-best-practice</strong>（巴基斯坦第二高 ⭐ 仓库）是 2026 年最完整的 Claude Code 实战字典，由 Claude Code 自身持续维护（badge 实时显示版本号），口号 <strong>"from vibe coding to agentic engineering — practice makes claude perfect"</strong>。一站式覆盖 <strong>12 大概念定义 + 25+ Hot 新特性 + 11 大开源 Workflow 矩阵 + 82 条社区 Tips + 12 篇深度 Reports + 5 篇 Implementation 实操示例 + 完整 Orchestration Workflow Demo</strong>。</p>
+<blockquote>
+<p><strong>本质</strong>：本库已有的 <a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a>（69 条 Anthropic 原版）+ <a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a>（八大机制）+ <a href="#/wiki-everything-claude-code">everything-claude-code</a>（115k⭐增强系统）三者的"中间层"——把"原版规范"和"社区扩展"用一份<strong>实时更新的字典</strong>串起来。</p>
+</blockquote>
+<hr/>
+<h2>1. 仓库基本信息</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GitHub</strong></td>
+<td>https://github.com/shanraisshan/claude-code-best-practice</td>
+</tr>
+<tr>
+<td><strong>本库路径</strong></td>
+<td>raw/claude-code-best-practice-shanraisshan/</td>
+</tr>
+<tr>
+<td><strong>拉取日期</strong></td>
+<td>2026-04-29</td>
+</tr>
+<tr>
+<td><strong>维护者</strong></td>
+<td>shanraisshan（巴基斯坦）</td>
+</tr>
+<tr>
+<td><strong>维护方式</strong></td>
+<td><strong>由 Claude Code 自身实时更新</strong>（badge 显示 Claude Code v2.1.121）</td>
+</tr>
+<tr>
+<td><strong>License</strong></td>
+<td>MIT</td>
+</tr>
+<tr>
+<td><strong>状态</strong></td>
+<td>巴基斯坦 2nd Most Starred / GitHub Trending #1 of the Day</td>
+</tr>
+<tr>
+<td><strong>Slogan</strong></td>
+<td>from vibe coding to agentic engineering</td>
+</tr>
+<tr>
+<td><strong>核心数据</strong></td>
+<td>README.md（518 行字典） + 64 篇 .md + 126 张 png + 49 张 svg</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 仓库 8 大目录</h2>
+<pre><code>claude-code-best-practice/
+├── README.md (518 行 — 全资源字典)
+├── CLAUDE.md (126 行 — 仓库本身的 Claude 规则)
+├── .claude/
+│   ├── agents/      Subagent 实例 (weather-agent)
+│   ├── commands/    Command 实例 (/weather-orchestrator)
+│   └── skills/      Skill 实例 (weather-fetcher / weather-svg-creator)
+├── best-practice/   8 篇官方功能最佳实践
+├── orchestration-workflow/  Command→Agent→Skill 完整 Demo
+├── implementation/  5 篇实操示例
+├── reports/         12 篇深度技术报告
+├── tips/            9 篇 Boris/Thariq/Cat 社区 Tips 整理
+├── tutorial/        Day 0/1 入门教程
+├── presentation/    技术分享 PPT/SVG
+└── videos/          演讲文字稿
+</code></pre>
+<hr/>
+<h2>3. 概念字典（12 大核心概念）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>概念</th>
+<th>路径</th>
+<th>一句话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Subagents</strong> A</td>
+<td><code>.claude/agents/&lt;name&gt;.md</code></td>
+<td>独立隔离上下文的自治演员，自带工具/权限/模型/记忆</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Commands</strong> C</td>
+<td><code>.claude/commands/&lt;name&gt;.md</code></td>
+<td>注入到现有上下文的 prompt 模板</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Skills</strong> S</td>
+<td><code>.claude/skills/&lt;name&gt;/SKILL.md</code></td>
+<td>注入到现有上下文，可配置/预加载/自动发现 + 上下文 fork + 渐进披露</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Workflows</strong></td>
+<td><code>.claude/commands/&lt;orch&gt;.md</code></td>
+<td>多步任务的编排模式</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Hooks</strong></td>
+<td><code>.claude/hooks/</code></td>
+<td>在事件上跑的脚本/HTTP/MCP/prompt/agent，可改写工具输出</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>MCP Servers</strong></td>
+<td><code>.mcp.json</code></td>
+<td>Model Context Protocol 连接外部工具/DB/API</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>Plugins</strong></td>
+<td>distributable</td>
+<td>Skill+Subagent+Hook+MCP+LSP 打包分发</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>Settings</strong></td>
+<td><code>.claude/settings.json</code></td>
+<td>层级配置（权限/模型/输出风格/沙箱/快捷键）</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>Status Line</strong></td>
+<td><code>.claude/settings.json</code></td>
+<td>状态栏（context/model/cost/session）</td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>Memory</strong></td>
+<td><code>CLAUDE.md</code> + <code>.claude/rules/</code></td>
+<td>持久上下文 + <code>@path</code> 导入 + 自动 Memory</td>
+</tr>
+<tr>
+<td>11</td>
+<td><strong>Checkpointing</strong></td>
+<td>自动 git-based</td>
+<td>文件编辑追踪 + Esc Esc / <code>/rewind</code> 回溯</td>
+</tr>
+<tr>
+<td>12</td>
+<td><strong>CLI Startup Flags</strong></td>
+<td><code>claude [flags]</code></td>
+<td>启动选项 + 子命令 + 环境变量</td>
+</tr>
+</tbody>
+</table>
+<p>→ <strong>Subagent / Command / Skill</strong> 三者形成<strong>编排基础</strong>（详见 <a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a>）</p>
+<hr/>
+<h2>4. 11 大开源 Workflow 矩阵（最具引用价值）</h2>
+<blockquote>
+<p>所有 Workflow 都收敛到同一架构：<strong>Research → Plan → Execute → Review → Ship</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Workflow</th>
+<th>★</th>
+<th>核心步骤</th>
+<th>A/C/S</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Superpowers</strong> (obra)</td>
+<td>171k</td>
+<td>brainstorming → worktrees → plans → subagent-dev → TDD → review → finishing</td>
+<td>5/3/14</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Everything Claude Code</strong> (affaan-m)</td>
+<td>169k</td>
+<td>/ecc:plan → /tdd → /code-review → /security-scan → /e2e → merge</td>
+<td>48/143/230</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Spec Kit</strong> (github)</td>
+<td>92k</td>
+<td>constitution → clarify → specify → plan → tasks → implement</td>
+<td>0/9+/0</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>gstack</strong></td>
+<td>86k</td>
+<td>office-hours → ceo/eng/design review → implement → review → qa → ship</td>
+<td>0/0/42</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Get Shit Done</strong></td>
+<td>58k</td>
+<td>new-project → discuss → plan → execute → verify → ship → milestone</td>
+<td>33/122/0</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>BMAD-METHOD</strong></td>
+<td>46k</td>
+<td>brief → PRD → architecture → epics → sprint → story → dev → review → retrospective</td>
+<td>0/0/40</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>OpenSpec</strong></td>
+<td>44k</td>
+<td>propose → apply → archive</td>
+<td>0/11/0</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>Matt Pocock Skills</strong></td>
+<td>36k</td>
+<td>grill → PRD → issues → triage → tdd → diagnose → architecture → zoom-out</td>
+<td>0/0/22</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>oh-my-claudecode</strong></td>
+<td>32k</td>
+<td>deep-interview → team plan/prd/exec/verify/fix → ralph → merge</td>
+<td>19/0/46</td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>Compound Engineering</strong></td>
+<td>16k</td>
+<td>ideate → brainstorm → plan → work → review → debug → optimize → compound</td>
+<td>51/4/37</td>
+</tr>
+<tr>
+<td>11</td>
+<td><strong>HumanLayer</strong></td>
+<td>11k</td>
+<td>create_plan → validate → implement → iterate → review → commit</td>
+<td>6/27/0</td>
+</tr>
+</tbody>
+</table>
+<h3>关键观察</h3>
+<ul>
+<li>所有方案都遵循 <strong>Plan → Execute → Review → Ship</strong> 主线，但拆分粒度差异大</li>
+<li><strong>Skill 模式</strong>（gstack/BMAD/Matt Pocock）vs <strong>Command 模式</strong>（OpenSpec/HumanLayer）vs <strong>Subagent 模式</strong>（Superpowers/Compound）</li>
+<li><strong>Everything Claude Code</strong> 是当前 A/C/S 数量最全的方案（48 agents + 143 commands + 230 skills）</li>
+</ul>
+<p>详见 <a href="#/wiki-everything-claude-code">everything-claude-code</a>。</p>
+<hr/>
+<h2>5. Hot Beta 特性（2026 年 4 月最新）</h2>
+<table>
+<thead>
+<tr>
+<th>特性</th>
+<th>路径</th>
+<th>价值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Routines</strong></td>
+<td><code>claude.ai/code/routines</code></td>
+<td>云端定时任务（机器关机也能跑）</td>
+</tr>
+<tr>
+<td><strong>Ultrareview</strong></td>
+<td><code>/ultrareview</code></td>
+<td>多 Agent 云端代码 review，每个发现独立沙箱验证</td>
+</tr>
+<tr>
+<td><strong>Devcontainers</strong></td>
+<td><code>.devcontainer/</code></td>
+<td>安全隔离 + 防火墙的开发容器</td>
+</tr>
+<tr>
+<td><strong>Channels</strong></td>
+<td><code>--channels</code></td>
+<td>Telegram/Discord/Webhook 推消息进会话</td>
+</tr>
+<tr>
+<td><strong>Ultraplan</strong></td>
+<td><code>/ultraplan</code></td>
+<td>云端起草计划，浏览器评审</td>
+</tr>
+<tr>
+<td><strong>No Flicker Mode</strong></td>
+<td><code>/tui fullscreen</code></td>
+<td>全屏稳定渲染 + 鼠标支持 + 应用内滚动</td>
+</tr>
+<tr>
+<td><strong>Auto Mode</strong></td>
+<td><code>--permission-mode auto</code></td>
+<td>后台分类器替代手工权限提示</td>
+</tr>
+<tr>
+<td><strong>Power-ups</strong></td>
+<td><code>/powerup</code></td>
+<td>互动课程教功能</td>
+</tr>
+<tr>
+<td><strong>Fast Mode</strong></td>
+<td><code>/fast</code></td>
+<td>2.5× 快的 Opus 4.6</td>
+</tr>
+<tr>
+<td><strong>Computer Use</strong></td>
+<td><code>computer-use</code> MCP</td>
+<td>Claude 控制屏幕（macOS）</td>
+</tr>
+<tr>
+<td><strong>Agent SDK</strong></td>
+<td><code>npm</code>/<code>pip</code></td>
+<td>把 Claude Code 当库用</td>
+</tr>
+<tr>
+<td><strong>Ralph Wiggum Loop</strong></td>
+<td>plugin</td>
+<td>长任务自治循环</td>
+</tr>
+<tr>
+<td><strong>Chrome</strong></td>
+<td><code>--chrome</code></td>
+<td>浏览器自动化</td>
+</tr>
+<tr>
+<td><strong>Slack</strong></td>
+<td><code>@Claude</code></td>
+<td>群聊里 @Claude 触发会话</td>
+</tr>
+<tr>
+<td><strong>Code Review</strong></td>
+<td>GitHub App</td>
+<td>多 Agent PR 分析</td>
+</tr>
+<tr>
+<td><strong>GitHub Actions</strong></td>
+<td><code>.github/workflows/</code></td>
+<td>CI/CD 中触发 PR review/issue triage</td>
+</tr>
+<tr>
+<td><strong>Remote Control</strong></td>
+<td><code>/rc</code></td>
+<td>任何设备继续本地会话</td>
+</tr>
+<tr>
+<td><strong>Agent Teams</strong></td>
+<td>env var</td>
+<td>多 Agent 并行同代码库 + 共享任务协调</td>
+</tr>
+<tr>
+<td><strong>Scheduled Tasks</strong></td>
+<td><code>/loop</code>, <code>/schedule</code></td>
+<td>三种 schedule 模式</td>
+</tr>
+<tr>
+<td><strong>Tasks</strong></td>
+<td><code>/tasks</code></td>
+<td>持久跨会话任务跟踪（替代 TodoWrite）</td>
+</tr>
+<tr>
+<td><strong>Voice Dictation</strong></td>
+<td><code>/voice</code></td>
+<td>推话即说，20 语言</td>
+</tr>
+<tr>
+<td><strong>Simplify &amp; Batch</strong></td>
+<td><code>/simplify</code>, <code>/batch</code></td>
+<td>内置代码质量 + 批量操作 skill</td>
+</tr>
+<tr>
+<td><strong>Git Worktrees</strong></td>
+<td><code>EnterWorktree</code></td>
+<td>隔离 git branch 并行开发</td>
+</tr>
+</tbody>
+</table>
+<p>详见 <a href="#/wiki-ccbp-2026-features">ccbp-2026-features</a>。</p>
+<hr/>
+<h2>6. 12 篇深度 Reports（research level）</h2>
+<table>
+<thead>
+<tr>
+<th>报告</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>claude-advanced-tool-use.md</code></td>
+<td>工具使用进阶</td>
+</tr>
+<tr>
+<td><code>claude-agent-command-skill.md</code></td>
+<td>A/C/S 三件套对比</td>
+</tr>
+<tr>
+<td><code>claude-agent-memory.md</code></td>
+<td>Auto Memory 深度分析</td>
+</tr>
+<tr>
+<td><code>claude-agent-sdk-vs-cli-system-prompts.md</code></td>
+<td>SDK vs CLI system prompt 差异</td>
+</tr>
+<tr>
+<td><code>claude-global-vs-project-settings.md</code></td>
+<td>全局 vs 项目设置 + Tasks 系统</td>
+</tr>
+<tr>
+<td><code>claude-in-chrome-v-chrome-devtools-mcp.md</code></td>
+<td>Chrome 插件 vs Chrome DevTools MCP 对比</td>
+</tr>
+<tr>
+<td><code>claude-skills-for-larger-mono-repos.md</code></td>
+<td>Skills 在大 Mono-repo 中的实践</td>
+</tr>
+<tr>
+<td><code>claude-spinner-verbs-and-tips.md</code></td>
+<td>Spinner 用词解析与 tips</td>
+</tr>
+<tr>
+<td><code>claude-usage-and-rate-limits.md</code></td>
+<td>用量与限流</td>
+</tr>
+<tr>
+<td><code>learning-journey-weather-reporter-redesign.md</code></td>
+<td>weather-reporter 重设计学习路径</td>
+</tr>
+<tr>
+<td><code>llm-day-to-day-degradation.md</code></td>
+<td>LLM 日常退化分析</td>
+</tr>
+<tr>
+<td><code>why-harness-is-important.md</code></td>
+<td>为什么 Harness 重要</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. 5 篇 Implementation 实操</h2>
+<table>
+<thead>
+<tr>
+<th>实操</th>
+<th>主题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>claude-subagents-implementation.md</code></td>
+<td>真实 Subagent 实例</td>
+</tr>
+<tr>
+<td><code>claude-commands-implementation.md</code></td>
+<td>真实 Command 实例</td>
+</tr>
+<tr>
+<td><code>claude-skills-implementation.md</code></td>
+<td>真实 Skill 实例</td>
+</tr>
+<tr>
+<td><code>claude-agent-teams-implementation.md</code></td>
+<td>Agent Teams 并行</td>
+</tr>
+<tr>
+<td><code>claude-scheduled-tasks-implementation.md</code></td>
+<td>Scheduled Tasks 实战</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. 8 篇 Best Practice 官方功能拆解</h2>
+<table>
+<thead>
+<tr>
+<th>功能</th>
+<th>行数</th>
+<th>关键</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>claude-settings.md</code></td>
+<td><strong>1125</strong> ⭐</td>
+<td>最长，涵盖完整 settings 规范</td>
+</tr>
+<tr>
+<td><code>claude-cli-startup-flags.md</code></td>
+<td>231</td>
+<td>启动选项与环境变量</td>
+</tr>
+<tr>
+<td><code>claude-mcp.md</code></td>
+<td>132</td>
+<td>MCP 配置</td>
+</tr>
+<tr>
+<td><code>claude-commands.md</code></td>
+<td>127</td>
+<td>Command 写作规范</td>
+</tr>
+<tr>
+<td><code>claude-memory.md</code></td>
+<td>121</td>
+<td>CLAUDE.md 与 .claude/rules</td>
+</tr>
+<tr>
+<td><code>claude-power-ups.md</code></td>
+<td>66</td>
+<td>互动课程</td>
+</tr>
+<tr>
+<td><code>claude-skills.md</code></td>
+<td>58</td>
+<td>Skill 规范</td>
+</tr>
+<tr>
+<td><code>claude-subagents.md</code></td>
+<td>56</td>
+<td>Subagent 规范</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 9 篇 Tips 时间序整理（Boris/Thariq/Cat）</h2>
+<table>
+<thead>
+<tr>
+<th>来源</th>
+<th>数量</th>
+<th>时间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Boris Cherny（Claude Code 创建者）</td>
+<td>13/10/12/2/15/2/6</td>
+<td>2026-01 ~ 2026-04 多次</td>
+</tr>
+<tr>
+<td>Thariq（Anthropic）</td>
+<td>Skills + Session Management</td>
+<td>2026-03 + 2026-04</td>
+</tr>
+<tr>
+<td>Cat Wu</td>
+<td>（博客零散）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Dex / 社区</td>
+<td>（MLOps Community 视频）</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>详见 <a href="#/wiki-ccbp-tips-82">ccbp-tips-82</a>。</p>
+<hr/>
+<h2>10. 与本知识库的整合</h2>
+<h3>10.1 横向对比</h3>
+<table>
+<thead>
+<tr>
+<th>资源</th>
+<th>视角</th>
+<th>体量</th>
+<th>本库对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>anthropics/claude-code-best-practice</code></td>
+<td>官方原版</td>
+<td>69 条</td>
+<td><a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a></td>
+</tr>
+<tr>
+<td><code>affaan-m/everything-claude-code</code></td>
+<td>社区增强 115k⭐</td>
+<td>48A/143C/230S</td>
+<td><a href="#/wiki-everything-claude-code">everything-claude-code</a></td>
+</tr>
+<tr>
+<td><strong><code>shanraisshan/claude-code-best-practice</code></strong></td>
+<td><strong>实时字典 + 矩阵</strong></td>
+<td>12 概念 + 11 workflows + 82 tips</td>
+<td><strong>本系列 4 篇</strong> ⭐</td>
+</tr>
+<tr>
+<td>Anthropic 源码深度分析</td>
+<td>内部架构</td>
+<td>11 篇 wiki</td>
+<td>附录 B</td>
+</tr>
+</tbody>
+</table>
+<p>→ 4 视角覆盖：<strong>官方规范 / 社区增强 / 实时字典 / 内部源码</strong> 全集齐。</p>
+<h3>10.2 横向价值</h3>
+<ul>
+<li>官方原版 → 学规范</li>
+<li>everything-claude-code → 装备库</li>
+<li><strong>shanraisshan → 选型 + 跟新 beta</strong></li>
+<li>Anthropic 内部源码 → 学架构原理</li>
+</ul>
+<h3>10.3 本次 ingest 新建 4 篇 Wiki</h3>
+<table>
+<thead>
+<tr>
+<th>页</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#/wiki-ccbp-overview">ccbp-overview</a></td>
+<td>本页（资源总览）</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a></td>
+<td>Command → Agent → Skill 编排架构深度</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ccbp-tips-82">ccbp-tips-82</a></td>
+<td>82 条 Boris/Thariq 社区 Tips 按 14 类汇总</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ccbp-2026-features">ccbp-2026-features</a></td>
+<td>2026.4 最新 25+ Beta 特性图谱</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>11. 与审核业务的关联</h2>
+<h3>11.1 直接借鉴</h3>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>审核业务套用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Command + Subagent + Skill 编排</strong></td>
+<td>审核 Agent 用同样 3 层架构</td>
+</tr>
+<tr>
+<td><strong>CLAUDE.md + .claude/rules/</strong></td>
+<td>审核工作流的 system rules 沉淀</td>
+</tr>
+<tr>
+<td><strong>MCP Servers</strong></td>
+<td>审核工具暴露给任意 Claude 客户端</td>
+</tr>
+<tr>
+<td><strong>Hooks</strong></td>
+<td>PostToolUse 改写工具输出 = 审核结果二次过滤</td>
+</tr>
+<tr>
+<td><strong>Plan → Execute → Review → Ship</strong></td>
+<td>审核 = "判定 → 执行 → 复核 → 通过"</td>
+</tr>
+<tr>
+<td><strong>Hierarchical Agents</strong></td>
+<td>审核 Agent → 复核 Agent → 仲裁 Agent</td>
+</tr>
+<tr>
+<td><strong>Auto Memory</strong></td>
+<td>作者画像自动累积</td>
+</tr>
+</tbody>
+</table>
+<h3>11.2 工作流借鉴</h3>
+<ul>
+<li><strong>Compound Engineering</strong>：审核每次迭代复利提升</li>
+<li><strong>HumanLayer</strong>：HITL 流程标准化</li>
+<li><strong>gstack</strong>：office-hours/ceo-review/qa/ship 阶段化</li>
+</ul>
+<hr/>
+<h2>12. 学习与使用建议</h2>
+<h3>阶段 1（1 天）：读 README + CLAUDE.md</h3>
+<p>浏览 12 大概念 + 25+ Hot 特性，知道 Claude Code 全貌。</p>
+<h3>阶段 2（1 周）：跑 orchestration-workflow Demo</h3>
+<ul>
+<li><code>claude /weather-orchestrator</code></li>
+<li>看 Command → Agent → Skill 三层是怎么协作的</li>
+<li>详见 <a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a></li>
+</ul>
+<h3>阶段 3（2 周）：读 12 篇 Reports</h3>
+<ul>
+<li>重点：claude-agent-command-skill.md / claude-agent-memory.md / claude-skills-for-larger-mono-repos.md / why-harness-is-important.md / llm-day-to-day-degradation.md</li>
+</ul>
+<h3>阶段 4（持续）：跟 Boris Tips</h3>
+<ul>
+<li>每周看作者更新的最新 tips（Boris 平均 1-2 周一波）</li>
+<li>详见 <a href="#/wiki-ccbp-tips-82">ccbp-tips-82</a></li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>shanraisshan = Claude Code 实时字典</strong>，由 Claude Code 自己维护</li>
+<li><strong>12 大概念 + 11 workflows + 82 tips + 12 reports + 5 implementations + 8 best practices</strong> = 全栈覆盖</li>
+<li><strong>Command → Agent → Skill 编排架构</strong>是 Claude Code 高级用法的核心</li>
+<li><strong>2026.4 25+ Beta 特性</strong>是当前最完整的"新功能跟新表"</li>
+<li><strong>本库与已有 3 个 Claude Code wiki 形成 4 视角立体覆盖</strong></li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a> — 编排架构深度</li>
+<li><a href="#/wiki-ccbp-tips-82">ccbp-tips-82</a> — 82 条 tips</li>
+<li><a href="#/wiki-ccbp-2026-features">ccbp-2026-features</a> — Hot Beta 特性图谱</li>
+<li><a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a> — Anthropic 原版 69 条</li>
+<li><a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a> — 八大机制</li>
+<li><a href="#/wiki-everything-claude-code">everything-claude-code</a> — 115k⭐ 社区增强</li>
+<li><a href="#/wiki-claude-code-overview">claude-code-overview</a> — 51 万行源码总览</li>
+<li><a href="#/wiki-mcp-protocol">mcp-protocol</a> — MCP 协议</li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> — 记忆系统</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（518 行）</li>
+<li>raw/claude-code-best-practice-shanraisshan/CLAUDE.md（126 行）</li>
+<li>raw/claude-code-best-practice-shanraisshan/best-practice/ + reports/ + tips/ + implementation/ + orchestration-workflow/</li>
+<li>仓库版本：2026-04-29 拉取的 main 分支（Claude Code v2.1.121 维护）</li>
+</ul>

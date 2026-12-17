@@ -1,0 +1,813 @@
+{
+  "id": "wiki-audit-ab-testing",
+  "kind": "wiki",
+  "title": "审核模型 A/B 测试指南",
+  "group": "10 审核系统与运营",
+  "slug": "audit-ab-testing",
+  "desc": "实验设计/流量分割/统计检验/灰度发布/安全护栏",
+  "tags": "A/B测试 审核系统 模型评估 实验设计 灰度发布",
+  "links": [
+    "wiki-audit-confidence-routing",
+    "wiki-audit-cost-roi",
+    "wiki-audit-monitoring-alerting",
+    "wiki-eval-driven-development",
+    "wiki-three-model-cascade"
+  ],
+  "order": 406
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<p>审核模型的 A/B 测试不同于常规产品实验——误判直接导致违规内容漏放或正常内容误杀，风险远高于推荐系统的点击率变化。本文覆盖：实验设计、流量分割策略、核心指标体系、统计显著性判定、灰度发布流程，以及审核场景特有的安全兜底机制。</p>
+<h2>一、为什么审核需要 A/B 测试</h2>
+<h3>1.1 模型更新的风险</h3>
+<p>审核模型每次更新都面临两难：</p>
+<pre><code>不做 A/B 直接全量上线的后果：
+┌─────────────────────────────────────────────────────┐
+│  场景 A：新模型把「打情骂俏」误判为涉黄              │
+│  → 大量正常章节被屏蔽 → 作者/读者投诉暴增           │
+│  → 发现问题时已影响数万条内容                        │
+├─────────────────────────────────────────────────────┤
+│  场景 B：新模型对「谐音字擦边」的识别能力退化         │
+│  → 违规内容漏出 → 监管风险                           │
+│  → 可能直到运营巡检才发现                             │
+└─────────────────────────────────────────────────────┘
+</code></pre>
+<h3>1.2 A/B 测试解决什么</h3>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>A/B 测试如何解决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新模型是否比旧模型好？</td>
+<td>用真实流量对比核心指标</td>
+</tr>
+<tr>
+<td>好在哪里、差在哪里？</td>
+<td>细分标签维度的 Precision/Recall</td>
+</tr>
+<tr>
+<td>对人审负荷的影响？</td>
+<td>实测入审率和人审翻转率变化</td>
+</tr>
+<tr>
+<td>什么时候可以全量？</td>
+<td>统计显著性 + 安全指标达标</td>
+</tr>
+</tbody>
+</table>
+<h2>二、实验设计框架</h2>
+<h3>2.1 流量分割架构</h3>
+<pre><code>                         ┌─────────────────┐
+                         │   章节入审请求    │
+                         └────────┬────────┘
+                                  │
+                         ┌────────▼────────┐
+                         │  流量分割路由器   │
+                         │  (HashRouter)    │
+                         └────┬───────┬────┘
+                              │       │
+                    ┌─────────▼──┐ ┌──▼─────────┐
+                    │  控制组 A   │ │  实验组 B   │
+                    │ (旧模型)    │ │ (新模型)    │
+                    │  80% 流量   │ │  20% 流量   │
+                    └─────────┬──┘ └──┬─────────┘
+                              │       │
+                         ┌────▼───────▼────┐
+                         │   结果收集器     │
+                         │  (统一存储双路   │
+                         │   审核结果)      │
+                         └─────────────────┘
+</code></pre>
+<h3>2.2 分割策略选择</h3>
+<pre><code class="language-java">/**
+ * 审核 A/B 分流路由器
+ * 关键：按作品 ID hash 分流，保证同一作品始终走同一条路
+ */
+@Component
+public class AuditABRouter {
+
+    private final ABExperimentConfig config;
+
+    /**
+     * 分流策略选择：
+     * 1. 按作品 ID hash → 同一作品的所有章节走同一组（推荐）
+     * 2. 按章节 ID hash → 最大样本量，但同作品可能分裂
+     * 3. 按作者 ID hash → 适合测试作者级别策略
+     */
+    public ExperimentGroup route(AuditRequest request) {
+        String hashKey = buildHashKey(request, config.getSplitDimension());
+        int bucket = Math.abs(hashKey.hashCode() % 100);
+
+        // 安全兜底：如果新模型已触发熔断，所有流量回退旧模型
+        if (circuitBreaker.isOpen("experiment_" + config.getExperimentId())) {
+            return ExperimentGroup.CONTROL;
+        }
+
+        if (bucket &lt; config.getControlPercent()) {
+            return ExperimentGroup.CONTROL;
+        } else {
+            return ExperimentGroup.TREATMENT;
+        }
+    }
+
+    private String buildHashKey(AuditRequest request, SplitDimension dim) {
+        return switch (dim) {
+            case BOOK -&gt; request.getBookId() + "_" + config.getExperimentId();
+            case CHAPTER -&gt; request.getChapterId() + "_" + config.getExperimentId();
+            case AUTHOR -&gt; request.getAuthorId() + "_" + config.getExperimentId();
+        };
+    }
+}
+</code></pre>
+<h3>2.3 为什么用作品 ID 分流</h3>
+<table>
+<thead>
+<tr>
+<th>分流维度</th>
+<th>优点</th>
+<th>缺点</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>作品 ID</strong></td>
+<td>同作品一致性；避免同书不同章不同标准</td>
+<td>样本量略小</td>
+<td><strong>默认推荐</strong></td>
+</tr>
+<tr>
+<td>章节 ID</td>
+<td>样本量最大</td>
+<td>同作品可能出现不一致结果</td>
+<td>短期快速验证</td>
+</tr>
+<tr>
+<td>作者 ID</td>
+<td>作者级体验一致</td>
+<td>大作者占比不均匀</td>
+<td>测试作者侧策略</td>
+</tr>
+</tbody>
+</table>
+<h2>三、核心指标体系</h2>
+<h3>3.1 主要指标（Primary Metrics）</h3>
+<pre><code class="language-yaml"># A/B 实验核心指标定义
+primary_metrics:
+  - name: precision_overall
+    description: "整体准确率 = 正确判定数 / 总判定数"
+    direction: higher_is_better
+    minimum_detectable_effect: 0.02  # 至少检测 2% 差异
+
+  - name: recall_violation
+    description: "违规召回率 = 正确识别违规数 / 实际违规总数"
+    direction: higher_is_better
+    minimum_detectable_effect: 0.03
+    # 这是最关键的安全指标：漏放违规的后果远大于误杀
+
+  - name: false_positive_rate
+    description: "误杀率 = 误判为违规的正常内容数 / 正常内容总数"
+    direction: lower_is_better
+    minimum_detectable_effect: 0.01
+
+  - name: auto_pass_rate
+    description: "机审直接放出率 = 机审通过数 / 总审核数"
+    direction: higher_is_better  # 越高说明模型越自信，人审负荷越低
+    minimum_detectable_effect: 0.05
+</code></pre>
+<h3>3.2 辅助指标（Secondary Metrics）</h3>
+<pre><code class="language-yaml">secondary_metrics:
+  - name: human_review_load
+    description: "人审负荷 = 需要人审的章节数 / 总章节数"
+    direction: lower_is_better
+
+  - name: human_overturn_rate
+    description: "人审翻转率 = 人审推翻机审结论的比例"
+    direction: lower_is_better  # 越低说明机审越准
+
+  - name: avg_audit_latency_ms
+    description: "平均审核延迟（毫秒）"
+    direction: lower_is_better
+    guardrail: 500  # 超过 500ms 则 P99 不达标
+
+  - name: label_distribution_shift
+    description: "各标签分布变化（KL散度）"
+    direction: lower_is_better  # 大幅偏移说明模型行为异常
+</code></pre>
+<h3>3.3 安全护栏指标（Guardrails）</h3>
+<pre><code class="language-yaml">guardrail_metrics:
+  # 任何一个护栏指标触发，立即停止实验
+  - name: critical_violation_miss_rate
+    description: "严重违规（涉政/涉恐）漏放率"
+    threshold: 0.001  # 千分之一都不能容忍
+    action: immediate_rollback
+
+  - name: author_complaint_rate
+    description: "实验组作者投诉率"
+    threshold: 0.05   # 超过 5% 投诉率
+    action: pause_and_review
+
+  - name: latency_p99
+    description: "P99 延迟"
+    threshold: 2000   # 超过 2 秒
+    action: pause_and_review
+</code></pre>
+<h2>四、统计显著性判定</h2>
+<p><strong>先定随机化单位。</strong> 下例使用独立观测的两比例近似，默认参数分别得 4724、1356、8158 个有效观测/组。按作品分桶时，同书的章节往往相关。报表分列作品数、章节数、真实阳性数和预测阳性数。估计召回率需要真实阳性，估计精确率需要预测阳性。不要把总流量直接代入。</p>
+<p>例如作品甲 90 章全对，乙 10 章全错，按章平均为 90%，按作品等权为 50%。先声明关注哪种平均。做分组抽样时在各实验组内部有放回抽作品，每次带入该作品全部章节，按原口径重算两组之差，重复抽样后报告分位区间。配对试验两侧共用抽中的作品。只有两本书的例子用于说明权重，不足以推断总体。</p>
+<h3>4.1 样本量计算</h3>
+<pre><code class="language-python">"""
+审核 A/B 测试样本量计算器
+"""
+import math
+from scipy import stats
+
+class AuditSampleCalculator:
+    """计算达到统计显著性所需的最小样本量"""
+
+    @staticmethod
+    def min_sample_size(
+        baseline_rate: float,
+        mde: float,            # Minimum Detectable Effect
+        alpha: float = 0.05,   # 显著性水平
+        power: float = 0.80,   # 统计功效
+        one_sided: bool = False
+    ) -&gt; int:
+        """
+        二项分布比例检验的样本量计算
+
+        示例：
+          baseline_rate=0.85 (当前准确率 85%)
+          mde=0.02（提高 2 个百分点）
+          → 需要每组约 4,724 个样本
+
+        审核场景经验值：
+          - 整体准确率：baseline~0.85, mde=0.02 → ~4,724/组
+          - 违规召回率：baseline~0.90, mde=0.03 → ~1,356/组
+          - 误杀率：baseline~0.05, mde=0.01 → ~8,158/组
+        """
+        p1 = baseline_rate
+        p2 = baseline_rate + mde
+        p_avg = (p1 + p2) / 2
+
+        if one_sided:
+            z_alpha = stats.norm.ppf(1 - alpha)
+        else:
+            z_alpha = stats.norm.ppf(1 - alpha / 2)
+        z_beta = stats.norm.ppf(power)
+
+        n = ((z_alpha * math.sqrt(2 * p_avg * (1 - p_avg)) +
+              z_beta * math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2) / (mde ** 2)
+
+        return math.ceil(n)
+
+    @staticmethod
+    def estimate_duration(
+        sample_per_group: int,
+        daily_traffic: int,
+        treatment_ratio: float = 0.2
+    ) -&gt; dict:
+        """
+        估算实验需要运行的天数
+
+        示例：
+          sample_per_group=3600, daily_traffic=50000, treatment_ratio=0.2
+          → 实验组每天获得 10,000 样本
+          → 约 1 天即可达到所需样本量（但建议至少跑 7 天覆盖周期性）
+        """
+        daily_treatment = int(daily_traffic * treatment_ratio)
+        daily_control = daily_traffic - daily_treatment
+        if min(daily_treatment, daily_control) &lt;= 0:
+            raise ValueError("每天两组都需要获得样本")
+        min_days = math.ceil(sample_per_group / min(daily_treatment, daily_control))
+        recommended_days = max(min_days, 7)  # 至少 7 天覆盖周末效应
+
+        return {
+            "min_days": min_days,
+            "recommended_days": recommended_days,
+            "daily_treatment_traffic": daily_treatment,
+            "total_treatment_samples": recommended_days * daily_treatment,
+            "reason": "至少7天以覆盖工作日/周末流量差异"
+        }
+
+# 使用示例
+calc = AuditSampleCalculator()
+
+# 准确率提升检测
+n_precision = calc.min_sample_size(baseline_rate=0.85, mde=0.02)
+print(f"准确率检测需每组: {n_precision} 样本")  # ~4,724
+
+# 召回率提升检测
+n_recall = calc.min_sample_size(baseline_rate=0.90, mde=0.03)
+print(f"召回率检测需每组: {n_recall} 样本")  # ~1,356
+
+# 估算实验时长（假设日入审 5 万条）
+duration = calc.estimate_duration(
+    sample_per_group=n_precision, daily_traffic=50000
+)
+print(f"建议实验天数: {duration['recommended_days']} 天")
+</code></pre>
+<h3>4.2 显著性检验</h3>
+<pre><code class="language-python">"""
+A/B 结果分析器
+"""
+from scipy import stats
+import numpy as np
+from dataclasses import dataclass
+from typing import Optional
+
+@dataclass
+class ABTestResult:
+    metric_name: str
+    control_value: float
+    treatment_value: float
+    absolute_diff: float
+    relative_diff: float
+    p_value: float
+    confidence_interval: tuple
+    is_significant: bool
+    recommendation: str
+
+class AuditABAnalyzer:
+    """审核 A/B 测试结果分析器"""
+
+    def __init__(self, alpha: float = 0.05):
+        self.alpha = alpha
+
+    def analyze_proportion(
+        self,
+        metric_name: str,
+        control_success: int,
+        control_total: int,
+        treatment_success: int,
+        treatment_total: int,
+        higher_is_better: bool = True
+    ) -&gt; ABTestResult:
+        """比例指标的 Z 检验"""
+        p_control = control_success / control_total
+        p_treatment = treatment_success / treatment_total
+        diff = p_treatment - p_control
+
+        # 合并比例
+        p_pooled = (control_success + treatment_success) / (control_total + treatment_total)
+        se = np.sqrt(p_pooled * (1 - p_pooled) * (1/control_total + 1/treatment_total))
+
+        z_stat = diff / se if se &gt; 0 else 0
+        p_value = 2 * (1 - stats.norm.cdf(abs(z_stat)))  # 双侧检验
+
+        # 置信区间
+        ci_margin = stats.norm.ppf(1 - self.alpha/2) * se
+        ci = (diff - ci_margin, diff + ci_margin)
+
+        is_sig = p_value &lt; self.alpha
+
+        # 生成建议
+        if not is_sig:
+            rec = "差异不显著，继续收集数据或考虑更大的模型改动"
+        elif (diff &gt; 0) == higher_is_better:
+            rec = f"✅ 实验组显著优于控制组 (p={p_value:.4f})，建议扩大流量"
+        else:
+            rec = f"⚠️ 实验组显著劣于控制组 (p={p_value:.4f})，建议回滚"
+
+        return ABTestResult(
+            metric_name=metric_name,
+            control_value=p_control,
+            treatment_value=p_treatment,
+            absolute_diff=diff,
+            relative_diff=diff / p_control if p_control &gt; 0 else 0,
+            p_value=p_value,
+            confidence_interval=ci,
+            is_significant=is_sig,
+            recommendation=rec
+        )
+
+    def generate_report(self, results: list[ABTestResult]) -&gt; str:
+        """生成可读的实验报告"""
+        lines = ["# A/B 测试结果报告\n"]
+        lines.append(f"| 指标 | 控制组 | 实验组 | 差异 | p值 | 结论 |")
+        lines.append(f"|------|--------|--------|------|-----|------|")
+
+        for r in results:
+            sig_mark = "✅" if r.is_significant else "—"
+            lines.append(
+                f"| {r.metric_name} | {r.control_value:.4f} | "
+                f"{r.treatment_value:.4f} | {r.absolute_diff:+.4f} | "
+                f"{r.p_value:.4f} | {sig_mark} |"
+            )
+
+        lines.append("\n## 建议\n")
+        for r in results:
+            lines.append(f"- **{r.metric_name}**: {r.recommendation}")
+
+        return "\n".join(lines)
+
+# 模拟实验数据分析
+analyzer = AuditABAnalyzer(alpha=0.05)
+results = [
+    analyzer.analyze_proportion(
+        "整体准确率", 4250, 5000, 4400, 5000, higher_is_better=True
+    ),
+    analyzer.analyze_proportion(
+        "违规召回率", 900, 1000, 940, 1000, higher_is_better=True
+    ),
+    analyzer.analyze_proportion(
+        "误杀率", 250, 5000, 180, 5000, higher_is_better=False
+    ),
+    analyzer.analyze_proportion(
+        "机审直接放出率", 3250, 5000, 3500, 5000, higher_is_better=True
+    ),
+]
+print(analyzer.generate_report(results))
+</code></pre>
+<h2>五、灰度发布流程</h2>
+<h3>5.1 四阶段灰度策略</h3>
+<pre><code>阶段 1：影子模式（Shadow Mode）
+├── 流量：100% 走旧模型出结果
+├── 新模型：同步跑但不出结果，只记录日志
+├── 目的：对比新旧模型在真实数据上的差异
+├── 持续：3~5 天
+└── 通过条件：新模型无崩溃，延迟 P99 &lt; 1s
+
+阶段 2：小流量实验（A/B Test）
+├── 流量：5% → 10% → 20% 实验组
+├── 判定：统计显著性 + 安全护栏
+├── 持续：7~14 天
+└── 通过条件：主要指标显著提升，护栏指标全部达标
+
+阶段 3：扩量灰度（Ramp Up）
+├── 流量：20% → 50% → 80%
+├── 每次扩量后观察 24h
+├── 持续：3~7 天
+└── 通过条件：指标稳定，无退化趋势
+
+阶段 4：全量上线（Full Release）
+├── 流量：100% 切换到新模型
+├── 保留旧模型 7 天作为回滚备用
+└── 更新基线指标作为下次实验的对照
+</code></pre>
+<h3>5.2 自动灰度控制器</h3>
+<pre><code class="language-java">/**
+ * 审核模型灰度发布控制器
+ * 根据实时指标自动调整流量比例
+ */
+@Service
+public class GrayReleaseController {
+
+    private final MetricsCollector metrics;
+    private final AlertService alertService;
+
+    /**
+     * 灰度阶段定义
+     */
+    enum GrayPhase {
+        SHADOW(0, "影子模式", 0),           // 新模型不出结果
+        AB_5(5, "A/B 5%", 5),
+        AB_10(10, "A/B 10%", 10),
+        AB_20(20, "A/B 20%", 20),
+        RAMP_50(50, "灰度 50%", 50),
+        RAMP_80(80, "灰度 80%", 80),
+        FULL(100, "全量", 100);
+
+        final int percent;
+        final String name;
+        final int trafficPercent;
+
+        GrayPhase(int percent, String name, int trafficPercent) {
+            this.percent = percent;
+            this.name = name;
+            this.trafficPercent = trafficPercent;
+        }
+    }
+
+    /**
+     * 每小时执行一次灰度检查
+     */
+    @Scheduled(cron = "0 0 * * * ?")
+    public void checkAndAdvance() {
+        ExperimentStatus status = getCurrentExperiment();
+        if (status == null) return;
+
+        GrayPhase current = status.getCurrentPhase();
+        HealthCheckResult health = runHealthCheck(status);
+
+        if (health.hasBreaker()) {
+            // 安全护栏触发 → 立即回滚到上一阶段
+            rollback(status, current, health.getBreakerReason());
+            return;
+        }
+
+        if (health.isStable() &amp;&amp; meetsAdvanceCriteria(status, current)) {
+            // 指标稳定且达到晋升条件 → 自动进入下一阶段
+            GrayPhase next = getNextPhase(current);
+            advance(status, current, next);
+        }
+    }
+
+    /**
+     * 健康检查：检查所有护栏指标
+     */
+    private HealthCheckResult runHealthCheck(ExperimentStatus status) {
+        String expId = status.getExperimentId();
+
+        // 严重违规漏放率
+        double criticalMissRate = metrics.getCriticalViolationMissRate(expId);
+        if (criticalMissRate &gt; 0.001) {
+            return HealthCheckResult.breaker(
+                "严重违规漏放率 " + criticalMissRate + " &gt; 0.001"
+            );
+        }
+
+        // P99 延迟
+        double p99Latency = metrics.getP99Latency(expId);
+        if (p99Latency &gt; 2000) {
+            return HealthCheckResult.breaker(
+                "P99 延迟 " + p99Latency + "ms &gt; 2000ms"
+            );
+        }
+
+        // 投诉率
+        double complaintRate = metrics.getComplaintRate(expId);
+        if (complaintRate &gt; 0.05) {
+            return HealthCheckResult.breaker(
+                "投诉率 " + complaintRate + " &gt; 5%"
+            );
+        }
+
+        return HealthCheckResult.stable();
+    }
+
+    /**
+     * 回滚到上一阶段
+     */
+    private void rollback(ExperimentStatus status, GrayPhase from, String reason) {
+        GrayPhase rollbackTo = getPreviousPhase(from);
+        status.setCurrentPhase(rollbackTo);
+        status.addEvent("ROLLBACK", reason);
+
+        alertService.sendAlert(AlertLevel.P0,
+            String.format("[审核A/B] 实验 %s 从 %s 回滚到 %s，原因：%s",
+                status.getExperimentId(), from.name, rollbackTo.name, reason));
+    }
+}
+</code></pre>
+<h2>六、审核场景特有考量</h2>
+<h3>6.1 标签维度分析</h3>
+<p>不同违规类型的 Precision/Recall 可能差异巨大：</p>
+<pre><code class="language-python">"""
+分标签维度的 A/B 分析
+"""
+def analyze_by_label(control_df, treatment_df, labels):
+    """
+    审核场景必须分标签看结果，不能只看整体
+
+    真实案例：
+    - 整体准确率提升 3%（看起来很好）
+    - 但「涉政」召回率下降 15%（严重问题！）
+    - 原因：新模型在涉黄场景大幅提升，掩盖了涉政退化
+    """
+    results = {}
+    for label in labels:
+        ctrl = control_df[control_df['label'] == label]
+        treat = treatment_df[treatment_df['label'] == label]
+
+        results[label] = {
+            'control_precision': precision(ctrl),
+            'treatment_precision': precision(treat),
+            'control_recall': recall(ctrl),
+            'treatment_recall': recall(treat),
+            'diff_precision': precision(treat) - precision(ctrl),
+            'diff_recall': recall(treat) - recall(ctrl),
+        }
+
+    # 找出退化的标签
+    degraded = {
+        k: v for k, v in results.items()
+        if v['diff_recall'] &lt; -0.05  # 召回率下降超过 5%
+    }
+
+    if degraded:
+        print("⚠️ 以下标签召回率显著退化：")
+        for label, metrics in degraded.items():
+            print(f"  - {label}: 召回率 {metrics['diff_recall']:+.2%}")
+
+    return results
+</code></pre>
+<h3>6.2 时间维度验证</h3>
+<pre><code class="language-python">"""
+检测指标随时间的趋势变化
+避免「第一天很好、一周后退化」的陷阱
+"""
+def check_temporal_stability(daily_metrics: list[dict]) -&gt; dict:
+    """
+    审核特有问题：
+    - 对抗性内容会随时间变化（写手学会绕过新模型）
+    - 周末 vs 工作日的内容分布不同
+    - 热门小说更新时可能有流量尖峰
+    """
+    # 计算指标的滑动标准差
+    values = [d['precision'] for d in daily_metrics]
+    rolling_std = np.std(values[-3:])  # 最近 3 天标准差
+
+    # 检测趋势（线性回归斜率）
+    x = np.arange(len(values))
+    slope, _, r_value, p_value, _ = stats.linregress(x, values)
+
+    is_stable = rolling_std &lt; 0.02 and abs(slope) &lt; 0.005
+
+    return {
+        "is_stable": is_stable,
+        "rolling_std": rolling_std,
+        "trend_slope": slope,
+        "trend_p_value": p_value,
+        "warning": None if is_stable else
+            f"指标不稳定: 波动={rolling_std:.4f}, 趋势斜率={slope:.4f}"
+    }
+</code></pre>
+<h3>6.3 新旧模型 Case 级对比</h3>
+<pre><code class="language-python">"""
+逐 Case 对比分析器
+找出新旧模型判断不一致的具体 case
+"""
+def disagreement_analysis(control_results, treatment_results):
+    """
+    四种情况矩阵：
+    ┌──────────┬──────────────────┬──────────────────┐
+    │          │ 新模型判「违规」  │ 新模型判「正常」  │
+    ├──────────┼──────────────────┼──────────────────┤
+    │旧模型    │ 双方一致（好）    │ 新模型漏放？     │
+    │判「违规」│                  │ ← 重点关注！      │
+    ├──────────┼──────────────────┼──────────────────┤
+    │旧模型    │ 新模型更严格？    │ 双方一致（好）    │
+    │判「正常」│ 可能是新能力      │                  │
+    └──────────┴──────────────────┴──────────────────┘
+    """
+    disagree_cases = []
+
+    for case_id in control_results:
+        ctrl = control_results[case_id]
+        treat = treatment_results.get(case_id)
+        if treat is None:
+            continue
+
+        if ctrl['prediction'] != treat['prediction']:
+            disagree_cases.append({
+                'case_id': case_id,
+                'content_preview': ctrl['content'][:200],
+                'control_pred': ctrl['prediction'],
+                'control_conf': ctrl['confidence'],
+                'treatment_pred': treat['prediction'],
+                'treatment_conf': treat['confidence'],
+                'human_label': ctrl.get('human_label', 'unknown'),
+            })
+
+    # 分类不一致 case
+    new_model_better = [c for c in disagree_cases
+                        if c['treatment_pred'] == c['human_label']]
+    old_model_better = [c for c in disagree_cases
+                        if c['control_pred'] == c['human_label']]
+    unknown = [c for c in disagree_cases
+               if c['human_label'] == 'unknown']
+
+    return {
+        'total_disagreements': len(disagree_cases),
+        'new_model_correct': len(new_model_better),
+        'old_model_correct': len(old_model_better),
+        'need_human_review': len(unknown),
+        'sample_cases': disagree_cases[:20],  # 抽样展示
+    }
+</code></pre>
+<h2>七、完整实验 SOP</h2>
+<h3>7.1 实验前准备清单</h3>
+<pre><code class="language-markdown">## 实验启动 Checklist
+
+- [ ] 明确实验假设（例：Qwen3Guard v2 比 v1 涉黄召回率提升 5%+）
+- [ ] 确认实验分流维度（默认：作品 ID）
+- [ ] 计算所需样本量和预计天数
+- [ ] 配置安全护栏指标及阈值
+- [ ] 准备回滚方案和回滚脚本
+- [ ] 在 staging 环境完成新模型冒烟测试
+- [ ] 准备 Grafana 看板（双路对比视图）
+- [ ] 通知审核运营团队实验启动
+- [ ] 指定实验负责人和值班 oncall
+</code></pre>
+<h3>7.2 每日巡检</h3>
+<pre><code class="language-markdown">## 每日巡检项
+
+1. 检查安全护栏指标（严重违规漏放率 / 投诉率 / P99 延迟）
+2. 对比主要指标趋势（今天 vs 昨天 vs 实验前基线）
+3. 检查分标签维度（尤其涉政、涉恐等高风险标签）
+4. 抽样 10 条不一致 case 人工复核
+5. 检查新模型服务健康度（CPU/内存/错误率）
+</code></pre>
+<h3>7.3 实验结论模板</h3>
+<pre><code class="language-markdown">## 实验报告模板
+
+### 实验信息
+- 实验名称：[例：Qwen3Guard v2 涉黄能力升级]
+- 实验时间：[开始] ~ [结束]
+- 流量比例：控制组 80% / 实验组 20%
+- 分流维度：作品 ID
+- 总样本量：控制组 [N1] / 实验组 [N2]
+
+### 核心结论
+[一句话总结：推荐全量 / 继续优化 / 放弃]
+
+### 指标对比
+| 指标 | 控制组 | 实验组 | 差异 | p值 | 判定 |
+|------|--------|--------|------|-----|------|
+| ... | ... | ... | ... | ... | ... |
+
+### 分标签详情
+[各违规类型的 Precision/Recall 对比]
+
+### Case 分析
+[不一致 case 的人工复核结论]
+
+### 决策建议
+[全量上线 / 优化后重新实验 / 其他]
+
+### 后续 Action
+- [ ] ...
+</code></pre>
+<h2>八、常见陷阱与最佳实践</h2>
+<h3>8.1 陷阱清单</h3>
+<table>
+<thead>
+<tr>
+<th>陷阱</th>
+<th>说明</th>
+<th>规避方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>辛普森悖论</strong></td>
+<td>整体指标提升但某标签严重退化</td>
+<td>必须分标签看</td>
+</tr>
+<tr>
+<td><strong>新鲜度偏差</strong></td>
+<td>新模型对新出现的绕过方式有优势，但随时间衰减</td>
+<td>至少跑 7 天</td>
+</tr>
+<tr>
+<td><strong>SRM 问题</strong></td>
+<td>样本比例不符合预期（Sample Ratio Mismatch）</td>
+<td>每日检查分流比例</td>
+</tr>
+<tr>
+<td><strong>多重检验</strong></td>
+<td>看了太多指标，总有几个"显著"</td>
+<td>指定 1~2 个主要指标</td>
+</tr>
+<tr>
+<td><strong>忽视极端 case</strong></td>
+<td>平均指标好但个别严重漏放</td>
+<td>配合 case 级分析</td>
+</tr>
+<tr>
+<td><strong>对抗性适应</strong></td>
+<td>写手发现新模型规则后调整写法</td>
+<td>持续监控，不要只看实验期</td>
+</tr>
+</tbody>
+</table>
+<h3>8.2 最佳实践总结</h3>
+<ol>
+<li><strong>安全第一</strong>：任何实验都必须有安全护栏和自动回滚机制</li>
+<li><strong>分维度分析</strong>：不要只看整体，分标签、分时间、分内容类型</li>
+<li><strong>先影子后实验</strong>：新模型先跑影子模式确认稳定，再开流量</li>
+<li><strong>保守扩量</strong>：5% → 10% → 20% → 50% → 80% → 100%，每步至少观察 24h</li>
+<li><strong>记录一切</strong>：实验配置、每日指标、决策原因全部留档</li>
+<li><strong>提前算样本量</strong>：不要「跑到显著就停」（p-hacking）</li>
+</ol>
+<h2>关键要点</h2>
+<ul>
+<li>A/B 测试是审核模型上线的<strong>必经之路</strong>，不是可选项</li>
+<li>按<strong>作品 ID 分流</strong>保证同作品一致性</li>
+<li><strong>安全护栏 + 自动回滚</strong>是底线，严重违规漏放率千分之一即熔断</li>
+<li><strong>分标签分析</strong>防止辛普森悖论掩盖局部退化</li>
+<li>灰度流程四阶段：影子 → 小流量 → 扩量 → 全量</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-monitoring-alerting">audit-monitoring-alerting</a> — 监控告警体系（A/B 测试的观测基座）</li>
+<li><a href="#/wiki-audit-cost-roi">audit-cost-roi</a> — 成本分析（评估模型升级的 ROI）</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 三模型级联架构（A/B 测试对象）</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> — 置信度路由（影响分流逻辑）</li>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> — 评测驱动开发（A/B 测试的理论基础）</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>参考 <a href="#/wiki-eval-driven-development">eval-driven-development</a> 中 Claude Code 的 EDD 方法论</p>
+</li>
+<li><p>审核业务实践经验总结</p>
+</li>
+</ul>

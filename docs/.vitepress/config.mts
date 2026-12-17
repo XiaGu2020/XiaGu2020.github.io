@@ -27,6 +27,7 @@ export default defineConfig({
     nav: [
       { text: '首页', link: '/' },
       { text: '技术', link: '/tech/', activeMatch: '/tech/' },
+      { text: 'AI 自学研习录', link: '/ai/', target: '_self' },
       { text: '项目', link: '/lab/', activeMatch: '/lab/' },
       { text: '读书', link: '/notes/', activeMatch: '/notes/' },
       { text: '随笔', link: '/essay/', activeMatch: '/essay/' },
@@ -59,7 +60,7 @@ export default defineConfig({
           text: '读书',
           items: [
             { text: '分类首页', link: '/notes/' },
-            { text: '2026 AI 工程转型学习路线', link: '/notes/ai-roadmap' }
+            { text: 'AI 自学研习录', link: '/ai/', target: '_self' }
           ]
         }
       ],

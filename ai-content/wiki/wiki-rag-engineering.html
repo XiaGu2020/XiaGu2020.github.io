@@ -1,0 +1,470 @@
+{
+  "id": "wiki-rag-engineering",
+  "kind": "wiki",
+  "title": "RAG 检索增强生成工程实战",
+  "group": "06 检索与规则更新",
+  "slug": "rag-engineering",
+  "desc": "5 阶段架构/Chunking/HyDE/Rerank/GraphRAG，审核业务 RAG 设计",
+  "tags": "RAG 向量检索 大模型 知识库",
+  "links": [
+    "wiki-vector-databases",
+    "wiki-embedding-and-encoding",
+    "wiki-embedding-models-comparison",
+    "wiki-rag-vs-llm-wiki",
+    "wiki-agent-engineering-practice",
+    "wiki-multimodal-rag",
+    "wiki-llm-app-design-patterns",
+    "wiki-ann-algorithms",
+    "wiki-sensitive-word-engineering"
+  ],
+  "order": 343
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<p><strong>RAG (Retrieval-Augmented Generation)</strong> = 检索 + 生成，让 LLM 在回答前先从外部知识库取证据，再基于证据作答。它解决了 LLM 三大痛点：知识截止、幻觉、私域数据不可见。对审核业务而言，RAG 是"敏感词库 + 历史判例 + 法规条款"的标准接入方式。</p>
+<blockquote>
+<p><strong>一句话</strong>：RAG = 用 Embedding 把文本变成向量 → 查找相似片段 → 把片段塞进 Prompt → LLM 基于证据生成。</p>
+</blockquote>
+<hr/>
+<h2>1. 为什么需要 RAG（vs 微调 vs 长上下文）</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>成本</th>
+<th>可更新性</th>
+<th>可解释性</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>纯 Prompt</strong></td>
+<td>极低</td>
+<td>实时</td>
+<td>高</td>
+<td>通用问答</td>
+</tr>
+<tr>
+<td><strong>RAG</strong></td>
+<td>中</td>
+<td>实时（改库即生效）</td>
+<td>高（有引用）</td>
+<td>私域知识/法规/判例</td>
+</tr>
+<tr>
+<td><strong>微调（SFT/LoRA）</strong></td>
+<td>高</td>
+<td>慢（需重训）</td>
+<td>低</td>
+<td>风格/格式/能力提升</td>
+</tr>
+<tr>
+<td><strong>长上下文（200k+）</strong></td>
+<td>极高（按 Token 计费）</td>
+<td>实时</td>
+<td>中</td>
+<td>整本书/长文档分析</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核场景结论</strong>：法规/判例/敏感词 → RAG；判定风格/输出格式 → 微调；二者结合最佳。</p>
+<hr/>
+<h2>2. RAG 标准架构（5 阶段）</h2>
+<pre><code>┌─────────────────────────────────────────────────────────────┐
+│  离线索引阶段                                                  │
+│  原始文档 → 切分 (Chunking) → Embedding → 向量库              │
+│            ↑                                                  │
+│         分块策略                                                │
+├─────────────────────────────────────────────────────────────┤
+│  在线检索阶段                                                  │
+│  用户Query → Query重写 → Embedding → 向量检索 + BM25 →       │
+│              Rerank → Top-K片段 → 拼Prompt → LLM生成 →       │
+│              引用回标 → 返回                                    │
+└─────────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>2.1 离线索引（Indexing）</h3>
+<ul>
+<li><strong>Loader</strong>：PDF/Word/HTML/Markdown/数据库 → 纯文本</li>
+<li><strong>Chunking</strong>：按字符、按句子、按语义、按结构化标签</li>
+<li><strong>Embedding</strong>：调用模型把每个 chunk 变成向量</li>
+<li><strong>入库</strong>：写入向量数据库（参考 <a href="#/wiki-vector-databases">vector-databases</a>）</li>
+</ul>
+<h3>2.2 在线检索（Retrieval）</h3>
+<ul>
+<li><strong>Query 改写</strong>：HyDE / Step-Back / 多查询展开</li>
+<li><strong>混合检索</strong>：向量 + 关键词 (BM25) 双路召回</li>
+<li><strong>重排序 (Rerank)</strong>：用 Cross-Encoder 精排 Top-K</li>
+<li><strong>过滤</strong>：按时间、来源、权限过滤</li>
+</ul>
+<h3>2.3 生成（Generation）</h3>
+<ul>
+<li><strong>Prompt 拼装</strong>：系统提示 + Context + Query</li>
+<li><strong>生成约束</strong>：必须引用来源，无证据则拒答</li>
+<li><strong>引用回标</strong>：把答案中的事实链回 chunk</li>
+</ul>
+<hr/>
+<h2>3. Chunking 分块策略（决定 RAG 上限）</h2>
+<table>
+<thead>
+<tr>
+<th>策略</th>
+<th>特点</th>
+<th>适合场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>固定长度</strong></td>
+<td>按 512 token 切，简单</td>
+<td>通用文档</td>
+</tr>
+<tr>
+<td><strong>递归字符</strong> (RecursiveCharacterTextSplitter)</td>
+<td>按段落→句子→单词层级回退</td>
+<td>LangChain 默认</td>
+</tr>
+<tr>
+<td><strong>句子切分</strong></td>
+<td>按 NLP 句号切</td>
+<td>短文本/QA</td>
+</tr>
+<tr>
+<td><strong>语义切分</strong></td>
+<td>Embedding 相似度断点</td>
+<td>长文/技术文档</td>
+</tr>
+<tr>
+<td><strong>结构化切分</strong></td>
+<td>按 Markdown 标题/HTML 标签</td>
+<td>Wiki/文档</td>
+</tr>
+<tr>
+<td><strong>父子文档</strong></td>
+<td>小块检索，大块回答</td>
+<td>法规/判例（需上下文）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核场景建议</strong>：</p>
+<ul>
+<li>敏感词库 → 不分块，1 词 1 条</li>
+<li>法规条款 → 按"第 X 条"切分 + 父子文档</li>
+<li>历史判例 → 按"案例"切分，每条 200-500 字</li>
+<li><strong>chunk_size = 512, chunk_overlap = 50</strong> 是通用起点</li>
+</ul>
+<hr/>
+<h2>4. 高级 RAG 技术</h2>
+<h3>4.1 HyDE（Hypothetical Document Embeddings）</h3>
+<p><strong>思路</strong>：先让 LLM 假想一个答案，用答案的 Embedding 去检索（而非问题）。
+<strong>效果</strong>：在专业领域提升 10-20% 召回。</p>
+<pre><code class="language-python"># 伪代码
+fake_answer = llm("假设这是答案：" + query)
+docs = vector_db.search(embed(fake_answer))
+</code></pre>
+<h3>4.2 Multi-Query</h3>
+<p>让 LLM 把 1 个 Query 改写成 N 个变体（同义、子问题），并行检索后合并。</p>
+<h3>4.3 Reranking（重排序）</h3>
+<ul>
+<li><strong>召回 (Recall)</strong>：粗排，Top-100，用 Bi-Encoder（快）</li>
+<li><strong>精排 (Rerank)</strong>：细排，Top-5，用 Cross-Encoder（准）</li>
+<li>推荐模型：<code>bge-reranker-v2-m3</code> / <code>Cohere Rerank</code> / <code>Qwen3-Reranker</code></li>
+</ul>
+<h3>4.4 父子文档检索（Parent-Child）</h3>
+<ul>
+<li>子块（小，~200 字）做向量检索</li>
+<li>命中后返回父块（大，~2000 字）给 LLM</li>
+<li><strong>审核场景</strong>：判例标题/要点做向量，全文给 LLM</li>
+</ul>
+<h3>4.5 GraphRAG（微软）</h3>
+<ul>
+<li>用 LLM 从文档抽取实体 + 关系 → 构建知识图谱</li>
+<li>检索时按实体游走，适合需要全局理解的复杂查询</li>
+<li>缺点：构建成本高（每文档需 1-2 次 LLM 调用）</li>
+</ul>
+<h3>4.6 Self-RAG / Corrective RAG</h3>
+<ul>
+<li>让 LLM 自我评估检索质量，差则重检索/拒答</li>
+<li>适合高准确率要求场景（医疗、法律、审核）</li>
+</ul>
+<hr/>
+<h2>5. 审核业务 RAG 设计</h2>
+<h3>5.1 知识库构成</h3>
+<table>
+<thead>
+<tr>
+<th>库</th>
+<th>内容</th>
+<th>更新频率</th>
+<th>检索方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>法规库</strong></td>
+<td>网信办/扫黄打非办法规条款</td>
+<td>月</td>
+<td>父子文档</td>
+</tr>
+<tr>
+<td><strong>判例库</strong></td>
+<td>历史人工审核记录（屏蔽/通过）</td>
+<td>日</td>
+<td>向量 + 元数据过滤</td>
+</tr>
+<tr>
+<td><strong>敏感词库</strong></td>
+<td>几十万条违禁词</td>
+<td>实时</td>
+<td>AC 自动机（非向量）</td>
+</tr>
+<tr>
+<td><strong>作者画像</strong></td>
+<td>作者历史违规率/风险等级</td>
+<td>日</td>
+<td>KV 直查</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 审核 RAG 流程</h3>
+<pre><code>章节文本 → 1) AC 自动机查敏感词
+        → 2) 向量检索相似判例 Top-5
+        → 3) 向量检索相关法规 Top-3
+        → 4) 拼 Prompt：[章节 + 判例 + 法规 + 作者画像]
+        → 5) Qwen3Guard 输出判定 + 引用
+        → 6) 引用回标到知识库 ID
+</code></pre>
+<h3>5.3 关键指标</h3>
+<ul>
+<li><strong>召回 Recall@5</strong>：相关判例进入 Top-5 的比例（目标 ≥ 90%）</li>
+<li><strong>Rerank MRR</strong>：相关结果在 Top-K 的平均倒排 (目标 ≥ 0.7)</li>
+<li><strong>End-to-End 准确率</strong>：最终判定准确率（基线对比 +5pp）</li>
+</ul>
+<hr/>
+<h2>6. 主流 RAG 框架对比</h2>
+<table>
+<thead>
+<tr>
+<th>框架</th>
+<th>语言</th>
+<th>强项</th>
+<th>弱项</th>
+<th>推荐度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LangChain</strong></td>
+<td>Python/JS</td>
+<td>生态最全，组件丰富</td>
+<td>API 不稳定，重</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>LlamaIndex</strong></td>
+<td>Python</td>
+<td>索引能力强，文档多</td>
+<td>Agent 弱</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Haystack</strong></td>
+<td>Python</td>
+<td>工业级，企业向</td>
+<td>学习曲线陡</td>
+<td>⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Dify</strong></td>
+<td>TS/Python</td>
+<td>低代码可视化</td>
+<td>定制受限</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>RAGFlow</strong></td>
+<td>Python</td>
+<td>文档解析强（OCR/表格）</td>
+<td>偏中文</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>手撸 (Naive)</strong></td>
+<td>任意</td>
+<td>完全可控</td>
+<td>工作量大</td>
+<td>⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务推荐</strong>：LlamaIndex 索引 + 自研检索/Rerank + Spring Boot 编排。</p>
+<hr/>
+<h2>7. RAG 评估方法</h2>
+<h3>7.1 检索评估（Retrieval Eval）</h3>
+<ul>
+<li><strong>Hit Rate</strong>：相关 chunk 是否在 Top-K</li>
+<li><strong>MRR (Mean Reciprocal Rank)</strong>：相关 chunk 排名的倒数均值</li>
+<li><strong>NDCG</strong>：考虑相关度等级的排序质量</li>
+</ul>
+<h3>7.2 生成评估（Generation Eval）</h3>
+<ul>
+<li><strong>Faithfulness</strong>：答案是否完全基于 context（无幻觉）</li>
+<li><strong>Answer Relevancy</strong>：答案是否切题</li>
+<li><strong>Context Precision/Recall</strong>：context 中相关信息占比</li>
+</ul>
+<h3>7.3 工具</h3>
+<ul>
+<li><strong>Ragas</strong>：Python 库，自动化 5 大指标评估</li>
+<li><strong>TruLens</strong>：可视化 RAG 调试</li>
+<li><strong>DeepEval</strong>：单元测试式评估</li>
+</ul>
+<hr/>
+<h2>8. 常见坑与对策</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>表现</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>分块过大</strong></td>
+<td>检索不准</td>
+<td>chunk_size 512, overlap 50</td>
+</tr>
+<tr>
+<td><strong>分块过小</strong></td>
+<td>上下文割裂</td>
+<td>用父子文档</td>
+</tr>
+<tr>
+<td><strong>只用向量</strong></td>
+<td>关键词漏检（专有名词）</td>
+<td>混合检索 BM25 + 向量</td>
+</tr>
+<tr>
+<td><strong>不 Rerank</strong></td>
+<td>Top-K 噪声大</td>
+<td>加 Cross-Encoder 精排</td>
+</tr>
+<tr>
+<td><strong>Embedding 模型选错</strong></td>
+<td>中文场景效果差</td>
+<td>用 bge-m3 / Qwen3-Embedding</td>
+</tr>
+<tr>
+<td><strong>不评估</strong></td>
+<td>上线后效果未知</td>
+<td>Ragas 离线评估 + 在线 A/B</td>
+</tr>
+<tr>
+<td><strong>不引用</strong></td>
+<td>用户无法验证</td>
+<td>强制 LLM 输出 [chunk_id]</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 推荐 Embedding 模型（2026.4）</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>维度</th>
+<th>多语言</th>
+<th>长度</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bge-m3</code></td>
+<td>1024</td>
+<td>✅</td>
+<td>8k</td>
+<td>中英平衡，社区主流</td>
+</tr>
+<tr>
+<td><code>Qwen3-Embedding-8B</code></td>
+<td>4096</td>
+<td>✅</td>
+<td>32k</td>
+<td>阿里最新，效果最佳</td>
+</tr>
+<tr>
+<td><code>bge-large-zh-v1.5</code></td>
+<td>1024</td>
+<td>中文为主</td>
+<td>512</td>
+<td>短文本中文首选</td>
+</tr>
+<tr>
+<td><code>text-embedding-3-large</code></td>
+<td>3072</td>
+<td>✅</td>
+<td>8k</td>
+<td>OpenAI，闭源</td>
+</tr>
+<tr>
+<td><code>Cohere embed-multilingual-v3</code></td>
+<td>1024</td>
+<td>✅</td>
+<td>512</td>
+<td>闭源</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务建议</strong>：bge-m3（开源、中英、长文）+ bge-reranker-v2-m3（精排）。</p>
+<hr/>
+<h2>10. 最小可运行 RAG（30 行 Python）</h2>
+<pre><code class="language-python">from llama_index.core import VectorStoreIndex, SimpleDirectoryReader
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from llama_index.llms.ollama import Ollama
+from llama_index.core import Settings
+
+Settings.embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-m3")
+Settings.llm = Ollama(model="qwen3:8b", request_timeout=120)
+
+# 1. 加载法规文档
+docs = SimpleDirectoryReader("./regulations").load_data()
+
+# 2. 建索引（自动分块 + Embedding + 入库）
+index = VectorStoreIndex.from_documents(docs)
+
+# 3. 查询
+query_engine = index.as_query_engine(similarity_top_k=5)
+resp = query_engine.query("章节出现 'XX' 是否违规？依据哪条法规？")
+print(resp)            # 答案
+print(resp.source_nodes)  # 引用的 chunks
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>RAG ≠ 万能</strong>：私域知识用 RAG，能力提升用微调，二者互补</li>
+<li><strong>混合检索 + Rerank 是工业级标配</strong>，纯向量只是入门</li>
+<li><strong>Chunking 决定上限</strong>，先调分块再调模型</li>
+<li><strong>必须建立评估闭环</strong>（Ragas/自建评测集）</li>
+<li><strong>审核场景</strong>：法规/判例 RAG + 敏感词 AC 自动机 + 模型微调三管齐下</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-vector-databases">vector-databases</a> — RAG 的存储底座</li>
+<li><a href="#/wiki-embedding-and-encoding">embedding-and-encoding</a> — 向量化原理</li>
+<li><a href="#/wiki-embedding-models-comparison">embedding-models-comparison</a> — bge-m3/Qwen3-Embedding/CLIP 选型对比</li>
+<li><a href="#/wiki-llm-app-design-patterns">llm-app-design-patterns</a> — LLM 应用 12 大通用模式（含 RAG 模式）</li>
+<li><a href="#/wiki-rag-vs-llm-wiki">rag-vs-llm-wiki</a> — RAG vs 知识编译范式对比</li>
+<li><a href="#/wiki-multimodal-rag">multimodal-rag</a> — 多模态 RAG（图文混合检索）</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Agent 中的 RAG 工具</li>
+<li><a href="#/wiki-sensitive-word-engineering">sensitive-word-engineering</a> — 敏感词库工程</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（MCP/RAG 综述）</li>
+<li>（《动手学大模型》RAG 章节）</li>
+<li>业界共识 + LlamaIndex/LangChain 官方文档</li>
+</ul>

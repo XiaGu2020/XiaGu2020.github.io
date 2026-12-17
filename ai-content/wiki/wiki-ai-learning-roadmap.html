@@ -1,0 +1,519 @@
+{
+  "id": "wiki-ai-learning-roadmap",
+  "kind": "wiki",
+  "title": "AI 学习路线图（书单+课程+论文）",
+  "group": "01 学习路线",
+  "slug": "ai-learning-roadmap",
+  "desc": "从Python到审核AI工程的完整学习路径（李沐/李宏毅/3Blue1Brown推荐）+ 审核工程师特殊路径",
+  "tags": "学习路径 课程推荐 书单 AI工程 数学基础",
+  "links": [
+    "wiki-ai-model-60-guide",
+    "wiki-ai-study-backlog",
+    "wiki-ai-2026-interview-roadmap",
+    "wiki-data-augmentation-techniques",
+    "wiki-dpo-grpo-alignment",
+    "wiki-fastapi-audit-service",
+    "wiki-precision-and-quantization",
+    "wiki-qwen3guard-long-text",
+    "wiki-rl-fundamentals",
+    "wiki-springboot-integration",
+    "wiki-dive-into-llms"
+  ],
+  "order": 270
+}
+---
+<h2>概述</h2>
+<p>本页整理了高质量的学习资料和课程推荐，面向 <strong>Java 后端工程师转型 AI / 审核工程师</strong> 的实际需求。内容来自 <a href="https://github.com/changyeyu/LLM-RL-Visualized" rel="noopener noreferrer" target="_blank">LLM-RL-Visualized</a> 仓库的 <code>AI-Roadmap</code> 附录，以及知识库团队的经验总结。</p>
+<blockquote>
+<p>🎯 <strong>你的目标不是成为算法研究员，而是能</strong>：</p>
+<ol>
+<li>理解大模型的工作原理</li>
+<li>能训练/微调审核专用模型</li>
+<li>能设计合理的 AI 审核系统架构</li>
+</ol>
+</blockquote>
+<hr/>
+<p><strong>从论文进入这条路线</strong>　<a href="#/wiki-ai-model-60-guide">先按六十讲选题</a>，读完用自测题检查理解，再到 <a href="#/wiki-ai-study-backlog">五大模块待补目录</a> 选一项推导或实验。</p>
+<h2>一、完整学习路线图（由浅入深）</h2>
+<pre><code>┌─────────────────────────────────────────────────────────┐
+│                   AI 学习路线图                           │
+│                                                         │
+│  ┌──────────┐                                           │
+│  │ Phase 0   │  前置准备                                   │
+│  │ Python    │  Python 基础 + NumPy/Pandas + Git         │
+│  │ + 工具链  │  → [[python-env-setup]] + [[python-for-java-devs]] │
+│  └─────┬─────┘                                           │
+│        ▼                                                 │
+│  ┌──────────┐                                           │
+│  │ Phase 1   │  ML 基础                                   │
+│  │ 机器学习   │  三大范式 / 过拟合 / 偏差-方差 / 交叉验证     │
+│  │          │  → [[ai-ml-basics-for-devs]]                │
+│  └─────┬─────┘                                           │
+│        ▼                                                 │
+│  ┌──────────┐                                           │
+│  │ Phase 2   │  深度学习基础                                │
+│  │ 神经网络   │  神经元/层/激活函数 / 反向传播 / 梯度下降      │
+│  │          │  → [[neural-network-basics]]               │
+│  └─────┬─────┘                                           │
+│        ▼                                                 │
+│  ┌──────────┐                                           │
+│  │ Phase 3   │  大模型原理                                  │
+│  │ Transformer│ 分词/嵌入/注意力机制/Transformer/预训练       │
+│  │          │  → [[tokenizer-and-vocab]] + [[embedding-and-encoding]] │
+│  │          │  + [[transformer-architecture]] + [[attention-mechanism]] │
+│  │          │  + [[pretraining-pipeline]]                  │
+│  └─────┬─────┘                                           │
+│        ▼                                                 │
+│  ┌──────────┐                                           │
+│  │ Phase 4   │  训练技术                                    │
+│  │ 微调+优化  │  Loss函数 / LoRA / 精度量化 / DPO / 格式转换   │
+│  │          │  → [[loss-functions]] + [[lora-and-peft]]    │
+│  │          │  + [[precision-and-quantization]]             │
+│  │          │  + [[dpo-grpo-alignment]] + [[model-formats-gguf-onnx]] │
+│  └─────┬─────┘                                           │
+│        ▼                                                 │
+│  ┌──────────┐                                           │
+│  │ Phase 5   │  RL 理论 ★审核核心                            │
+│  │ 强化学习   │  MDP/Q-Learning/Policy Gradient/PPO/GRPO/DPO │
+│  │          │  → [[rl-fundamentals]] ← 本页重点补充          │
+│  │          │  + [[rlhf-engineering]]                      │
+│  └─────┬─────┘                                           │
+│        ▼                                                 │
+│  ┌──────────┐                                           │
+│  │ Phase 6   │  审核实战                                    │
+│  │ 数据→训练→部署│ 数据标注/预处理/RoBERTa训练/Guard训练     │
+│  │          │  → [[audit-data-labeling]] + [[data-preprocessing]] │
+│  │          │  + [[roberta-training-handbook]]             │
+│  │          │  + [[qwen3guard-training-handbook]]          │
+│  │          │  + [[fastapi-audit-service]]                 │
+│  └─────┬─────┘                                           │
+│        ▼                                                 │
+│  ┌──────────┐                                           │
+│  │ Phase 7   │  系统架构                                    │
+│  │ 审核系统工程│ 四层漏斗/三模型级联/人机协作/Spring Boot集成   │
+│  │          │  → [[audit-four-layer-funnel]]               │
+│  │          │  + [[three-model-cascade]]                    │
+│  │          │  + [[springboot-integration]]                │
+│  └──────────┘                                           │
+└─────────────────────────────────────────────────────────┘
+</code></pre>
+<hr/>
+<h2>二、推荐书单（按优先级排序）</h2>
+<h3>必读（直接相关）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">书名</th>
+<th style="text-align:left">作者</th>
+<th style="text-align:left">豆瓣</th>
+<th style="text-align:left">适用阶段</th>
+<th style="text-align:left">核心价值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>《动手学深度学习》</strong></td>
+<td style="text-align:left">李沐</td>
+<td style="text-align:left">⭐9.4</td>
+<td style="text-align:left">Phase 2-3</td>
+<td style="text-align:left">PyTorch 实战，理论与代码并重。<strong>有免费 PDF</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《大模型算法：强化学习、微调与对齐》</strong></td>
+<td style="text-align:left">余昌叶</td>
+<td style="text-align:left">⭐9.4</td>
+<td style="text-align:left">Phase 5</td>
+<td style="text-align:left"><strong>50% LLM + 50% RL</strong>，与 LLM-RL-Visualized 仓库配套</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《神经网络与深度学习》</strong></td>
+<td style="text-align:left">邱锡鹏</td>
+<td style="text-align:left">⭐9.4</td>
+<td style="text-align:left">Phase 2-3</td>
+<td style="text-align:left">内容全面，中文写作清晰</td>
+</tr>
+</tbody>
+</table>
+<h3>强烈推荐</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">书名</th>
+<th style="text-align:left">作者</th>
+<th style="text-align:left">豆瓣</th>
+<th style="text-align:left">适用阶段</th>
+<th style="text-align:left">核心价值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>《机器学习》</strong></td>
+<td style="text-align:left">李宏毅 (台大)</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">Phase 1</td>
+<td style="text-align:left">台大课程配套，体系完整，入门必备</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《统计学习方法》（第2版）</strong></td>
+<td style="text-align:left">李航</td>
+<td style="text-align:left">⭐9.3</td>
+<td style="text-align:left">Phase 1</td>
+<td style="text-align:left">传统 ML 基础，SVM/决策树/HMM</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>《深度学习推荐系统 2.0》</strong></td>
+<td style="text-align:left">王喆</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">进阶</td>
+<td style="text-align:left">搜广推入门力荐（与推荐策略方向相关）</td>
+</tr>
+</tbody>
+</table>
+<h3>数学基础（按需）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">书名</th>
+<th style="text-align:left">豆瓣</th>
+<th style="text-align:left">何时读</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">《普林斯顿微积分读本》</td>
+<td style="text-align:left">⭐9.5</td>
+<td style="text-align:left">遇到数学卡壳时</td>
+<td style="text-align:left">易读，比国内教材友好</td>
+</tr>
+<tr>
+<td style="text-align:left">《线性代数及其应用》(第5版)</td>
+<td style="text-align:left">⭐9.7</td>
+<td style="text-align:left">需要理解矩阵运算时</td>
+<td style="text-align:left">经典中的经典</td>
+</tr>
+<tr>
+<td style="text-align:left">《信息论基础》</td>
+<td style="text-align:left">⭐9.0</td>
+<td style="text-align:left">需要理解熵/交叉熵时</td>
+<td style="text-align:left">重点理解"熵"的概念</td>
+</tr>
+<tr>
+<td style="text-align:left">《最优化导论》(第4版)</td>
+<td style="text-align:left">⭐9.1</td>
+<td style="text-align:left">需要理解梯度下降时</td>
+<td style="text-align:left">凸优化理论</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>阅读策略</strong>：不要从头到尾读完！遇到不懂的数学概念时再去查对应章节。<strong>先跑通代码再补理论</strong>。</p>
+</blockquote>
+<hr/>
+<h2>三、推荐课程与视频</h2>
+<h3>在线课程</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">课程</th>
+<th style="text-align:left">来源</th>
+<th style="text-align:left">费用</th>
+<th style="text-align:left">推荐理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>李宏毅 机器学习</strong></td>
+<td style="text-align:left">台大</td>
+<td style="text-align:left">免费</td>
+<td style="text-align:left">中文授课，幽默风趣，B站有全套视频</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>李沐 动手学深度学习</strong></td>
+<td style="text-align:left">B站/D2L</td>
+<td style="text-align:left">免费</td>
+<td style="text-align:left"><strong>首选</strong>，每节都有可运行代码</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>CS229: Machine Learning</strong></td>
+<td style="text-align:left">Stanford</td>
+<td style="text-align:left">免费</td>
+<td style="text-align:left">ML 领域圣经，2025 更新大纲</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>6.S191: Intro to Deep Learning</strong></td>
+<td style="text-align:left">MIT</td>
+<td style="text-align:left">免费</td>
+<td style="text-align:left">与 <code>neural-network-basics.md</code> 配套</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Deep RL Course</strong></td>
+<td style="text-align:left">UC Berkeley</td>
+<td style="text-align:left">免费</td>
+<td style="text-align:left">PPO/RLHF 的权威来源</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>3Blue1Brown 神经网络</strong></td>
+<td style="text-align:left">YouTube</td>
+<td style="text-align:left">可视化直觉极佳</td>
+<td style="text-align:left">帮助建立空间变换的直观理解</td>
+</tr>
+</tbody>
+</table>
+<h3>B站资源</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">搜索关键词</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>宋浩 线性代数</code></td>
+<td style="text-align:left">数学基础薄弱时的救星</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>李沐 动手学深度学习</code></td>
+<td style="text-align:left">最推荐的中文 DL 教程</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>李宏毅 机器学习</code></td>
+<td style="text-align:left">台湾教授，讲课风趣</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>四、审核工程师的特殊路径</h2>
+<h3>你不需要学的（节省时间）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方向</th>
+<th style="text-align:left">为什么不需要</th>
+<th style="text-align:left">替代方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">计算机视觉 (CV)</td>
+<td style="text-align:left">审核主要处理文本</td>
+<td style="text-align:left">了解基本概念即可</td>
+</tr>
+<tr>
+<td style="text-align:left">语音处理 (ASR/TTS)</td>
+<td style="text-align:left">不涉及音频</td>
+<td style="text-align:left">跳过</td>
+</tr>
+<tr>
+<td style="text-align:left">强化学习游戏 AI</td>
+<td style="text-align:left">DQN/AlphaGo 与审核无关</td>
+<td style="text-align:left">只学 Policy-Based (PPO/GRPO/DPO)</td>
+</tr>
+<tr>
+<td style="text-align:left">NLP 传统方法</td>
+<td style="text-align:left">HMM/CRF/句法分析</td>
+<td style="text-align:left">已被 Transformer 取代</td>
+</tr>
+<tr>
+<td style="text-align:left">GPU 编程底层</td>
+<td style="text-align:left">CUDA C++</td>
+<td style="text-align:left">用框架即可，不需要写 kernel</td>
+</tr>
+</tbody>
+</table>
+<h3>你需要额外学的（审核特有）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方向</th>
+<th style="text-align:left">为什么需要</th>
+<th style="text-align:left">KB 页面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>对抗性文本检测</strong></td>
+<td style="text-align:left">用户会绕过审核</td>
+<td style="text-align:left"><a href="#/wiki-data-augmentation-techniques">data-augmentation-techniques</a></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DPO/GRPO</strong></td>
+<td style="text-align:left">修改建议优化的核心技术</td>
+<td style="text-align:left"><a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a> + <a href="#/wiki-rl-fundamentals">rl-fundamentals</a></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>长文本处理</strong></td>
+<td style="text-align:left">小说章节通常很长</td>
+<td style="text-align:left"><a href="#/wiki-qwen3guard-long-text">qwen3guard-long-text</a></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模型量化部署</strong></td>
+<td style="text-align:left">M4 Mac 资源有限</td>
+<td style="text-align:left"><a href="#/wiki-precision-and-quantization">precision-and-quantization</a></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>FastAPI 服务</strong></td>
+<td style="text-align:left">AI 审核服务需要 API 层</td>
+<td style="text-align:left"><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Spring Boot 集成</strong></td>
+<td style="text-align:left">你的主栈是 Java</td>
+<td style="text-align:left"><a href="#/wiki-springboot-integration">springboot-integration</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>五、各阶段时间估算（在职学习）</h2>
+<p>假设每周投入 <strong>10-15 小时</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Phase</th>
+<th style="text-align:left">内容</th>
+<th style="text-align:left">预计时间</th>
+<th style="text-align:left">产出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Phase 0</td>
+<td style="text-align:left">Python + 工具链</td>
+<td style="text-align:left">2 周</td>
+<td style="text-align:left">能跑通 PyTorch Demo</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 1</td>
+<td style="text-align:left">ML 基础概念</td>
+<td style="text-align:left">2 周</td>
+<td style="text-align:left">理解训练/验证/过拟合</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 2</td>
+<td style="text-align:left">深度学习基础</td>
+<td style="text-align:left">3 周</td>
+<td style="text-align:left">能手写简单神经网络</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 3</td>
+<td style="text-align:left">Transformer 原理</td>
+<td style="text-align:left">3 周</td>
+<td style="text-align:left">理解 Attention 和预训练</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 4</td>
+<td style="text-align:left">微调和优化技术</td>
+<td style="text-align:left">3 周</td>
+<td style="text-align:left">能 LoRA 微调一个模型</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 5</td>
+<td style="text-align:left">RL / DPO / GRPO</td>
+<td style="text-align:left">4 周</td>
+<td style="text-align:left"><strong>审核最核心的阶段</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 6</td>
+<td style="text-align:left">审核实战训练</td>
+<td style="text-align:left">4 周</td>
+<td style="text-align:left">训练出自己的 RoBERTa + Guard</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 7</td>
+<td style="text-align:left">系统架构与部署</td>
+<td style="text-align:left">2 周</td>
+<td style="text-align:left">跑通完整的审核服务</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>总计</strong></td>
+<td style="text-align:left"></td>
+<td style="text-align:left"><strong>~23 周（半年）</strong></td>
+<td style="text-align:left">从 Java 后端 → 审核 AI 工程师</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>⚠️ <strong>加速建议</strong>：Phase 0-4 可以通过 <a href="#/wiki-dive-into-llms">dive-into-llms</a> 快速覆盖核心概念。Phase 5-6 是重点，多花时间。</p>
+</blockquote>
+<hr/>
+<h2>六、如何看论文？</h2>
+<pre><code>初级:
+  → 读博客/公众号解读（机器之心/新智元）
+  → 看 GitHub 上的 README（很多论文有开源实现）
+  
+中级:
+  → 直接看 arxiv.org 上的 PDF
+  → 重点关注: Abstract / Method / Experiments / Conclusion
+  
+高级:
+  → 追踪顶级会议: NeurIPS / ICML / ICLR / ACL
+  → 关注大厂技术报告: DeepSeek/OpenAI/Meta/阿里
+  
+审核工程师实用论文列表:
+  1. "Training language models to follow instructions with human feedback" (InstructGPT)
+  2. "Direct Preference Optimization" (DPO) 
+  3. "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in LLMs"
+  4. "Fine-Grained Human Feedback" (RLHF 细粒度反馈)
+  5. Qwen3 / DeepSeek-V3 技术报告
+</code></pre>
+<hr/>
+<h2>七、关于模型加速与大模型 Infra</h2>
+<p>如果你的方向偏向 AI Infra（基础设施），还需要补充：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方向</th>
+<th style="text-align:left">关键技术</th>
+<th style="text-align:left">学习资源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>GPU 并行</strong></td>
+<td style="text-align:left">ZeRO (DeepSpeed) / Megatron / FSDP</td>
+<td style="text-align:left">NVIDIA 文档</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>通信优化</strong></td>
+<td style="text-align:left">NCCL / DeepEP (DeepSeek)</td>
+<td style="text-align:left">DeepSpeed 教程</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>推理加速</strong></td>
+<td style="text-align:left">vLLM / TensorRT-LLM / SGLang</td>
+<td style="text-align:left">各框架官方文档</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Attention 优化</strong></td>
+<td style="text-align:left">FlashAttention / PagedAttention</td>
+<td style="text-align:left">原论文</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>CUDA 编程</strong></td>
+<td style="text-align:left">CUDA C++ Programming Guide</td>
+<td style="text-align:left">NVIDIA 官方 PDF</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 这部分对审核业务<strong>当前不急需</strong>，但如果你转向 AI 平台建设，就是核心竞争力。</p>
+</blockquote>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>不要试图学会所有东西</strong>：聚焦 Policy-Based RL + Transformer + 微调部署</li>
+<li><strong>代码 &gt; 公式</strong>：先跑通再理解原理，《动手学深度学习》是最好的起点</li>
+<li><strong>数学够用就好</strong>：不需要重新学一遍数学系课程，用到时查</li>
+<li><strong>关注国产模型生态</strong>：Qwen/DeepSeek/GLM 的中文能力和开源程度更适合你</li>
+<li><strong>LLM-RL-Visualized 仓库是最佳图文教材</strong>：100+ 架构图 + 配套书籍 = 系统学习利器</li>
+</ol>
+<h2>来源</h2>
+<ul>
+
+<li>原始仓库：https://github.com/changyeyu/LLM-RL-Visualized</li>
+<li>配套书籍：《大模型算法：强化学习、微调与对齐》（豆瓣 9.4）</li>
+<li>RL 算法图谱 PDF：同仓库 <code>强化学习算法图谱 (rl-algo-map).pdf</code></li>
+</ul>
+<h2>相关概念</h2>
+<p><a href="#/wiki-ai-2026-interview-roadmap">ai-2026-interview-roadmap</a> · <a href="#/wiki-data-augmentation-techniques">data-augmentation-techniques</a> · <a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a> · <a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> · <a href="#/wiki-precision-and-quantization">precision-and-quantization</a> · <a href="#/wiki-qwen3guard-long-text">qwen3guard-long-text</a> · <a href="#/wiki-rl-fundamentals">rl-fundamentals</a> · <a href="#/wiki-springboot-integration">springboot-integration</a></p>

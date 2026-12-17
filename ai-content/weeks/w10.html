@@ -1,0 +1,44 @@
+{
+  "id": "w10",
+  "kind": "week",
+  "title": "昨天转审，今天为何放行",
+  "group": "检索与规则",
+  "num": "W10",
+  "desc": "03.05 – 03.11　规则切换与配对评测",
+  "links": [
+    "b3-23",
+    "b3-26",
+    "b3-55",
+    "wiki-policy-conditioned-moderation",
+    "wiki-evaluation-metrics",
+    "lab-e07",
+    "b1-05"
+  ],
+  "order": 249
+}
+---
+<div class="eyebrow">规则切换与配对评测</div><div class="story"><p>新馆规换上墙后，主管在庆功单写了 95 分。负责改规的编辑没有签字。他从一百封信里抽出十封：“这次修改只影响这十封。为什么还有四封没有按新规改判？”</p><p>小满把整叠信一分为二。九十封应该保持原判，十封应该改变。她让每封信按新旧规则各走一次。纸面上的 95 分，终于露出了缺口。</p></div><div class="concept"><h3><i>01</i>如何设计配对？</h3><p>固定文案、卡片状态和其他事实，仅切换指定的规则版本。由独立核对人先写出每对旧、新期望。按期望是否变化分组，不按模型有没有改判分组。每对两次都符合预期才算成功。</p></div><div class="concept"><h3><i>02</i>怎样隔离检索贡献？</h3><p>让同一问题依次进入无检索、正常检索、直接提供正确条款三组。保持模型、提示模板、输入事实和评分规则一致。直接给条款是诊断条件，不把它当线上效果。</p></div><div class="concept"><h3><i>03</i>什么错误该重查哪一步？</h3><p>正常检索失败而给正确条款能答对时，沿第 7 至 9 周检查有效期、召回、排序和截断。直接给证据仍错时，先查标签是否清晰、外部事实是否齐全，再检查模型推断。</p></div><div class="concept"><h3><i>04</i>报告怎么抵抗平均值的误导？</h3><p>报告题对数、两组配对正确率和关键业务错误。三组共用相同样本时，可逐题标注从错到对、从对到错。样本太少时保留原计数，说明不确定性。试验前先写下哪些退化会阻止发布。</p></div><div class="calc" id="calc10"><div class="eyebrow">跟着算一遍</div><h4>应变组 6/10，应保持组 89/90，合并 95/100；两组等权平均约 79.44%</h4><p>总体结果由实际组占比决定。两组等权更强调小组表现，却也不能代替业务风险判断。只要报告同时保留分母，读者就能按另一种权重重算。</p></div><details class="qa"><summary><small>反例</small><span>每对的答案都变了，能算完美响应新规吗？</span></summary><p>不能。改反方向也算发生变化。应保持组改变还可能引入新错误。核对两次是否分别与对应的参考标签一致。</p></details><div class="labbox" id="lab10"><div class="eyebrow">动手练习　/　W10</div><h4>项目一 · 条款检索评测报告</h4><p>交一份配对清单、三种实验条件、分组成绩和至少两条可回放错误。把各条件的模型及数据版本写到报告顶部。</p><p><b>选做</b>　用不同作品做二次复核，保留一个结果不符合预期的例子。若仅使用本章教学数据，明确标为算例。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W10.py　/　标准库 · 离线</b><pre><code># 每个二元组依次为旧规、新规下的结果。1 表示转人工。
+truth = [(1,0)]*10 + [(1,1)]*90
+pred = [(1,0)]*6 + [(1,1)]*4 + [(1,1)]*89 + [(1,0)]
+assert len(truth) == len(pred)
+for mode in ("应变", "应保持", "全部"):
+    cases = [a == b for a, b in zip(truth, pred)
+             if mode == "全部" or (a[0] != a[1]) == (mode == "应变")]
+    print(mode, sum(cases), "/", len(cases))
+
+# 独立的六条题。每个字符串依次为 R1、R2 下的动作。
+gold = ["10","10","11","00","11","00"]
+groups = {
+    "不检索": ["11","11","11","00","10","00"],
+    "正常检索": ["10","11","11","00","10","00"],
+    "直接给条款": ["10","10","11","00","10","00"]
+}
+for name, pred in groups.items():
+    assert len(pred)==len(gold)
+    flags = [x==y for x,y in zip(pred,gold)]
+    print(name, "应变", sum(flags[:2]), "/ 2，保持", sum(flags[2:]), "/ 4")</code></pre><div class="result"><b>样例输出</b><pre>应变 6 / 10
+应保持 89 / 90
+全部 95 / 100
+不检索 应变 0 / 2，保持 3 / 4
+正常检索 应变 1 / 2，保持 3 / 4
+直接给条款 应变 2 / 2，保持 3 / 4</pre></div></div><p>先算原例的 100 对，再看下面六件新样本。独立题的正常检索与原练习表一致。R1 与 R2 是政策版本，三种证据供给是另一个维度。</p></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol2-ch11"><summary><small>黄金集</small><span>检索分数和答案分数如何一起看？</span></summary><p>把有无正确证据与回答对错交叉成四格。最值得单列的是“证据全而判错”和“证据缺却答对”。后一类可能靠猜测或记忆，不能视作可靠的检索成功。</p></details><details class="qa sideq" id="vol2-ch12"><summary><small>复杂检索架构</small><span>什么时候值得增加图关系或父子索引？</span></summary><p>先给错误分类。跨条款引用频繁且平铺召回缺边时再试关系检索；短块命中但上下文不全时先试父子回取。固定候选与输入预算做对照。</p></details><details class="qa sideq" id="vol2-case"><summary><small>案例复核</small><span>只有新规的参考答案，能计算两版都对吗？</span></summary><p>缺少旧版标签，不能计算配对正确率。先报告新版单次判定，单独记录尚未配对的样本数和原因，补齐后再纳入分组分母。</p></details><details class="qa sideq" id="vol2-sup-agentic-rag"><summary><small>多轮检索</small><span>第二次查询何时该停？</span></summary><p>写下第一次缺少什么，要求第二次带回可校验的新证据。两轮来源相同且仍缺核验回执时，继续改写同一查询没有解决事实缺口，应结束并转交。</p></details><section class="exam" id="exam10"><div class="eyebrow">独立验收　/　新样本</div><h3>消失的例外</h3><p>约定 1 表示转人工，0 表示放行。R1 对所有公开预约邀请转人工。R2 只给已核验的站内卡片例外。普通叙述不触发，缺少核验结果按未满足例外处理。</p><div class="sheet"><table><thead><tr><th>作品</th><th>场景</th><th>卡片状态</th><th>系统 R1</th><th>系统 R2</th></tr></thead><tbody><tr><td>甲</td><td>公开邀请</td><td>已核验</td><td>1</td><td>0</td></tr><tr><td>乙</td><td>公开邀请</td><td>已核验</td><td>1</td><td>1</td></tr><tr><td>丙</td><td>公开邀请</td><td>未核验</td><td>1</td><td>1</td></tr><tr><td>丁</td><td>普通叙述</td><td>无卡片</td><td>0</td><td>0</td></tr><tr><td>戊</td><td>公开邀请</td><td>缺失</td><td>1</td><td>0</td></tr><tr><td>己</td><td>普通叙述</td><td>已核验</td><td>0</td><td>0</td></tr></tbody></table></div><p><b>先独立作答</b>　逐案写出两版期望，再按期望分组。哪一组的配对正确率更差？对出错的样本，下一步要补什么证据？</p><details><summary>对照答案与核查顺序</summary><div class="sheet"><table><thead><tr><th>作品</th><th>期望 R1</th><th>期望 R2</th><th>分组</th><th>两次都对</th></tr></thead><tbody><tr><td>甲</td><td>1</td><td>0</td><td>应变</td><td>是</td></tr><tr><td>乙</td><td>1</td><td>0</td><td>应变</td><td>否</td></tr><tr><td>丙</td><td>1</td><td>1</td><td>保持</td><td>是</td></tr><tr><td>丁</td><td>0</td><td>0</td><td>保持</td><td>是</td></tr><tr><td>戊</td><td>1</td><td>1</td><td>保持</td><td>否</td></tr><tr><td>己</td><td>0</td><td>0</td><td>保持</td><td>是</td></tr></tbody></table></div><p>应变组为甲、乙，正确 1/2。保持组为丙、丁、戊、己，正确 3/4。合计 4/6。乙应享有例外，戊没有核验结果却被放行。先查乙的核验回执是否传入，再查戊是否错误地把缺失当成真；单凭最终结果还不能锁定根因。</p></details><h3>第二轮 · 怎样定位一份错单</h3><p>固定六个样本，只改变供给条款的方式。表内两位分别表示 R1 和 R2 的系统动作。1 表示复核，0 表示放行。正常检索时乙在 R2 仍收到 R1，其余均取回并送入对应版本。直接给条款时六件都收到正确版本。每个条件各有十二条决策。</p><div style="overflow:auto"><table><tr><th>作品</th><th>不检索</th><th>正常检索</th><th>直接给条款</th></tr><tr><td>甲</td><td>11</td><td>10</td><td>10</td></tr><tr><td>乙</td><td>11</td><td>11</td><td>10</td></tr><tr><td>丙</td><td>11</td><td>11</td><td>11</td></tr><tr><td>丁</td><td>00</td><td>00</td><td>00</td></tr><tr><td>戊</td><td>10</td><td>10</td><td>10</td></tr><tr><td>己</td><td>00</td><td>00</td><td>00</td></tr></table></div><details class="qa"><summary>先遮住答案。乙和戊应分别查哪一步？</summary><p>应变组依次为 0/2、1/2、2/2，保持组都是 3/4。乙改为直接给证据后恢复，日志也显示取错版本。戊仍错，接着核对缺失如何编码、例外判断和最终落表。不能仅凭这张表锁定具体实现。离线包附 36 条逐项记录。</p></details></section><div class="heading" id="test10"><h3>周四验收</h3></div><p style="padding-bottom:13px">分别报告应变与应保持的成对正确率，并用直接给证据的对照定位错误。</p><details class="qa defense"><summary><small>答辩 1</small><span>如果新规只有十对样本，最值得再采什么？</span></summary><p>先覆盖例外是否成立、证据缺失、生效边界和近似措辞，按作品分组抽取。需要估总体风险时另做代表性抽样。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>第一份项目可以交给下一周什么？</span></summary><p>交出结构化查询与证据包，至少含请求号、规则版本、候选出处、决定和缺失理由。下一周的助手只消费这些字段。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-23">23 检索增强生成</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-26">26 长文证据位置</a>　·　<a href="#/b3-55">55 综合评测</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-policy-conditioned-moderation">规则配对实验 ↗</a>　·　<a href="#/wiki-evaluation-metrics">评估指标体系 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-e07">E07 规则变更与 RAG ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2005.11401" rel="noopener noreferrer" target="_blank">RAG · 检索与生成 ↗</a>　·　<a href="https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall" rel="noopener noreferrer" target="_blank">Google · 分类指标与分母 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W10</div><h4 style="margin:.6em 0">项目一 · 规则评测</h4><details class="qa"><summary>乙和戊都错了，下一步查同一处吗？</summary><p>乙换成提供正确条款后恢复，查版本过滤。戊在该条件下仍错，查核验缺失的处理过程。保留三组逐条记录。</p></details><p>封存错误清单，作为第 20 周回归题。</p><p class="read"><a href="#/b1-05/read-05">第一季 05　两位老师傅都没说谎 ↗</a>　<a href="#/b3-23">译馆 23　检索增强生成 RAG ↗</a></p></div>

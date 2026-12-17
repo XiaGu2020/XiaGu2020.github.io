@@ -1,0 +1,476 @@
+{
+  "id": "wiki-vector-databases",
+  "kind": "wiki",
+  "title": "向量数据库选型与工程实践",
+  "group": "06 检索与规则更新",
+  "slug": "vector-databases",
+  "desc": "FAISS/Milvus/Qdrant/Chroma/PgVector 全对比，选型决策树",
+  "tags": "向量数据库 RAG ANN",
+  "links": [
+    "wiki-rag-engineering",
+    "wiki-embedding-and-encoding",
+    "wiki-embedding-models-comparison",
+    "wiki-ann-algorithms",
+    "wiki-multimodal-content-audit"
+  ],
+  "order": 346
+}
+---
+<h2>概述</h2>
+<p><strong>向量数据库 (Vector DB)</strong> 是为高维向量（通常 768~4096 维）做近似最近邻 (ANN) 检索的专用存储。它是 RAG 系统的"地基"，决定了检索的速度、规模与精度上限。审核业务的"判例库 / 多模态特征库 / 用户画像向量"都依赖它。</p>
+<blockquote>
+<p><strong>本质</strong>：传统数据库找"=精确等于"，向量数据库找"≈语义相近"。</p>
+</blockquote>
+<hr/>
+<h2>1. 为什么需要专用向量库</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>传统 DB（MySQL）</th>
+<th>向量 DB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>查询语义</strong></td>
+<td>WHERE id = 1</td>
+<td>"找最像这段话的 5 条"</td>
+</tr>
+<tr>
+<td><strong>数据类型</strong></td>
+<td>数值/字符串</td>
+<td>float[768~4096]</td>
+</tr>
+<tr>
+<td><strong>索引</strong></td>
+<td>B+ 树</td>
+<td>HNSW/IVF/PQ</td>
+</tr>
+<tr>
+<td><strong>距离计算</strong></td>
+<td>字符串比较</td>
+<td>余弦/欧式/内积</td>
+</tr>
+<tr>
+<td><strong>规模</strong></td>
+<td>千万行无压力</td>
+<td>千万向量需特殊优化</td>
+</tr>
+</tbody>
+</table>
+<p><strong>关键点</strong>：1 亿条 768 维向量 = 1亿×768×4byte ≈ <strong>300GB</strong>，不能用普通索引。</p>
+<hr/>
+<h2>2. ANN 算法（向量库的核心）</h2>
+<table>
+<thead>
+<tr>
+<th>算法</th>
+<th>召回</th>
+<th>速度</th>
+<th>内存</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Flat（暴力）</strong></td>
+<td>100%</td>
+<td>慢</td>
+<td>全量</td>
+<td>小规模/Ground Truth</td>
+</tr>
+<tr>
+<td><strong>IVF</strong> (Inverted File)</td>
+<td>90-95%</td>
+<td>快</td>
+<td>全量</td>
+<td>聚类 + 倒排</td>
+</tr>
+<tr>
+<td><strong>HNSW</strong> (分层小世界图)</td>
+<td>95-99%</td>
+<td>极快</td>
+<td>1.5x</td>
+<td><strong>业界主流</strong>，构建慢</td>
+</tr>
+<tr>
+<td><strong>PQ</strong> (Product Quantization)</td>
+<td>70-85%</td>
+<td>极快</td>
+<td>1/8~1/16</td>
+<td>压缩，损失精度</td>
+</tr>
+<tr>
+<td><strong>IVF-PQ</strong></td>
+<td>80-90%</td>
+<td>极快</td>
+<td>1/8</td>
+<td>Faiss 经典组合</td>
+</tr>
+<tr>
+<td><strong>DiskANN</strong></td>
+<td>95%</td>
+<td>快</td>
+<td>极小</td>
+<td>大规模磁盘检索</td>
+</tr>
+</tbody>
+</table>
+<p><strong>经验</strong>：&lt; 100 万向量 → HNSW；100 万 ~ 10 亿 → IVF-HNSW；&gt; 10 亿 → DiskANN/分片。</p>
+<hr/>
+<h2>3. 主流向量库对比（2026.4）</h2>
+<table>
+<thead>
+<tr>
+<th>产品</th>
+<th>类型</th>
+<th>部署</th>
+<th>规模</th>
+<th>强项</th>
+<th>弱项</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FAISS</strong></td>
+<td>库</td>
+<td>进程内</td>
+<td>10亿+</td>
+<td>算法最全，最快</td>
+<td>无服务/无持久化</td>
+<td>⭐⭐⭐⭐ 嵌入式</td>
+</tr>
+<tr>
+<td><strong>Milvus</strong></td>
+<td>服务</td>
+<td>K8s/Docker</td>
+<td>100亿</td>
+<td>工业级，CN 主流</td>
+<td>部署重</td>
+<td>⭐⭐⭐⭐⭐ 生产</td>
+</tr>
+<tr>
+<td><strong>Qdrant</strong></td>
+<td>服务</td>
+<td>Docker</td>
+<td>10亿</td>
+<td>Rust 性能好，易用</td>
+<td>生态偏新</td>
+<td>⭐⭐⭐⭐⭐ 推荐</td>
+</tr>
+<tr>
+<td><strong>Weaviate</strong></td>
+<td>服务</td>
+<td>Docker</td>
+<td>10亿</td>
+<td>GraphQL，多模态原生</td>
+<td>较重</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Chroma</strong></td>
+<td>服务/嵌入</td>
+<td>单机</td>
+<td>100万</td>
+<td>极简，原型首选</td>
+<td>不适合大规模</td>
+<td>⭐⭐⭐⭐ 原型</td>
+</tr>
+<tr>
+<td><strong>PgVector</strong></td>
+<td>PG 插件</td>
+<td>PG</td>
+<td>1000万</td>
+<td>复用 PG，事务</td>
+<td>性能一般</td>
+<td>⭐⭐⭐⭐ 中小</td>
+</tr>
+<tr>
+<td><strong>Elasticsearch (kNN)</strong></td>
+<td>服务</td>
+<td>ES 集群</td>
+<td>10亿</td>
+<td>与全文检索一体</td>
+<td>内存大</td>
+<td>⭐⭐⭐⭐ 混合检索</td>
+</tr>
+<tr>
+<td><strong>Pinecone</strong></td>
+<td>SaaS</td>
+<td>云</td>
+<td>10亿</td>
+<td>全托管，零运维</td>
+<td>闭源/付费</td>
+<td>⭐⭐⭐ 海外</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>4. 选型决策树</h2>
+<pre><code>你的规模？
+├─ &lt; 10 万 → Chroma / FAISS（嵌入式即可）
+├─ 10 万 ~ 1000 万
+│   ├─ 已有 PostgreSQL → PgVector（省一套依赖）
+│   └─ 新项目 → Qdrant（最现代）
+├─ 1000 万 ~ 10 亿
+│   ├─ 需要混合检索（向量 + 关键词）→ ES kNN / OpenSearch
+│   └─ 纯向量为主 → Milvus / Qdrant
+└─ &gt; 10 亿 → Milvus 集群 / 自研 + DiskANN
+</code></pre>
+<p><strong>审核业务推荐</strong>：</p>
+<ul>
+<li>判例库（千万级） → <strong>Qdrant</strong> 单机即可</li>
+<li>多模态特征库（亿级图片向量） → <strong>Milvus</strong></li>
+<li>已用 PG → <strong>PgVector</strong> 起步</li>
+</ul>
+<hr/>
+<h2>5. 核心功能清单（选型 Checklist）</h2>
+<table>
+<thead>
+<tr>
+<th>功能</th>
+<th>必备</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ANN 索引（HNSW/IVF）</td>
+<td>✅</td>
+<td>性能基础</td>
+</tr>
+<tr>
+<td>元数据过滤（Filter）</td>
+<td>✅</td>
+<td>按时间/分类/作者过滤</td>
+</tr>
+<tr>
+<td>增删改实时性</td>
+<td>✅</td>
+<td>审核需要实时入库新判例</td>
+</tr>
+<tr>
+<td>持久化</td>
+<td>✅</td>
+<td>进程崩溃不丢数据</td>
+</tr>
+<tr>
+<td>横向扩展</td>
+<td>⭕</td>
+<td>亿级以上必备</td>
+</tr>
+<tr>
+<td>混合检索（向量 + 全文）</td>
+<td>⭕</td>
+<td>召回提升关键</td>
+</tr>
+<tr>
+<td>多向量字段</td>
+<td>⭕</td>
+<td>一条记录多个 embedding（标题/正文）</td>
+</tr>
+<tr>
+<td>多租户/集合隔离</td>
+<td>⭕</td>
+<td>SaaS 必备</td>
+</tr>
+<tr>
+<td>备份恢复/快照</td>
+<td>⭕</td>
+<td>生产必备</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>6. 性能基准（参考）</h2>
+<blockquote>
+<p>1000 万 768 维向量，单机 32C64G</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>库</th>
+<th>索引构建</th>
+<th>单 Query 延迟</th>
+<th>QPS</th>
+<th>内存占用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FAISS HNSW</td>
+<td>30 min</td>
+<td>5 ms</td>
+<td>5000</td>
+<td>35 GB</td>
+</tr>
+<tr>
+<td>Qdrant HNSW</td>
+<td>40 min</td>
+<td>8 ms</td>
+<td>3000</td>
+<td>32 GB</td>
+</tr>
+<tr>
+<td>Milvus IVF-PQ</td>
+<td>60 min</td>
+<td>15 ms</td>
+<td>2000</td>
+<td>8 GB</td>
+</tr>
+<tr>
+<td>PgVector HNSW</td>
+<td>90 min</td>
+<td>30 ms</td>
+<td>500</td>
+<td>30 GB</td>
+</tr>
+<tr>
+<td>ES kNN</td>
+<td>50 min</td>
+<td>20 ms</td>
+<td>1500</td>
+<td>40 GB</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论</strong>：性能 FAISS &gt; Qdrant &gt; Milvus &gt; ES &gt; PgVector，但易用性反序。</p>
+<hr/>
+<h2>7. 距离度量</h2>
+<table>
+<thead>
+<tr>
+<th>度量</th>
+<th>公式</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>余弦</strong> Cosine</td>
+<td>1 - cos(θ)</td>
+<td>文本（最常用）</td>
+</tr>
+<tr>
+<td><strong>欧式</strong> L2</td>
+<td>√Σ(a-b)²</td>
+<td>图像、CV</td>
+</tr>
+<tr>
+<td><strong>内积</strong> IP</td>
+<td>Σa·b</td>
+<td>已归一化向量</td>
+</tr>
+<tr>
+<td><strong>汉明</strong> Hamming</td>
+<td>不同位数</td>
+<td>二值向量</td>
+</tr>
+</tbody>
+</table>
+<p><strong>踩坑</strong>：Embedding 已 L2 归一化时，<strong>余弦 = 内积</strong>，但内积更快。</p>
+<hr/>
+<h2>8. 审核业务向量库设计示例（Milvus）</h2>
+<pre><code class="language-python">from pymilvus import MilvusClient, DataType
+
+client = MilvusClient(uri="http://localhost:19530")
+
+# 1. 建集合：判例库
+schema = MilvusClient.create_schema(auto_id=True, enable_dynamic_field=True)
+schema.add_field("id", DataType.INT64, is_primary=True)
+schema.add_field("vector", DataType.FLOAT_VECTOR, dim=1024)  # bge-m3
+schema.add_field("text", DataType.VARCHAR, max_length=2000)
+schema.add_field("verdict", DataType.VARCHAR, max_length=20)  # 通过/屏蔽/修改
+schema.add_field("category", DataType.VARCHAR, max_length=50)  # 涉黄/涉政/...
+schema.add_field("created_at", DataType.INT64)
+
+client.create_collection("audit_cases", schema=schema)
+
+# 2. 建索引
+index_params = client.prepare_index_params()
+index_params.add_index("vector", index_type="HNSW", metric_type="COSINE",
+                       params={"M": 16, "efConstruction": 200})
+client.create_index("audit_cases", index_params)
+
+# 3. 检索（带过滤）
+results = client.search(
+    collection_name="audit_cases",
+    data=[query_vector],
+    limit=5,
+    filter='category == "涉黄" and verdict == "屏蔽"',
+    output_fields=["text", "verdict"]
+)
+</code></pre>
+<hr/>
+<h2>9. 常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>解决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>HNSW 内存爆掉</strong></td>
+<td>用 IVF-PQ 量化，或 DiskANN</td>
+</tr>
+<tr>
+<td><strong>过滤后召回不足</strong></td>
+<td>先过滤再检索（pre-filter） vs 检索后过滤；按业务选</td>
+</tr>
+<tr>
+<td><strong>更新性能差</strong></td>
+<td>大批量插入用 batch；HNSW 删除是软删除</td>
+</tr>
+<tr>
+<td><strong>多向量字段</strong></td>
+<td>不是每个库都支持，Milvus/Weaviate 原生支持</td>
+</tr>
+<tr>
+<td><strong>元数据膨胀</strong></td>
+<td>长文本不要存向量库，存 ID 引用外部 KV</td>
+</tr>
+<tr>
+<td><strong>Embedding 维度变更</strong></td>
+<td>必须重建索引，<strong>索引前固定模型</strong></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>10. 多模态向量库（图像/视频）</h2>
+<ul>
+<li><strong>图像</strong>：CLIP / SigLIP / Qwen3-VL Embedding（512~1024 维）</li>
+<li><strong>视频</strong>：抽帧后逐帧 Embedding，或 VideoCLIP（一段一向量）</li>
+<li><strong>音频</strong>：Wav2Vec2 / Whisper Encoder</li>
+<li><strong>跨模态检索</strong>：文本查图，图查图，需统一向量空间（CLIP 类模型）</li>
+</ul>
+<p><strong>审核场景</strong>：</p>
+<ul>
+<li>图片去重 → CLIP Embedding + Milvus</li>
+<li>违规图比对 → 已知违规图建库，新图查 Top-K 相似度 &gt; 0.9 即报警</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>没有银弹</strong>：原型 Chroma → 中量 Qdrant/PgVector → 海量 Milvus</li>
+<li><strong>HNSW 是当前最佳精度/速度平衡</strong></li>
+<li><strong>混合检索 (向量 + BM25) 几乎总是优于纯向量</strong></li>
+<li><strong>Embedding 模型一旦选定就不要换</strong>，换了得全库重建</li>
+<li><strong>审核业务</strong>：判例库用 Qdrant 起步，多模态特征库用 Milvus</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-rag-engineering">rag-engineering</a> — 向量库的最大消费者</li>
+<li><a href="#/wiki-embedding-and-encoding">embedding-and-encoding</a> — 向量从哪来</li>
+<li><a href="#/wiki-ann-algorithms">ann-algorithms</a> — HNSW/IVF 算法详解（待建）</li>
+<li><a href="#/wiki-multimodal-content-audit">multimodal-content-audit</a> — 多模态向量应用</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>业界共识 + Milvus/Qdrant 官方文档</li>
+
+</ul>

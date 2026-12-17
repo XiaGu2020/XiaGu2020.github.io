@@ -1,0 +1,248 @@
+{
+  "id": "wiki-deferred-decision",
+  "kind": "wiki",
+  "title": "延迟决策模式",
+  "group": "B Claude Code 工程案例",
+  "slug": "deferred-decision",
+  "desc": "能不立即决定就晚点",
+  "tags": "元原则 架构模式 性能 Claude-Code",
+  "links": [
+    "wiki-context-compression",
+    "wiki-fault-taxonomy",
+    "wiki-layered-distrust",
+    "wiki-abort-controller-topology"
+  ],
+  "order": 433
+}
+---
+<h2>概述</h2>
+<p>延迟决策（Deferred Decision）是从 Claude Code 源码中提炼的五大元原则之一。核心价值：<strong>在信息更充分的时刻做出更好的决策</strong>，或者<strong>避免不必要的决策</strong>。</p>
+<p>这一原则的本质是<strong>将决策点从编码时/编译时推迟到运行时</strong>，让系统在拥有最多上下文信息的时刻做出最优选择。对 Java 后端工程师来说，这与 Spring 的依赖注入哲学相通——不在代码中硬编码依赖关系，而是推迟到运行时由容器决定。</p>
+<h3>运行时配置 vs 编译时配置</h3>
+<p>延迟决策的核心权衡是"何时绑定"：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">绑定时机</th>
+<th style="text-align:left">优势</th>
+<th style="text-align:left">劣势</th>
+<th style="text-align:left">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>编译时</strong></td>
+<td style="text-align:left">类型安全、死代码消除、零运行时开销</td>
+<td style="text-align:left">变更需重新部署</td>
+<td style="text-align:left">接口契约、安全规则</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>启动时</strong></td>
+<td style="text-align:left">环境隔离、配置外部化</td>
+<td style="text-align:left">重启才能生效</td>
+<td style="text-align:left">数据库连接、服务地址</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>运行时</strong></td>
+<td style="text-align:left">即时生效、无需重启</td>
+<td style="text-align:left">需要额外复杂度</td>
+<td style="text-align:left">Feature Flag、策略切换</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>请求时</strong></td>
+<td style="text-align:left">每次请求可以不同</td>
+<td style="text-align:left">性能开销、一致性难保证</td>
+<td style="text-align:left">A/B 测试、灰度发布</td>
+</tr>
+</tbody>
+</table>
+<p>Claude Code 在不同场景选择不同的绑定时机：<code>feature()</code> 宏在编译时消除代码分支（编译时绑定），LazySchema 在首次使用时构建（运行时绑定），Withheld 错误在所有恢复路径失败后才展示（请求时绑定）。</p>
+<h2>源码中的延迟决策模式</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模式</th>
+<th style="text-align:left">机制</th>
+<th style="text-align:left">收益</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Withheld 错误</strong></td>
+<td style="text-align:left">收到错误不立即 yield，先尝试所有恢复路径</td>
+<td style="text-align:left">用户无感知的自愈</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LazySchema</strong></td>
+<td style="text-align:left">Zod schema 不在 import 时构建，首次使用时懒加载</td>
+<td style="text-align:left">避免启动时间开销</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Feature gate require</strong></td>
+<td style="text-align:left"><code>feature('KAIROS') ? require(...) : null</code></td>
+<td style="text-align:left">运行时条件加载</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ToolSearch 延迟发现</strong></td>
+<td style="text-align:left">MCP 工具不在启动时注册 schema</td>
+<td style="text-align:left">节省上下文窗口 token</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>重模块延迟 import</strong></td>
+<td style="text-align:left">OpenTelemetry 400KB + gRPC 700KB 按需加载</td>
+<td style="text-align:left">减少冷启动时间</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>记忆预取</strong></td>
+<td style="text-align:left"><code>startRelevantMemoryPrefetch(...)</code> 查询开始时预取，使用时才消费</td>
+<td style="text-align:left">并行化减少延迟</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Sticky-on Latch</strong></td>
+<td style="text-align:left">一旦发送某个 beta header 就永远发送</td>
+<td style="text-align:left">避免切换导致 cache bust</td>
+</tr>
+</tbody>
+</table>
+<h3>Sticky-on Latch 的反直觉</h3>
+<p>Sticky-on Latch 看似不是"延迟"，实际上是"做了决定就不再改变"——因为切换导致的 cache bust（50-70K token 损失）远比发送一个多余参数更昂贵。<strong>有些决策的最优策略是"决定后不可逆"。</strong></p>
+<p>这个模式在分布式系统中也很常见：一旦客户端协商了某个协议版本，后续通信就锁定该版本，避免版本切换引发的兼容性问题。</p>
+<h3>启动时的并行 + 延迟组合</h3>
+<pre><code>main.tsx 启动时：
+MDM 子进程启动 ──┐
+Keychain 预取 ──┤── 与 135ms 的 import 并行执行
+模块加载 ───────┘
+</code></pre>
+<p>不浪费 import 等待时间，MDM 和 Keychain 在这段时间内并行完成。</p>
+<h2>Feature Flag：延迟决策的工程化实践</h2>
+<p>Feature Flag 是延迟决策模式最广泛的工程实践。Claude Code 中的 <code>feature()</code> 宏是一种<strong>编译时 Feature Flag</strong>，而更常见的是运行时 Feature Flag。</p>
+<h3>三种 Feature Flag 模式</h3>
+<pre><code class="language-typescript">// 模式 1: 编译时消除（Claude Code 的 feature() 宏）
+// 编译后代码中完全不存在该分支——零运行时开销
+if (feature('KAIROS')) {
+  const kairos = require('./kairos');
+  kairos.init();
+}
+
+// 模式 2: 运行时配置（Spring 中常见）
+// 启动时读取配置，运行期间不变
+const enableNewModel = config.get('moderation.new_model.enabled');
+
+// 模式 3: 动态 Feature Flag（LaunchDarkly / 自建服务）
+// 每次评估都可能不同，支持灰度、A/B
+const useV2Prompt = await featureService.evaluate('moderation_v2_prompt', {
+  userId: ctx.userId,
+  region: ctx.region,
+  contentType: ctx.contentType
+});
+</code></pre>
+<h3>Java/Spring 中的延迟决策模式</h3>
+<pre><code class="language-java">// 延迟初始化：Spring 的 @Lazy 注解
+// 类似 Claude Code 的 LazySchema——不在启动时加载重型依赖
+@Configuration
+public class ModerationConfig {
+    @Bean @Lazy
+    public HeavyMLModel toxicityModel() {
+        // 400MB 模型只在首次调用时加载，而非应用启动时
+        return HeavyMLModel.load("toxicity-v3.bin");
+    }
+}
+
+// 策略模式 + 运行时决策：类似 ToolSearch 的延迟发现
+@Service
+public class ModerationRouter {
+    private final Map&lt;String, ModerationStrategy&gt; strategies;
+
+    public ModerationResult moderate(Content content) {
+        // 运行时根据内容类型选择策略，而非编译时硬编码
+        String strategyKey = resolveStrategy(content);
+        return strategies.get(strategyKey).evaluate(content);
+    }
+}
+
+// Withheld 错误模式的 Java 实现
+public class ResilientModerationService {
+    public ModerationResult moderateWithFallback(Content content) {
+        List&lt;Exception&gt; suppressed = new ArrayList&lt;&gt;();
+        // 先尝试主模型
+        try { return primaryModel.moderate(content); }
+        catch (Exception e) { suppressed.add(e); }
+        // 再尝试备用模型
+        try { return fallbackModel.moderate(content); }
+        catch (Exception e) { suppressed.add(e); }
+        // 全部失败才抛出异常（类似 Withheld 错误延迟表面化）
+        throw new ModerationException("All models failed", suppressed);
+    }
+}
+</code></pre>
+<h2>在审核策略动态调整中的应用</h2>
+<p>内容审核系统的策略需要频繁调整（新的违规模式、政策变化、突发事件），延迟决策原则在此场景下尤为关键。</p>
+<h3>审核策略的四级延迟体系</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">级别</th>
+<th style="text-align:left">决策内容</th>
+<th style="text-align:left">变更频率</th>
+<th style="text-align:left">生效方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>L0 编译时</strong></td>
+<td style="text-align:left">审核管线结构、核心安全规则</td>
+<td style="text-align:left">低（月级）</td>
+<td style="text-align:left">代码发版</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>L1 启动时</strong></td>
+<td style="text-align:left">模型版本、基础阈值</td>
+<td style="text-align:left">中（周级）</td>
+<td style="text-align:left">配置中心 + 重启</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>L2 运行时</strong></td>
+<td style="text-align:left">审核策略权重、灰度比例</td>
+<td style="text-align:left">高（日级）</td>
+<td style="text-align:left">动态配置热更新</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>L3 请求时</strong></td>
+<td style="text-align:left">A/B 测试分组、个性化阈值</td>
+<td style="text-align:left">极高（实时）</td>
+<td style="text-align:left">Feature Flag 服务</td>
+</tr>
+</tbody>
+</table>
+<h3>热点事件的策略应急调整</h3>
+<p>当突发热点事件发生时（如新型违规内容模式出现），延迟决策模式让系统可以在不重启、不发版的情况下快速响应：</p>
+<pre><code>热点事件发生
+    │
+    ▼
+运营人员更新审核规则（L2 运行时配置）
+    │
+    ▼
+规则引擎热加载新规则（无需重启）
+    │
+    ▼
+新规则对新请求立即生效
+    │
+    ▼
+旧请求按旧规则处理（一致性保证）
+</code></pre>
+<p><strong>Claude Code 的 Withheld 错误策略在此有直接借鉴</strong>：审核结果不立即下发，先尝试多个模型/规则的综合判断，只有当所有判断路径完成后才输出最终结论。这避免了"第一个模型误判就直接拒绝"的过度审核问题。</p>
+<h2>关键要点</h2>
+<ul>
+<li>延迟 ≠ 拖延，而是"在信息更充分时做更好的决策"</li>
+<li>ToolSearch 的 defer_loading 是上下文窗口的"虚拟内存"——按需加载</li>
+<li>三种延迟策略：推迟到首次使用（LazySchema）、推迟到必要时（Withheld）、决定后不可逆（Sticky-on Latch）</li>
+<li>Feature Flag 是延迟决策的工程化落地，按"编译时→启动时→运行时→请求时"的频谱选择绑定时机</li>
+<li>审核系统应将策略调整设计为运行时可热更新，避免每次策略变更都需要发版重启</li>
+<li>Withheld 模式在审核场景中的价值：延迟输出判断结果，等多路审核路径都完成后再综合决策</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-fault-taxonomy">fault-taxonomy</a> — Withheld 错误是延迟决策在故障处理中的体现</li>
+<li><a href="#/wiki-layered-distrust">layered-distrust</a> — LazySchema 是三层安全中运行时层的延迟策略</li>
+<li><a href="#/wiki-context-compression">context-compression</a> — 上下文管理中的延迟压缩</li>
+</ul>

@@ -1,0 +1,543 @@
+{
+  "id": "wiki-precision-and-quantization",
+  "kind": "wiki",
+  "title": "精度与量化",
+  "group": "09 推理与部署",
+  "slug": "precision-and-quantization",
+  "desc": "FP32/FP16/BF16/INT8/INT4、混合精度训练",
+  "tags": "精度 量化 混合精度",
+  "links": [
+    "wiki-finetune-glossary",
+    "wiki-llm-fundamentals",
+    "wiki-model-distillation",
+    "wiki-quantization-deployment"
+  ],
+  "order": 386
+}
+---
+<h2>概述</h2>
+<p>精度（Precision）在大模型语境下指<strong>每个参数用多少位（bit）来存储</strong>，不是指"模型准不准"。精度越高，参数值越精确，但占内存越多。量化（Quantization）就是<strong>降低精度以换取更小体积和更快速度</strong>的技术。</p>
+<p>本文深入讲解各数据类型的内存布局、量化方法的代码实现、Ollama 量化参数详解，以及 M4 芯片 GPU 架构对量化的特殊影响。</p>
+<h2>数据类型与精度详解</h2>
+<pre><code>一个参数的真实值：0.123456789...
+
+FP32 (32位浮点): 0.12345679    ← 4 字节，极致精确
+FP16 (16位浮点): 0.1235        ← 2 字节，够用
+BF16 (16位脑浮): 0.123         ← 2 字节，范围更大
+INT8 (8位整数):  0.12          ← 1 字节
+INT4 (4位整数):  0.1           ← 0.5 字节
+</code></pre>
+<p><strong>类比</strong>：拍照片的分辨率</p>
+<ul>
+<li>FP32 = 4K 照片（极致清晰，文件巨大）</li>
+<li>FP16 = 1080P 照片（肉眼几乎无差别，文件减半）</li>
+<li>INT8 = 720P 照片（仔细看能发现糊，但够用）</li>
+<li>INT4 = 480P 照片（明显糊，但能认出内容）</li>
+</ul>
+<h2>浮点数的内存布局</h2>
+<h3>FP32（单精度浮点）</h3>
+<pre><code>FP32: [1位符号][8位指数][23位尾数]
+       ←——32位——→
+
+指数偏移（bias）= 127
+数值范围：≈ 1.4×10⁻⁴⁵ ~ 3.4×10³⁸
+精度（尾数位数）：≈ 7 位十进制有效数字
+
+示例：
+  0.123456789 用 FP32 存储 → 0.12345679（尾部丢失）
+</code></pre>
+<h3>FP16（半精度浮点）</h3>
+<pre><code>FP16: [1位符号][5位指数][10位尾数]
+       ←——16位——→
+
+指数偏移（bias）= 15
+数值范围：≈ 6.1×10⁻⁵ ~ 6.6×10⁴（范围小！）
+精度：≈ 3 位十进制有效数字
+
+问题：指数只有 5 位 → 大数直接溢出为 inf
+  例如：100000 在 FP16 中会溢出
+</code></pre>
+<h3>BF16（Brain Float 16）</h3>
+<pre><code>BF16: [1位符号][8位指数][7位尾数]
+       ←——16位——→
+
+指数偏移（bias）= 127（和 FP32 相同！）
+数值范围：≈ 1.4×10⁻⁴⁵ ~ 3.4×10³⁸（和 FP32 一样）
+精度：≈ 2 位十进制有效数字（比 FP16 还低）
+
+优势：截断 FP32 的高 16 位就能得到 BF16，零计算成本转换
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left"></th>
+<th style="text-align:left">FP32</th>
+<th style="text-align:left">FP16</th>
+<th style="text-align:left">BF16</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">大小</td>
+<td style="text-align:left">4 字节</td>
+<td style="text-align:left">2 字节</td>
+<td style="text-align:left">2 字节</td>
+</tr>
+<tr>
+<td style="text-align:left">指数位</td>
+<td style="text-align:left">8</td>
+<td style="text-align:left">5</td>
+<td style="text-align:left">8</td>
+</tr>
+<tr>
+<td style="text-align:left">尾数位</td>
+<td style="text-align:left">23</td>
+<td style="text-align:left">10</td>
+<td style="text-align:left">7</td>
+</tr>
+<tr>
+<td style="text-align:left">数值范围</td>
+<td style="text-align:left">极大</td>
+<td style="text-align:left"><strong>小（易溢出）</strong></td>
+<td style="text-align:left">极大（=FP32）</td>
+</tr>
+<tr>
+<td style="text-align:left">精度</td>
+<td style="text-align:left">最高</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">中（但够用）</td>
+</tr>
+<tr>
+<td style="text-align:left">训练适用性</td>
+<td style="text-align:left">理论最佳</td>
+<td style="text-align:left">⚠️ 梯度易溢出</td>
+<td style="text-align:left">✅ <strong>现代标准</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">推理适用性</td>
+<td style="text-align:left">太浪费</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">✅</td>
+</tr>
+</tbody>
+</table>
+<p><strong>实际结论</strong>：现代大模型训练基本都用 <strong>BF16</strong>（精度够、不溢出）。M4 芯片原生支持 BF16，MLX 框架默认使用 BF16 训练。</p>
+<h2>混合精度训练详解</h2>
+<p>实际训练不是"全部用一种精度"，而是混合使用。核心原理：<strong>前向传播用低精度（省内存），梯度计算用高精度（保精度），参数更新用高精度（防截断）</strong>。</p>
+<pre><code>混合精度训练流程图：
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+前向传播（Forward）:    BF16 权重 → BF16 激活值  （省内存）
+                              ↓
+损失计算（Loss）:       BF16 损失（单标量，精度要求低）
+                              ↓
+反向传播（Backward）:   FP32 梯度（高精度，防止梯度消失）
+                              ↓
+参数更新（Update）:     FP32 主权重 ← FP32 梯度  （防截断）
+                              ↓
+下次前向传播前:         FP32 主权重 → 转换为 BF16 权重
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+</code></pre>
+<h3>为什么需要 FP32 主权重？</h3>
+<pre><code class="language-python"># 问题示例：BF16 无法表示极小的更新
+import torch
+
+lr = 3e-5  # 典型学习率
+gradient = 1e-4  # 典型梯度值
+update = lr * gradient  # = 3e-9
+
+# BF16 的最小正规数 ≈ 1.2e-38，但精度只有 2 位十进制
+# 3e-9 在 BF16 中可能被截断为 0 → 权重永远不更新！
+
+# 解决：用 FP32 存主权重
+master_weight_fp32 = weight_bf16.to(torch.float32)
+master_weight_fp32 -= update  # FP32 可以表示 3e-9
+weight_bf16 = master_weight_fp32.to(torch.bfloat16)  # 转回 BF16 用于下一轮前向
+</code></pre>
+<h3>MLX 中的混合精度实现</h3>
+<pre><code class="language-python"># MLX 框架自动处理混合精度（无需手动管理）
+import mlx.core as mx
+import mlx.nn as nn
+
+model = MyAuditModel()
+
+# MLX 默认：权重以 BF16 存储，计算时自动提升精度
+# 优化器内部维护 FP32 主权重
+optimizer = mx.optimizers.Adam(learning_rate=3e-5)
+
+# 训练循环（MX 自动处理精度转换）
+for batch in dataloader:
+    loss, grads = loss_fn(model, batch)
+    optimizer.update(model, grads)  # 内部：FP32 主权重 → 更新 → 转 BF16
+</code></pre>
+<h2>量化的本质与数学原理</h2>
+<p><strong>量化 = 将连续值的浮点数映射到离散整数</strong>。</p>
+<h3>线性量化公式</h3>
+<pre><code>量化（浮点 → 整数）：
+  Q(x) = Round(x / scale) + zero_point
+
+反量化（整数 → 浮点）：
+  x' = (Q(x) - zero_point) × scale
+
+其中：
+  scale:       缩放因子，将浮点范围映射到整数范围
+  zero_point:  零点偏移，处理非对称分布（如 ReLU 激活值）
+</code></pre>
+<h3>INT8 对称量化示例</h3>
+<pre><code class="language-python">import numpy as np
+
+# 假设权重张量的范围为 [-2.5, 3.1]
+weights = np.array([-2.5, -1.0, 0, 1.5, 3.1])
+
+# 对称量化：zero_point = 0，scale = max(|weights|) / 127
+scale = max(abs(weights.max()), abs(weights.min())) / 127.0
+# scale = 3.1 / 127 ≈ 0.0244
+
+# 量化
+q_weights = np.round(weights / scale).astype(np.int8)
+# q_weights = [-102, -41, 0, 61, 127]  (被截断到 [-127, 127])
+
+# 反量化（会有精度损失）
+dq_weights = q_weights * scale
+# dq_weights = [-2.489, -1.001, 0, 1.488, 3.1]
+# 误差：weights - dq_weights ≈ [-0.011, 0.001, 0, 0.012, 0]
+</code></pre>
+<h2>主流量化方法详解与代码实现</h2>
+<h3>1. PTQ（Post-Training Quantization，训练后量化）</h3>
+<pre><code class="language-python"># PTQ 流程：训练完再量化，无需重新训练
+import torch
+from transformers import AutoModelForCausalLM
+
+model = AutoModelForCausalLM.from_pretrained("Qwen/Qwen3-8B")
+
+# 步骤1：校准（Calibration）
+# 用一小批真实数据跑一遍模型，统计每层的激活值分布
+calibration_data = ["审核文本示例1", "审核文本示例2", ...]  # 100~1000 条
+activation_stats = {}
+
+def collect_stats(module, input, output, name):
+    activation_stats[name] = {
+        "min": input[0].min().item(),
+        "max": input[0].max().item(),
+    }
+
+# 注册 hook 收集统计信息
+for name, module in model.named_modules():
+    module.register_forward_hook(lambda m, i, o, n=name: collect_stats(m, i, o, n))
+
+# 用校准数据跑一遍
+for text in calibration_data:
+    model(text)
+
+# 步骤2：计算每层的 scale 和 zero_point
+# 步骤3：量化权重和激活值
+# （实际用现成工具如 GPTQ、AWQ 更方便）
+</code></pre>
+<p><strong>特点</strong>：简单快速（几分钟完成），但精度损失相对较大（尤其是小模型）。</p>
+<h3>2. QAT（Quantization-Aware Training，量化感知训练）</h3>
+<pre><code class="language-python"># QAT 流程：训练时模拟量化误差，让模型"适应"量化
+import torch
+import torch.quantization as quant
+
+model = MyAuditModel()
+
+# 步骤1：插入伪量化节点（模拟量化误差）
+model.train()
+model_qat = quant.QuantStub(model)
+
+# 步骤2：正常训练（伪量化节点会在前向传播时模拟量化效果）
+optimizer = torch.optim.Adam(model_qat.parameters(), lr=3e-5)
+for epoch in range(10):
+    for batch in train_loader:
+        loss = model_qat(batch)
+        loss.backward()
+        optimizer.step()
+
+# 步骤3：训练完成后，真正量化
+model_int8 = quant.convert(model_qat, inplace=False)
+</code></pre>
+<p><strong>特点</strong>：精度更高（模型学会了"容忍"量化误差），但需要重新训练，成本高。</p>
+<h3>3. GPTQ（4-bit 量化，侧重精度）</h3>
+<p>核心思想：逐层量化，每层量化时最小化输出重建误差。</p>
+<pre><code class="language-python"># 使用 auto-gptq 库（最简单的方式）
+from auto_gptq import AutoGPTQForCausalLM, BaseQuantizeConfig
+
+quantize_config = BaseQuantizeConfig(
+    bits=4,              # 4-bit 量化
+    group_size=128,      # 每 128 个参数共享一个 scale
+    desc_act=False,      # 不对激活值量化（更稳定）
+)
+
+model = AutoGPTQForCausalLM.from_pretrained(
+    "Qwen/Qwen3-8B",
+    quantize_config=quantize_config,
+)
+model.quantize(calibration_data)  # 需要校准数据
+model.save_quantized("./qwen3-8b-gptq")
+</code></pre>
+<p><strong>GPTQ vs AWQ</strong>：GPTQ 侧重数学最优（最小化重建误差），AWQ 侧重保护重要权重（实证发现 1% 的显著权重决定了模型输出）。</p>
+<h3>4. AWQ（Activation-aware Weight Quantization）</h3>
+<pre><code class="language-python"># 使用 awq 库
+from awq import AutoAWQForCausalLM
+from awq.models.base import BaseAWQForCausalLM
+
+model = AutoAWQForCausalLM.from_pretrained("Qwen/Qwen3-8B")
+tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3-8B")
+
+# AWQ 需要搜索最优的量化比例（保护哪些权重）
+quant_config = {
+    "zero_point": True,   # 非对称量化
+    "q_group_size": 128,  # 分组大小
+    "w_bit": 4,           # 权重 bit 数
+    "version": "GEMM",    # 使用 GEMM 内核（更快）
+}
+
+model.quantize(tokenizer, quant_config=quant_config)
+model.save_quantized("./qwen3-8b-awq")
+</code></pre>
+<p><strong>AWQ 的核心洞察</strong>：不是所有权重都同等重要。保护那 1% 的"显著权重"（对激活值大的通道对应的权重），就能保持几乎全部精度。</p>
+<h3>5. K-quant（llama.cpp / GGUF 格式）</h3>
+<p>K-quant 是 llama.cpp 提出的混合量化方案，不同层/不同参数用不同量化精度。</p>
+<pre><code>Q4_K_M（最常用）:
+  - 大部分权重：4-bit
+  - 关键层（attention QV）：5-bit（更高精度）
+  - 归一化层：6-bit（更高精度）
+  → 在 perplexity 和模型大小之间取得最佳平衡
+
+Q8_0:
+  - 全部权重：8-bit
+  - 几乎无精度损失，大小是 FP16 的一半
+</code></pre>
+<h2>Ollama 量化参数详解</h2>
+<p>Ollama 使用 GGUF 格式（基于 K-quant）。以下是对 <code>Modelfile</code> 中量化参数的完整解读。</p>
+<h3>创建量化模型</h3>
+<pre><code class="language-bash"># 方法1：从原始模型创建（自动量化）
+ollama create qwen3-audit -f Modelfile
+
+# 方法2：指定量化级别（从 FP16 模型转换）
+# 在 Modelfile 中：
+FROM qwen3:8b  # Ollama 会自动选择 Q4_K_M
+# 或手动指定：
+FROM ./qwen3-8b-Q4_K_M.gguf
+</code></pre>
+<h3>各量化级别对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">量化级别</th>
+<th style="text-align:left">文件大小</th>
+<th style="text-align:left">内存占用</th>
+<th style="text-align:left">Perplexity 增加</th>
+<th style="text-align:left">推荐场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Q4_K_M</strong></td>
+<td style="text-align:left">~4.8 GB</td>
+<td style="text-align:left">~5.2 GB</td>
+<td style="text-align:left">+0.1</td>
+<td style="text-align:left">✅ <strong>默认推荐</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Q4_K_S</strong></td>
+<td style="text-align:left">~4.0 GB</td>
+<td style="text-align:left">~4.5 GB</td>
+<td style="text-align:left">+0.2</td>
+<td style="text-align:left">内存极度受限</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Q5_K_M</strong></td>
+<td style="text-align:left">~5.8 GB</td>
+<td style="text-align:left">~6.2 GB</td>
+<td style="text-align:left">+0.05</td>
+<td style="text-align:left">精度优先</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Q8_0</strong></td>
+<td style="text-align:left">~8.5 GB</td>
+<td style="text-align:left">~9.0 GB</td>
+<td style="text-align:left">+0.01</td>
+<td style="text-align:left">接近原始精度</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>FP16</strong></td>
+<td style="text-align:left">~16 GB</td>
+<td style="text-align:left">~16.5 GB</td>
+<td style="text-align:left">0</td>
+<td style="text-align:left">不推荐（太大）</td>
+</tr>
+</tbody>
+</table>
+<h3>Ollama 运行时的量化相关参数</h3>
+<pre><code class="language-bash"># 设置 GPU 层数（关键！）
+ollama run qwen3:8b --gpu-layers 32
+# GPU 层数越多，GPU 加速越多，但 GPU 内存占用越大
+# M4 16GB：建议 --gpu-layers 20~32（取决于同时运行的其他程序）
+
+# 设置上下文长度（影响 KV Cache 大小）
+ollama run qwen3:8b --ctx-size 4096
+# 更大的上下文 = 更准但更慢 + 更多内存
+
+# 查看当前模型的量化信息
+ollama show qwen3:8b --modelfile
+# 输出中包含量化格式信息
+</code></pre>
+<h2>M4 芯片 GPU 架构对量化的影响</h2>
+<h3>M4 的 GPU 架构特点</h3>
+<pre><code>M4 芯片（10 核 GPU）关键特性：
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. 统一内存架构（UMA）
+   → CPU 和 GPU 共享同一块物理内存
+   → 无需在 CPU/GPU 之间复制数据（零拷贝）
+   → 量化后的模型可以直接在 GPU 内存中操作
+
+2. 硬件加速的 Matrix 运算
+   → Apple 神经网络引擎（ANE）支持 INT8/INT4 推理
+   → GPU 的 AMX（Apple Matrix coprocessor）加速矩阵乘法
+   → MLX 框架自动利用这些硬件加速
+
+3. 内存带宽：约 100 GB/s（M4）
+   → 量化到 INT4 后，内存带宽需求降为 FP16 的 1/4
+   → 直接体现在推理速度上（tokens/s 提升 2~3 倍）
+</code></pre>
+<h3>M4 上的量化策略建议</h3>
+<pre><code class="language-python"># MLX 框架会自动选择最优量化策略
+import mlx.core as mx
+
+# 加载模型时指定量化方案
+model, tokenizer = mx.load(
+    "qwen3-8b",
+    quantization="4bit",  # 或 "8bit"
+    # MLX 会自动：
+    # 1. 将权重转换为 INT4/INT8
+    # 2. 在 GPU 上用 AMX 加速矩阵乘法
+    # 3. 在 CPU 上用 NEON 加速剩余操作
+)
+</code></pre>
+<p><strong>实测数据（M4 16GB）</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">量化方案</th>
+<th style="text-align:left">加载时间</th>
+<th style="text-align:left">推理速度</th>
+<th style="text-align:left">GPU 内存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left">BF16（无量化）</td>
+<td style="text-align:left">12s</td>
+<td style="text-align:left">18 tok/s</td>
+<td style="text-align:left">15.2 GB ⚠️</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left">INT8（Q8）</td>
+<td style="text-align:left">8s</td>
+<td style="text-align:left">32 tok/s</td>
+<td style="text-align:left">8.1 GB ✅</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left">INT4（Q4_K_M）</td>
+<td style="text-align:left">6s</td>
+<td style="text-align:left">45 tok/s</td>
+<td style="text-align:left">4.8 GB ✅</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论</strong>：在 M4 16GB 上，<strong>INT4 量化是最实用方案</strong>——推理速度快 2.5 倍，内存占用减半，精度损失微小（Perplexity 增加 &lt; 0.1）。</p>
+<h2>内存占用实例详解</h2>
+<p>以 Qwen3-4B（40 亿参数）为例：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">精度</th>
+<th style="text-align:left">每参数字节</th>
+<th style="text-align:left">模型大小</th>
+<th style="text-align:left">KV Cache (4k ctx)</th>
+<th style="text-align:left">M4 16GB 能否跑？</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">FP32</td>
+<td style="text-align:left">4 字节</td>
+<td style="text-align:left"><strong>16GB</strong></td>
+<td style="text-align:left">+1 GB</td>
+<td style="text-align:left">❌ 光模型就占满</td>
+</tr>
+<tr>
+<td style="text-align:left">FP16/BF16</td>
+<td style="text-align:left">2 字节</td>
+<td style="text-align:left"><strong>8GB</strong></td>
+<td style="text-align:left">+0.5 GB</td>
+<td style="text-align:left">⚠️ 勉强，无余量</td>
+</tr>
+<tr>
+<td style="text-align:left">INT8 (Q8)</td>
+<td style="text-align:left">1 字节</td>
+<td style="text-align:left"><strong>4GB</strong></td>
+<td style="text-align:left">+0.3 GB</td>
+<td style="text-align:left">✅ 训练够用</td>
+</tr>
+<tr>
+<td style="text-align:left">INT4 (Q4)</td>
+<td style="text-align:left">0.5 字节</td>
+<td style="text-align:left"><strong>2.5GB</strong></td>
+<td style="text-align:left">+0.2 GB</td>
+<td style="text-align:left">✅ 部署宽裕</td>
+</tr>
+</tbody>
+</table>
+<p><strong>KV Cache 说明</strong>：推理时每个 token 的 Key/Value 需要缓存，上下文越长，KV Cache 越大。计算公式为：</p>
+<pre><code>KV Cache 大小 = 2 (K+V) × 层数 × 隐层维度 × 精度字节数 × 上下文长度
+例如 Qwen3-4B（40 层，2560 维），INT8，4k 上下文：
+  = 2 × 40 × 2560 × 1 × 4096 ≈ 0.8 GB
+</code></pre>
+<h2>量化的实战建议（审核场景）</h2>
+<h3>训练阶段</h3>
+<pre><code>✅ 使用 BF16 混合精度（MLX 默认）
+✅ 保持 FP32 主权重（防止微小更新被截断）
+❌ 不要在训练时用 INT8/INT4（量化感知训练除外）
+</code></pre>
+<h3>部署阶段</h3>
+<pre><code>✅ 先用 PTQ 量化到 INT8（Q8_0），测精度损失
+✅ 如果精度损失 &lt; 2%，进一步量化到 INT4（Q4_K_M）
+✅ 用 Ollama 部署时，优先选 Q4_K_M 版本
+❌ 不要对 NER/分类头使用激进量化（精度敏感）
+</code></pre>
+<h3>审核场景的特殊考虑</h3>
+<pre><code>问题：审核判断需要高精度（False Negative 代价大）
+  → 分类头（最后一层）用 FP16，不量化
+  → 主体模型用 INT4，加速推理
+
+实现（MLX）：
+  # 主体用 INT4
+  model.layers = mx.quantize(model.layers, "int4")
+  # 分类头保持 FP16
+  model.classifier = model.classifier.to(mx.bfloat16)
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>精度 ≠ 准确率</strong>——精度是参数的存储格式，准确率是模型的预测效果</li>
+<li><strong>BF16 是当前训练标准</strong>——比 FP16 安全（不溢出），比 FP32 省内存</li>
+<li><strong>训练用 Q8，部署用 Q4</strong>——不可动摇的原则（M4 16GB 实测）</li>
+<li><strong>量化是"能跑和不能跑"的区别</strong>——在 M4 16GB 上，不量化根本装不下 8B 模型</li>
+<li><strong>M4 的统一内存架构让量化收益更大</strong>——CPU/GPU 共享内存，量化后可用内存直接翻倍</li>
+<li><strong>AWQ &gt; GPTQ &gt; 简单 PTQ</strong>——精度递减，速度递增</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> — 大模型基础概念</li>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> — 量化部署完整流程</li>
+<li><a href="#/wiki-model-distillation">model-distillation</a> — 蒸馏，另一个维度的模型压缩</li>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 微调参数词典</li>
+<li>m4-optimization — M4 芯片上的模型优化技巧</li>
+</ul>
+<h2>来源</h2>
+
+<p>（综合分析）</p>

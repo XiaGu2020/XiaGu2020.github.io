@@ -1,0 +1,43 @@
+{
+  "id": "w04",
+  "kind": "week",
+  "title": "离“例外”最近的那个词",
+  "group": "模型与训练",
+  "num": "W04",
+  "desc": "01.22 – 01.28　分词、嵌入与因果注意力",
+  "links": [
+    "b3-00",
+    "b3-08",
+    "b3-12",
+    "wiki-tokenizer-and-vocab",
+    "wiki-attention-mechanism",
+    "lab-a01",
+    "lab-e03",
+    "lab-e04",
+    "b1-02"
+  ],
+  "order": 243
+}
+---
+<div class="eyebrow">分词、嵌入与因果注意力</div><div class="story"><p>“凭站内核验卡可免审。”学徒在“可”字边上画了根线，连到最近的“卡”。小满拿出另一张纸，“没有站内核验卡也说自己可免审”。最近的词仍然相同，结论却反了。</p><p>她给每个字一支铅笔。先写自己要找什么，再写自己能被怎样找到，最后把允许带走的那句话另抄一遍。画线终于不再只看距离。</p></div><div class="concept"><h3><i>01</i>文本怎么进入矩阵？</h3><p>分词器把字符串切成可查表的编号。BPE（字节对编码）从基础符号出发学习合并顺序，编码新句时按已学规则处理。编号本身不表示相似度，嵌入表中相应的向量才进入计算。分词器版本改变后，缓存的编号也需要复核。</p></div><div class="concept"><h3><i>02</i>三次投影做了什么？</h3><p>对输入 X 分别乘 Wq、Wk、Wv。设三行输入，每行两维，单头投影后 Q 和 K 都是 3×2，QKᵀ 就是 3×3。每行表示当前词向三个位置查询。V 可以有不同列数，决定收回的内容形状。</p></div><div class="concept"><h3><i>03</i>为什么要缩放和遮挡？</h3><p>当各分量近似独立、零均值且方差为 1 时，d 项乘积之和的方差约为 d。除以 √d 能控制分数尺度。因果模型先把未来列排除，再在每行可见集合上做 softmax。填空任务可以允许双侧上下文。</p></div><div class="concept"><h3><i>04</i>多头和位置分别补了什么？</h3><p>不同头可以学习不同投影，将结果拼接再映射回残差通道。头数无法保证每个头都有固定语义。没有位置信息时，内容相同的位置很难仅凭内容分出前后。RoPE 通过对查询和键分维旋转，让相对位移进入点积。</p></div><div class="calc" id="calc4"><div class="eyebrow">跟着算一遍</div><h4>可见分数为 0 和 ln 3，值为 2 和 6。权重为 1/4 和 3/4，输出为 5</h4><p>先取指数得到 1 和 3，再归一化。未来列就算给出极大的分数也不能参与。手算这一行后，再把标量 V 换成二维向量，每个分量都使用同一组权重。</p></div><details class="qa"><summary><small>反例</small><span>先对全行归一化，再把未来位置乘零，结果相同吗？</span></summary><p>一般不同。被删除的列已经占用了一部分概率质量。除非重新归一化，余下权重之和可能远小于 1。</p></details><div class="labbox" id="lab4"><div class="eyebrow">动手练习　/　W04</div><h4>一张可手算的权重表</h4><p>画出 3×3 的因果可见性图，复算第二行，再只改第三个位置的值。</p><p><b>选做</b>　对照双向填空和跨序列注意力。保留矩阵尺寸、每行权重和、修改前后差值。准备第 5 周的梯度检查。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W04.py　/　标准库 · 离线</b><pre><code>from math import exp, log, isclose
+
+def attend(future, causal):
+    # X 是 3×3，Q/K/V 分别取一列，键维 1，缩放因子为 1。
+    X = [(1, 0, 2), (1, log(3), 6), (1, log(3), future)]
+    q, k, v = zip(*X)
+    out = []
+    for i, query in enumerate(q):
+        score = [query*key if not causal or j&lt;=i else -float("inf")
+                 for j, key in enumerate(k)]
+        e = [exp(s - max(score)) for s in score]
+        w = [u/sum(e) for u in e]
+        assert isclose(sum(w), 1.0)
+        out.append(sum(a*b for a,b in zip(w, v)))
+    return out
+
+for causal in [True, False]:
+    a, b = [attend(v, causal) for v in [1, 900]]
+    print("有掩码" if causal else "无遮罩", round(a[1],4), round(b[1],4))
+    assert isclose(a[1], b[1]) == causal
+    assert not isclose(a[2], b[2])</code></pre><div class="result"><b>样例输出</b><pre>有掩码 5.0 5.0
+无遮罩 3.2857 388.5714</pre></div></div><p>两轮都只改未来位置的值，观察第二个输出。遮罩开启时第 2 行权重是 (1/4, 3/4, 0)，输出始终为 5。关闭时权重是 (1/7, 3/7, 3/7)，未来位置会改变结果。这次还验证了第 3 个输出真的变了。</p></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol1-ch1"><summary><small>分词合并</small><span>给字串 a b a b，第一轮合并什么？</span></summary><p>相邻的 ab 出现两次，ba 出现一次。若先合并 ab，就剩两个相同符号。训练计频时要说明是否跨词，编码时要沿用同一预处理和合并顺序。</p></details><details class="qa sideq" id="vol1-ch2"><summary><small>词向量</small><span>内积大一定更相似吗？</span></summary><p>向量 (1,0) 与 (5,5) 内积 5，比与 (2,0) 的 2 大；余弦却分别约 0.707 和 1。度量会改变排位，先确认模型训练和检索使用的相似度口径。</p></details><details class="qa sideq" id="vol1-ch3"><summary><small>缩放点积</small><span>一行的分数都加 100，权重会不会变？</span></summary><p>指数项同时乘以相同常数，归一化后抵消。实际计算常先减去该行最大值以减轻溢出。若整行都被屏蔽，不能直接对一行负无穷做普通归一化。</p></details><details class="qa sideq" id="vol1-ch4"><summary><small>多头拼接</small><span>隐藏宽度 512、8 个等宽头，拼接后为什么仍是 512？</span></summary><p>每头输出 64 维，8 组并排还原 512 维，再作输出投影。对长度 128 的序列，若显式保存所有头的注意力分数，每个样本共 8×128×128 个元素。</p></details><details class="qa sideq" id="vol1-ch5"><summary><small>检查因果掩码</small><span>怎样检验掩码方向没有写反？</span></summary><p>关闭随机失活，固定前两个位置，分别把第三个词换成两个不同词。前两个输出应在误差范围内相同，再修改第一个词作阳性对照，确认测试确实读到了新输入。</p></details><div class="heading" id="test4"><h3>周四验收</h3></div><p style="padding-bottom:13px">能列出 Q、K、V 的形状，修改未来词后早先位置的结果不变。</p><details class="qa defense"><summary><small>答辩 1</small><span>一个位置权重很大，就证明它导致了最后的判定吗？</span></summary><p>它只是某层某头的混合系数。还要看对应的值、其他头和后续计算。可以遮挡证据做对照，同时检查整体性能是否一并下降。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>推理生成要逐词进行，训练能否一次处理多个位置？</span></summary><p>已知目标序列时可以并行构造各位置的输入，用因果掩码阻断未来信息。生成时下一步输入还取决于这一步的输出。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-00">序章 注意力机制</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-08">08 GPT 与 BERT</a>　·　<a href="#/b3-12">12 归纳头与消融</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-tokenizer-and-vocab">分词器与词表 ↗</a>　·　<a href="#/wiki-attention-mechanism">注意力机制详解 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-a01">A01 矩阵与投影 ↗</a>　·　<a href="#/lab-e03">E03 训练一份 BPE 词表 ↗</a>　·　<a href="#/lab-e04">E04 实现因果自注意力 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/1508.07909" rel="noopener noreferrer" target="_blank">子词与 BPE ↗</a>　·　<a href="https://arxiv.org/abs/1706.03762" rel="noopener noreferrer" target="_blank">Transformer 原文 ↗</a>　·　<a href="https://arxiv.org/abs/2104.09864" rel="noopener noreferrer" target="_blank">RoFormer · 旋转位置编码 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W04</div><h4 style="margin:.6em 0">带负对照的权重表</h4><details class="qa"><summary>先后两次都算出 5，如何排除函数根本没有读取输入？</summary><p>去掉遮罩后改未来值，第二个位置应随之变化。再检查开启遮罩时末位置也会改变，说明修改确实进入计算。</p></details><p>留作因果注意力实验的第一条回归用例。</p><p class="read"><a href="#/b1-02/read-02">第一季 02　一间只收纸条的工场 ↗</a>　<a href="#/b3-00">译馆 00　Transformer 序章 ↗</a></p></div>

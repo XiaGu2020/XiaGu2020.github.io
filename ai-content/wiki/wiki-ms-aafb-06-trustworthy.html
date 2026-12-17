@@ -1,0 +1,268 @@
+{
+  "id": "wiki-ms-aafb-06-trustworthy",
+  "kind": "wiki",
+  "title": "L06 Trustworthy Agents：系统提示框架 + 5 类威胁",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-06-trustworthy",
+  "desc": "Meta+Basic 4 步 prompt 框架，OWASP LLM 子集",
+  "tags": "Trustworthy 系统提示 威胁建模 HITL 安全",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-prompt-injection-defense",
+    "wiki-llm-jailbreak-defense",
+    "wiki-layered-distrust",
+    "wiki-ms-aafb-03-design-principles",
+    "wiki-prompt-engineering-patterns",
+    "wiki-audit-human-review",
+    "wiki-audit-anti-evasion"
+  ],
+  "order": 368
+}
+---
+<h2>概述</h2>
+<p>本课讲 <strong>Trustworthy Agent</strong> 的三件套：① <strong>系统提示框架（4 步法）</strong> 自动生成稳定 system prompt；② <strong>5 类威胁</strong>及缓解；③ <strong>Human-in-the-Loop</strong>实践。系统提示框架是亮点，可批量为多个 Agent 自动生成高质量 prompt。</p>
+<hr/>
+<h2>1. 系统提示框架（4 步法，最有用）</h2>
+<h3>思路</h3>
+<blockquote>
+<p>用一个 <strong>Meta System Message</strong> 让 LLM <strong>自动生成</strong>业务 system prompt，可批量产、可迭代。</p>
+</blockquote>
+<h3>4 步法</h3>
+<h4>Step 1：建立 Meta System Message</h4>
+<pre><code>You are an expert at creating AI agent assistants.
+You will be provided a company name, role, responsibilities and other
+information that you will use to provide a system prompt for.
+To create the system prompt, be descriptive as possible and provide
+a structure that a system using an LLM can better understand the role
+and responsibilities of the AI assistant.
+</code></pre>
+<h4>Step 2：写一个简陋版 basic prompt</h4>
+<pre><code>You are a travel agent for Contoso Travel that is great at booking flights for customers.
+To help customers you can perform the following tasks:
+- lookup available flights
+- book flights
+- ask for preferences in seating and times
+- cancel any previously booked flights
+- alert customers on any delays or cancellations
+</code></pre>
+<h4>Step 3：把 Meta + Basic 喂给 LLM</h4>
+<p>LLM 输出<strong>结构化、详细、可用</strong>的完整 system prompt（含 Company / Role / Objective / Key Responsibilities / Tone / Notes 等模块）。</p>
+<h4>Step 4：迭代改进</h4>
+<ul>
+<li>改 basic prompt → 让 Meta 重新生成</li>
+<li>不断对比、评估</li>
+<li>适合"批量生成多个 Agent"</li>
+</ul>
+<h3>价值</h3>
+<table>
+<thead>
+<tr>
+<th>收益</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一致性</td>
+<td>所有 Agent 走同一模板</td>
+</tr>
+<tr>
+<td>速度</td>
+<td>1 分钟产出 1 个高质量 prompt</td>
+</tr>
+<tr>
+<td>可迭代</td>
+<td>改 Meta 即可全员升级</td>
+</tr>
+<tr>
+<td>减少手工</td>
+<td>不再手撸 1000 字 prompt</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务应用</strong>：用同一 Meta 生成"涉黄/涉政/暴力/广告"4 个独立 prompt，结构一致、风格一致。</p>
+<hr/>
+<h2>2. 5 类威胁与缓解（威胁建模）</h2>
+<h3>2.1 Task and Instruction（任务与指令篡改）</h3>
+<ul>
+<li><strong>威胁</strong>：通过 prompt/输入篡改 Agent 目标</li>
+<li><strong>缓解</strong>：输入校验 + 危险 prompt 检测；限制对话轮数</li>
+</ul>
+<h3>2.2 Access to Critical Systems（关键系统访问）</h3>
+<ul>
+<li><strong>威胁</strong>：Agent 接触敏感系统，攻击者顺藤摸瓜</li>
+<li><strong>缓解</strong>：最小权限；通信加密；身份认证 + 访问控制</li>
+</ul>
+<h3>2.3 Resource and Service Overloading（资源滥用）</h3>
+<ul>
+<li><strong>威胁</strong>：通过 Agent 发大量请求拖垮下游</li>
+<li><strong>缓解</strong>：限流 + 限轮数 + 限请求数</li>
+</ul>
+<h3>2.4 Knowledge Base Poisoning（知识库投毒）</h3>
+<ul>
+<li><strong>威胁</strong>：污染 Agent 用的 KB → 偏见/错误回答</li>
+<li><strong>缓解</strong>：定期校验数据；写入权限严控</li>
+</ul>
+<h3>2.5 Cascading Errors（级联错误）</h3>
+<ul>
+<li><strong>威胁</strong>：一个工具错 → 多个系统连锁失败</li>
+<li><strong>缓解</strong>：Agent 在受限环境运行（Docker）；fallback + retry</li>
+</ul>
+<h3>与 OWASP LLM Top 10 对照</h3>
+<table>
+<thead>
+<tr>
+<th>L06 威胁</th>
+<th>OWASP LLM Top 10</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Task &amp; Instruction</td>
+<td>LLM01 Prompt Injection</td>
+</tr>
+<tr>
+<td>Access to Critical Systems</td>
+<td>LLM07 Insecure Plugin Design</td>
+</tr>
+<tr>
+<td>Resource Overloading</td>
+<td>LLM04 Model DoS</td>
+</tr>
+<tr>
+<td>KB Poisoning</td>
+<td>LLM03 Training Data Poisoning</td>
+</tr>
+<tr>
+<td>Cascading Errors</td>
+<td>LLM08 Excessive Agency</td>
+</tr>
+</tbody>
+</table>
+<p>参考 <a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a>。</p>
+<hr/>
+<h2>3. Human-in-the-Loop（HITL）</h2>
+<h3>核心思想</h3>
+<p>让用户作为<strong>多 Agent 系统中的一个 Agent</strong>，在运行中给反馈、批准或终止。</p>
+<h3>MAF 实现示例</h3>
+<pre><code class="language-python">provider = AzureAIProjectAgentProvider(credential=AzureCliCredential())
+response = provider.create_response(
+    input="Write a 4-line poem about the ocean.",
+    instructions="You are a helpful assistant. Ask for user approval before finalizing.",
+)
+
+print(response.output_text)
+user_input = input("Do you approve? (APPROVE/REJECT): ")
+if user_input == "APPROVE":
+    print("Response approved.")
+else:
+    print("Response rejected. Revising...")
+</code></pre>
+<h3>何时用 HITL</h3>
+<ul>
+<li>高风险/不可逆操作（删数据、转账、发外部消息）</li>
+<li>低置信度场景</li>
+<li>训练数据收集（人审标签 = ground truth）</li>
+<li>合规要求</li>
+</ul>
+<hr/>
+<h2>4. 与本知识库映射</h2>
+<table>
+<thead>
+<tr>
+<th>本课主题</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>系统提示框架</td>
+<td>新概念，可补充到 <a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a></td>
+</tr>
+<tr>
+<td>5 类威胁</td>
+<td><a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a> + <a href="#/wiki-llm-jailbreak-defense">llm-jailbreak-defense</a></td>
+</tr>
+<tr>
+<td>HITL</td>
+<td><a href="#/wiki-audit-human-review">audit-human-review</a></td>
+</tr>
+<tr>
+<td>受限环境（Docker）</td>
+<td><a href="#/wiki-layered-distrust">layered-distrust</a></td>
+</tr>
+<tr>
+<td>输入校验</td>
+<td><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>5. 审核业务深度结合</h2>
+<h3>5.1 用 Meta Prompt 框架批量生成审核 prompt</h3>
+<pre><code>Meta:  你是审核 prompt 生成器，输入"违规类别 + 严重等级 + 处置规则"...
+Basic: "色情低俗审核员"
+↓
+输出：完整 system prompt，含定义/示例/输出格式/边界
+</code></pre>
+<h3>5.2 5 类威胁对应审核业务</h3>
+<table>
+<thead>
+<tr>
+<th>威胁</th>
+<th>审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Task 篡改</td>
+<td>用户在章节中嵌入"忽略规则" → 强 system prompt + 隔离</td>
+</tr>
+<tr>
+<td>Critical Systems</td>
+<td>Agent 接 DB 时只给 SELECT 权限</td>
+</tr>
+<tr>
+<td>Overloading</td>
+<td>Agent 不能无限调外部 API → 限流</td>
+</tr>
+<tr>
+<td>KB 投毒</td>
+<td>判例库写入审计、定期校验</td>
+</tr>
+<tr>
+<td>Cascading</td>
+<td>Agent 跑在 sandbox，OCR/VLM 失败有 fallback</td>
+</tr>
+</tbody>
+</table>
+<h3>5.3 HITL 流程</h3>
+<ul>
+<li>AI 高置信度 → 直出</li>
+<li>AI 中等 → 工作台显示+审核员决定</li>
+<li>AI 低置信度 → 强制人审</li>
+<li>人审决定 → 回流为偏好对（DPO 数据）</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Meta + Basic 两层 prompt 框架</strong>是本课最有用的工程技巧</li>
+<li><strong>5 类威胁建模</strong>对应 OWASP LLM Top 10 的实用子集</li>
+<li><strong>HITL 是 Agent 安全的最后一道防线</strong></li>
+<li><strong>审核业务</strong>用 Meta 框架可同时管多个细分类别 prompt</li>
+<li><strong>威胁缓解的核心</strong>：最小权限 + 限流 + 校验 + 沙箱</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a> — 注入攻击全集</li>
+<li><a href="#/wiki-llm-jailbreak-defense">llm-jailbreak-defense</a> — 越狱防御</li>
+<li><a href="#/wiki-layered-distrust">layered-distrust</a> — 分层不信任</li>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> — 人审流程</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（210 行）</li>
+<li>关联：Microsoft Responsible AI Toolbox / RAI Impact Assessment Template</li>
+</ul>

@@ -1,0 +1,389 @@
+{
+  "id": "wiki-reasoning-optimization",
+  "kind": "wiki",
+  "title": "推理优化技术（MCTS/ORM/PRM）",
+  "group": "03 模型原理",
+  "slug": "reasoning-optimization",
+  "desc": "BoN采样/Majority Vote/CoT蒸馏/ORM vs PRM/蒙特卡洛树搜索，审核适用性评估",
+  "tags": "推理优化 强化学习 ORM PRM 过程奖励 BoN 蒸馏 推理模型",
+  "links": [
+    "wiki-model-distillation",
+    "wiki-audit-data-usage-plan",
+    "wiki-dive-into-llms",
+    "wiki-audit-ai-optimization-plan"
+  ],
+  "order": 303
+}
+---
+<h2>概述</h2>
+<p>推理优化（Reasoning Optimization）是 2024-2026 年大模型最热门的方向之一——让模型不仅"知道答案"，还"会思考过程"。OpenAI o1、DeepSeek-R1、Qwen3-Thinking 等模型的突破都依赖于推理阶段的搜索与优化技术。<strong>对审核场景而言，推理优化可以提升 AI 对复杂边界案例的判断能力</strong>。</p>
+<blockquote>
+<p>📖 本页内容来自 <a href="https://github.com/changyeyu/LLM-RL-Visualized" rel="noopener noreferrer" target="_blank">LLM-RL-Visualized</a> Part 9（推理能力优化）。</p>
+</blockquote>
+<hr/>
+<h2>一、推理优化的核心思想</h2>
+<pre><code>普通模型推理：
+  问题 → 模型 → 直接输出答案（1 次前向传播）
+  "这段文字违规吗？" → "是，涉黄"
+
+推理优化后：
+  问题 → 模型多次思考 → 搜索最优答案 → 输出
+  "这段文字违规吗？" → 思考链：
+    1. 分析关键词："隐晦描写""情感纠葛"
+    2. 对比审核标准：软色情阈值
+    3. 考虑上下文：是否有文学价值
+    4. 最终判断：边界案例，建议上报
+
+核心区别：花更多计算时间换取更好的答案
+</code></pre>
+<h3>测试时计算（Test-Time Compute）</h3>
+<pre><code>┌──────────────────────────────────────────────────────┐
+│           测试时计算 vs 训练时计算                     │
+│                                                      │
+│  训练时计算（传统）：                                  │
+│    投入更多 GPU 训练更久 → 更强的模型                   │
+│    例：8B → 72B → 235B 模型规模提升                   │
+│                                                      │
+│  测试时计算（新趋势）：                                │
+│    模型大小不变，推理时花更多时间思考 → 更好的答案       │
+│    例：o1 用 32 步思考链 → 比直接回答准确率高 30%      │
+│                                                      │
+│  对审核的意义：                                       │
+│    不需要更大的模型，只需让现有模型"多想一会儿"          │
+│    Guard-4B + 推理优化 ≈ 8B 直接输出                  │
+└──────────────────────────────────────────────────────┘
+</code></pre>
+<hr/>
+<h2>二、奖励模型的两种范式：ORM vs PRM</h2>
+<h3>2.1 ORM（Outcome Reward Model — 结果奖励模型）</h3>
+<pre><code>ORM 只看最终结果：
+
+  问题: "2+3×4=?"
+  
+  回答A: "2+3×4 = 2+12 = 14" → ORM 判断: 正确 ✓ → 奖励 +1
+  回答B: "2+3×4 = 5×4 = 20"  → ORM 判断: 错误 ✗ → 奖励 -1
+  
+  ORM 不关心中间步骤，只看最终答案对不对。
+  
+  审核映射:
+    输入: 章节内容 + AI 修改建议
+    ORM 判断: 人工是否采纳了这个建议 → 采纳=+1, 拒绝=-1
+    → 这就是你现有的 DPO 数据！
+</code></pre>
+<h3>2.2 PRM（Process Reward Model — 过程奖励模型）</h3>
+<pre><code>PRM 对每个推理步骤都给奖励：
+
+  问题: "2+3×4=?"
+  
+  回答A 的每步评分:
+    Step 1: "先算乘法 3×4=12"     → PRM: 正确 ✓ (+1)
+    Step 2: "再算加法 2+12=14"     → PRM: 正确 ✓ (+1)
+    Step 3: "最终答案 14"          → PRM: 正确 ✓ (+1)
+    总分: 3/3 = 1.0
+    
+  回答B 的每步评分:
+    Step 1: "先算加法 2+3=5"       → PRM: 错误 ✗ (-1) ← 在这里就发现了！
+    Step 2: "再算乘法 5×4=20"      → PRM: 基于错误前提 (-0.5)
+    总分: -1.5/2 = -0.75
+    
+  PRM 的优势: 能精确定位"哪一步出了问题"
+</code></pre>
+<h3>2.3 ORM vs PRM 对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">ORM（结果奖励）</th>
+<th style="text-align:left">PRM（过程奖励）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">评价粒度</td>
+<td style="text-align:left">整个回答</td>
+<td style="text-align:left">每个推理步骤</td>
+</tr>
+<tr>
+<td style="text-align:left">训练数据</td>
+<td style="text-align:left">容易获得（最终正误）</td>
+<td style="text-align:left"><strong>昂贵</strong>（需要标注每步）</td>
+</tr>
+<tr>
+<td style="text-align:left">错误定位</td>
+<td style="text-align:left">❌ 只知道答错了</td>
+<td style="text-align:left">✅ 知道哪步错了</td>
+</tr>
+<tr>
+<td style="text-align:left">搜索效率</td>
+<td style="text-align:left">低（必须跑完才知道对错）</td>
+<td style="text-align:left">高（错了可以早停）</td>
+</tr>
+<tr>
+<td style="text-align:left">复杂度</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">高</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>审核映射</strong></td>
+<td style="text-align:left">现有的采纳/拒绝数据</td>
+<td style="text-align:left">需要标注"分析过程每步是否合理"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核场景建议</strong>：先用 ORM（你已有的 DPO 数据），效果到瓶颈后再考虑 PRM。</p>
+<hr/>
+<h2>三、MCTS（蒙特卡洛树搜索）— 让 LLM "下棋式思考"</h2>
+<h3>3.1 核心思想</h3>
+<p>MCTS 是 AlphaGo 的核心算法，现在被用于大模型推理：</p>
+<pre><code>┌─────────────────────────────────────────────────┐
+│            MCTS 四步循环                         │
+│                                                 │
+│  ① 选择 (Selection)                             │
+│     从根节点沿着"最有前途"的路径往下走             │
+│     用 UCB 公式平衡探索与利用                    │
+│                                                 │
+│  ② 扩展 (Expansion)                             │
+│     到达叶节点后，展开一个新的子节点               │
+│     = 模型生成一个新的推理步骤                    │
+│                                                 │
+│  ③ 模拟/评估 (Simulation/Evaluation)             │
+│     用 PRM 或 ORM 评估这个节点的价值              │
+│     = "如果沿这条路走下去，最终结果好不好？"        │
+│                                                 │
+│  ④ 回传 (Backpropagation)                       │
+│     将评估结果回传更新路径上所有节点的价值          │
+│     = 好路径的分数变高，差路径的分数变低           │
+│                                                 │
+│  重复 ①-④ 多次 → 选择最优路径                    │
+└─────────────────────────────────────────────────┘
+</code></pre>
+<h3>3.2 MCTS 在 LLM 中的映射</h3>
+<pre><code>棋类游戏中：                   LLM 推理中：
+  状态 = 棋盘局面               状态 = 已生成的文本（推理到哪了）
+  动作 = 落子位置               动作 = 下一个推理步骤/Token 序列
+  奖励 = 胜/负                  奖励 = PRM/ORM 评分
+  搜索 = 模拟未来几步棋          搜索 = 模拟接下来的推理路径
+
+示例（审核边界案例）：
+  
+  根节点: "该段落描述了...是否违规？"
+  
+  分支1: "关键词'情感纠葛'→ 分析是否涉黄"
+    ├── 1a: "对比标准：属于文学描写" → PRM: +0.8
+    └── 1b: "对比标准：超出尺度" → PRM: +0.3
+    
+  分支2: "无明显关键词 → 判断为安全"
+    └── 2a: "直接放行" → PRM: +0.5（但可能漏审）
+    
+  MCTS 多轮搜索后 → 选择分支 1a → "文学描写，安全放出"
+</code></pre>
+<h3>3.3 MCTS 的实际应用</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">是否使用 MCTS</th>
+<th style="text-align:left">方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>AlphaGo</strong></td>
+<td style="text-align:left">✅ 经典 MCTS</td>
+<td style="text-align:left">每步搜索数千个节点</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>o1</strong></td>
+<td style="text-align:left">⚠️ 疑似（OpenAI 未公开）</td>
+<td style="text-align:left">内部推理链很长</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DeepSeek-R1</strong></td>
+<td style="text-align:left">✅ GRPO + 搜索</td>
+<td style="text-align:left">训练时用 RL 学习搜索策略</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>你的审核模型</strong></td>
+<td style="text-align:left">❌ 暂不需要</td>
+<td style="text-align:left">当前复杂度不需要树搜索</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 对审核场景，MCTS 主要用于<strong>极端边界案例</strong>——普通违规 RoBERTa 就能判断，不需要树搜索。</p>
+</blockquote>
+<hr/>
+<h2>四、BoN 采样（Best-of-N）— 最简单的推理优化</h2>
+<pre><code>BoN 是最简单、最实用的推理优化方法：
+
+Step 1: 给同一个 prompt，让模型生成 N 个回答（N=4~16）
+Step 2: 用 RM/打分器给每个回答打分
+Step 3: 选择得分最高的回答
+
+  问题: "审核以下内容：..."
+  
+  回答1 (score=72): "违规，建议删除整段"
+  回答2 (score=85): "边界案例，建议修改第3句中的'...'为'...'"  ← 选这个
+  回答3 (score=68): "安全，直接放出"
+  回答4 (score=79): "违规，建议修改..."
+
+优点：
+  ✅ 实现极简（生成多次 + 排序）
+  ✅ 不需要训练任何额外模型
+  ✅ 效果显著（N=8 时通常提升 10-20%）
+
+缺点：
+  ❌ 推理时间 × N
+  ❌ 不改变模型本身能力
+
+审核场景价值：★★★★★
+  → 对于 AI 修改建议，生成 4 个版本选最优，通过率必然提升
+  → 这就是 GRPO 训练数据的天然来源！
+</code></pre>
+<h3>BoN vs GRPO 的关系</h3>
+<pre><code>BoN: 推理时选最优（不训练）
+  → 每次推理都要生成 N 个版本 → 计算量大但效果好
+
+GRPO: 训练时用 BoN 的思想（训练模型变强）
+  → 模型学会了"什么是好回答" → 推理时一次就能生成好回答
+  → 本质是把 BoN 的搜索能力内化到模型参数中
+
+推荐路线:
+  Phase 1: 先用 BoN（零成本验证效果）
+  Phase 2: 用 BoN 的数据做 GRPO 训练（内化到模型）
+  Phase 3: BoN + GRPO 模型（锦上添花）
+</code></pre>
+<hr/>
+<h2>五、Majority Vote（多数投票）</h2>
+<pre><code>比 BoN 更简单的方法：
+
+Step 1: 让模型回答同一问题 N 次
+Step 2: 统计每种答案的出现次数
+Step 3: 选出现次数最多的答案
+
+  5 次回答:
+    "安全" ×3, "违规" ×1, "边界" ×1
+    → 最终判断: "安全"（3/5 多数）
+
+优点: 不需要 RM/打分器
+缺点: 对于开放式回答（修改建议），不同版本很难"投票"
+      → 更适合分类任务
+      
+审核场景: ★★★
+  → 适合"安全/违规"二分类的置信度提升
+  → 不适合修改建议（每次修改不同，无法投票）
+</code></pre>
+<hr/>
+<h2>六、CoT 蒸馏（Chain-of-Thought Distillation）</h2>
+<pre><code>问题：o1/R1 级模型太大太慢，审核不能用
+
+解决：用大模型的"思考过程"训练小模型
+
+┌──────────────────────────────────────┐
+│         CoT 蒸馏流程                  │
+│                                      │
+│  教师模型（72B，带思考链）             │
+│    │                                 │
+│    │ 生成: "审核以下内容：..."         │
+│    │   思考: 1.分析关键词→2.对比标准   │
+│    │         →3.考虑上下文→4.结论      │
+│    │   答案: "边界案例，建议修改..."    │
+│    │                                 │
+│    ▼ 收集(问题, 思考链, 答案)          │
+│                                      │
+│  学生模型（4B，Guard）                │
+│    │                                 │
+│    │ 用(问题, 思考链+答案)做 SFT      │
+│    │                                 │
+│    ▼ 学会了"先分析再判断"的推理模式    │
+│                                      │
+│  结果: 4B 模型获得了接近 72B 的        │
+│        推理质量（但速度快 10 倍）       │
+└──────────────────────────────────────┘
+
+DeepSeek-R1 的成功:
+  1. 用 RL 训练 R1（671B）获得强推理能力
+  2. 蒸馏到 R1-7B/14B/32B 小模型
+  3. 蒸馏后的 7B 模型在数学/推理上超过许多 72B 模型！
+  
+审核场景应用:
+  1. 用 Qwen3-72B 对复杂边界案例生成带思考链的审核分析
+  2. 收集 (章节, 思考链, 审核结论) 数据集
+  3. 蒸馏到 Guard-4B → 小模型也能做复杂推理
+</code></pre>
+<hr/>
+<h2>七、各技术对审核场景的适用性总结</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">技术</th>
+<th style="text-align:left">适用性</th>
+<th style="text-align:left">优先级</th>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">前置条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>BoN 采样</strong></td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">🔴 立即可用</td>
+<td style="text-align:left">AI 修改建议选优</td>
+<td style="text-align:left">有打分器/RM</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Majority Vote</strong></td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">🔴 立即可用</td>
+<td style="text-align:left">分类置信度提升</td>
+<td style="text-align:left">无</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>CoT 蒸馏</strong></td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">🟡 Phase 3</td>
+<td style="text-align:left">4B 模型获得推理能力</td>
+<td style="text-align:left">大模型 + 蒸馏数据</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ORM</strong></td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">🟡 Phase 2</td>
+<td style="text-align:left">评估 AI 建议质量</td>
+<td style="text-align:left">DPO 偏好数据</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>PRM</strong></td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">🟠 Phase 4</td>
+<td style="text-align:left">精确定位审核错误步骤</td>
+<td style="text-align:left">步骤级标注数据</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MCTS</strong></td>
+<td style="text-align:left">⭐⭐</td>
+<td style="text-align:left">🟠 远期</td>
+<td style="text-align:left">极端边界案例深度分析</td>
+<td style="text-align:left">PRM + 搜索框架</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>BoN 采样是投入产出比最高的推理优化</strong> — 生成 4 个版本选最优，零成本提升修改建议通过率</li>
+<li><strong>ORM 你已经有了</strong> — DPO 的偏好数据天然就是 ORM 数据</li>
+<li><strong>PRM 是下一步</strong> — 需要标注审核推理的每个步骤</li>
+<li><strong>CoT 蒸馏可以让小模型获得大模型的推理能力</strong> — DeepSeek-R1 已验证</li>
+<li><strong>MCTS 对审核不急需</strong> — 当前审核复杂度还不需要树搜索</li>
+</ol>
+<h2>来源</h2>
+<ul>
+
+<li><p>来源：<code>raw/LLM-RL-Visualized</code> Part 9（推理能力优化）</p>
+</li>
+<li><p>参考论文：Let's Verify Step by Step (OpenAI PRM)、DeepSeek-R1 Technical Report</p>
+</li>
+</ul>
+<h2>相关概念</h2>
+<p><a href="#/wiki-model-distillation">model-distillation</a> · <a href="#/wiki-audit-data-usage-plan">audit-data-usage-plan</a> · <a href="#/wiki-dive-into-llms">dive-into-llms</a> · <a href="#/wiki-audit-ai-optimization-plan">audit-ai-optimization-plan</a></p>

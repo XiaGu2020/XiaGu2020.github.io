@@ -1,0 +1,368 @@
+{
+  "id": "wiki-ccbp-orchestration-workflow",
+  "kind": "wiki",
+  "title": "Command → Agent → Skill 编排架构详解",
+  "group": "B Claude Code 工程案例",
+  "slug": "ccbp-orchestration-workflow",
+  "desc": "完整 weather demo，Preloaded vs Direct 双 Skill 模式",
+  "tags": "Claude-Code 编排 Subagent Command Skill",
+  "links": [
+    "wiki-ccbp-overview",
+    "wiki-claude-code-extension-system",
+    "wiki-multi-agent-coordination",
+    "wiki-agent-engineering-practice",
+    "wiki-ms-aafb-08-multi-agent-patterns",
+    "wiki-ccbp-tips-82",
+    "wiki-ccbp-2026-features",
+    "wiki-claude-code-best-practices"
+  ],
+  "order": 443
+}
+---
+<h2>概述</h2>
+<p>shanraisshan 仓库的精华是一个<strong>完整可跑的 weather demo</strong>——展示如何用 Claude Code 三大基本积木（Command / Agent / Skill）搭起一个真实编排工作流。本页拆解这个 demo，讲透<strong>两种 Skill 模式（Preloaded vs Direct）</strong>、<strong>Command 作为编排器</strong>、<strong>职责清晰分离</strong>等核心设计原则，并给出审核业务的同构改造方案。</p>
+<blockquote>
+<p><strong>核心</strong>：Command 是编排器、Agent 是执行者（带预载 Skill）、Skill 是独立工具。三者各司其职，构成 Claude Code 的"积木式 agentic 工程"。</p>
+</blockquote>
+<hr/>
+<h2>1. 三层职责模型</h2>
+<pre><code>┌─────────────────────────────────────────────────┐
+│ Command  ─ Orchestrator     │ 用户交互 + 编排    │
+├─────────────────────────────┼─────────────────┤
+│ Agent    ─ Executor         │ 自治执行 + 工具    │
+│   ├─ Preloaded Skill (内嵌)  │ 领域知识         │
+│   └─ Tools (Read/Skill/...)  │ 可调能力         │
+├─────────────────────────────┼─────────────────┤
+│ Skill    ─ Reusable Unit    │ 独立可复用单元    │
+│   ├─ Agent Skill (preloaded) │ Agent 启动时注入  │
+│   └─ Skill (direct call)    │ Command 直接调用  │
+└─────────────────────────────────────────────────┘
+</code></pre>
+<hr/>
+<h2>2. 完整 Demo：Weather Orchestrator</h2>
+<h3>2.1 文件结构</h3>
+<pre><code>.claude/
+├── commands/
+│   └── weather-orchestrator.md     ← Command (编排器)
+├── agents/
+│   └── weather-agent.md            ← Agent (执行者)
+└── skills/
+    ├── weather-fetcher/
+    │   └── SKILL.md                ← Agent Skill (预载)
+    └── weather-svg-creator/
+        └── SKILL.md                ← 独立 Skill (直调)
+</code></pre>
+<h3>2.2 流程图</h3>
+<pre><code>User
+  ↓ /weather-orchestrator
+┌──────────────────────────────────────────┐
+│ Command: weather-orchestrator             │
+│  ├─ Step 1: AskUser → 摄氏 or 华氏？      │
+│  ├─ Step 2: Agent tool → weather-agent   │
+│  └─ Step 3: Skill tool → svg-creator     │
+└──────────────────────────────────────────┘
+  ↓ Step 2
+┌──────────────────────────────────────────┐
+│ Agent: weather-agent                      │
+│  Preloaded Skill: weather-fetcher          │
+│  Tools: [Read, Skill]                     │
+│  Model: sonnet                            │
+│  ↓ 调 Open-Meteo API                       │
+│  返回: temp=26, unit=Celsius              │
+└──────────────────────────────────────────┘
+  ↓ Step 3
+┌──────────────────────────────────────────┐
+│ Skill: weather-svg-creator                │
+│  生成: weather.svg + output.md             │
+└──────────────────────────────────────────┘
+</code></pre>
+<h3>2.3 配置示例</h3>
+<p><strong>Command（YAML frontmatter + Markdown 步骤）</strong></p>
+<pre><code class="language-markdown">---
+name: weather-orchestrator
+description: Get weather and create SVG
+---
+1. Ask user: Celsius or Fahrenheit?
+2. Use Agent tool with weather-agent
+3. Use Skill tool with weather-svg-creator
+</code></pre>
+<p><strong>Agent（含 Preloaded Skill）</strong></p>
+<pre><code class="language-yaml">---
+name: weather-agent
+skills:
+  - weather-fetcher   # Preloaded into agent context at startup
+tools: [Read, Skill]
+model: sonnet
+color: green
+memory: project
+---
+</code></pre>
+<p><strong>Skill（标准 SKILL.md）</strong></p>
+<pre><code class="language-yaml">---
+name: weather-svg-creator
+description: Creates an SVG weather card
+---
+# 详细 instructions...
+</code></pre>
+<hr/>
+<h2>3. 两种 Skill 模式（这是 Claude Code 高级用法的关键区分）</h2>
+<h3>3.1 Agent Skill（Preloaded 预载）</h3>
+<ul>
+<li><strong>定义位置</strong>：Agent 的 frontmatter <code>skills:</code> 字段</li>
+<li><strong>加载时机</strong>：Agent 启动时<strong>整段注入</strong> Agent context</li>
+<li><strong>使用方式</strong>：Agent <strong>遵循</strong>预载 Skill 的 instructions（不用再调用）</li>
+<li><strong>类比</strong>：Agent 的"内置说明书"</li>
+<li><strong>典型场景</strong>：领域专属知识（如本例 weather-fetcher = 怎么调 Open-Meteo API）</li>
+</ul>
+<h3>3.2 Skill（Direct Invocation 直调）</h3>
+<ul>
+<li><strong>定义位置</strong>：独立的 <code>.claude/skills/&lt;name&gt;/SKILL.md</code></li>
+<li><strong>加载时机</strong>：被 Command/Agent 通过 <strong>Skill tool</strong> 显式调用</li>
+<li><strong>使用方式</strong>：<code>Skill(skill: "weather-svg-creator")</code></li>
+<li><strong>类比</strong>：可重用的"工具函数"</li>
+<li><strong>典型场景</strong>：通用能力（如本例 svg-creator = SVG 生成）</li>
+</ul>
+<h3>3.3 对照表</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Agent Skill</th>
+<th>Skill</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>定义位置</td>
+<td>Agent frontmatter <code>skills:</code></td>
+<td>独立目录 SKILL.md</td>
+</tr>
+<tr>
+<td>加载方式</td>
+<td>启动时整段注入</td>
+<td>Skill tool 显式调</td>
+</tr>
+<tr>
+<td>使用者</td>
+<td>仅嵌入的 Agent</td>
+<td>任何 Command/Agent</td>
+</tr>
+<tr>
+<td>复用度</td>
+<td>与 Agent 绑定</td>
+<td>全局可复用</td>
+</tr>
+<tr>
+<td>context 占用</td>
+<td>占 Agent context</td>
+<td>占调用者 context</td>
+</tr>
+<tr>
+<td>适合</td>
+<td>领域知识</td>
+<td>通用工具</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>4. 关键设计原则（5 大）</h2>
+<h3>4.1 Command 作为编排器</h3>
+<ul>
+<li>用户从这里启动</li>
+<li>处理交互（AskUser 等）</li>
+<li>协调 Agent 和 Skill 调用顺序</li>
+<li><strong>不做实际重活</strong></li>
+</ul>
+<h3>4.2 Agent 用预载 Skill 做数据获取</h3>
+<ul>
+<li>Agent 有"领域知识"（预载 Skill）</li>
+<li>Agent 自治决策怎么用工具</li>
+<li>完成后返回<strong>结果</strong>给 Command</li>
+</ul>
+<h3>4.3 Skill 做独立输出</h3>
+<ul>
+<li>不在 Agent 内执行</li>
+<li>接收 Command context 中已有数据</li>
+<li><strong>单一职责</strong></li>
+</ul>
+<h3>4.4 Fetch + Render 分离</h3>
+<ul>
+<li>抓数据（Agent）和渲染（Skill）解耦</li>
+<li>可独立测试 / 替换 / 升级</li>
+</ul>
+<h3>4.5 Clean Separation</h3>
+<ul>
+<li>每个组件单一职责</li>
+<li>接口边界清晰</li>
+<li>易于维护和扩展</li>
+</ul>
+<hr/>
+<h2>5. 架构对比：4 种典型组合</h2>
+<h3>5.1 Command-Only（最简）</h3>
+<pre><code>Command → 直接做事
+</code></pre>
+<p>适合：单步简单任务</p>
+<h3>5.2 Command + Skill（中等）</h3>
+<pre><code>Command → Skill (直调) → 输出
+</code></pre>
+<p>适合：可复用通用能力</p>
+<h3>5.3 Command + Agent (with Preloaded Skill)（深度）</h3>
+<pre><code>Command → Agent (含 Agent Skill) → 自治完成
+</code></pre>
+<p>适合：领域专属、需上下文隔离</p>
+<h3>5.4 Command + Agent + Skill（本 Demo，最完整）</h3>
+<pre><code>Command → Agent (Preloaded) → 数据
+       → Skill (直调) → 渲染
+</code></pre>
+<p>适合：fetch + render / 数据 + 输出 分离场景</p>
+<hr/>
+<h2>6. 与 Multi-Agent 视角对照</h2>
+<p>参考 <a href="#/wiki-ms-aafb-08-multi-agent-patterns">ms-aafb-08-multi-agent-patterns</a>、<a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a>：</p>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>shanraisshan</th>
+<th>微软课程 L08</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>中心编排</td>
+<td>Command</td>
+<td>Coordinator Agent</td>
+</tr>
+<tr>
+<td>执行者</td>
+<td>Agent</td>
+<td>Worker Agent</td>
+</tr>
+<tr>
+<td>复用单元</td>
+<td>Skill</td>
+<td>Tool</td>
+</tr>
+<tr>
+<td>协作模式</td>
+<td>Sequential</td>
+<td>Group Chat / Hand-off / Collab</td>
+</tr>
+</tbody>
+</table>
+<p>→ shanraisshan 视角更"Claude Code 化"，微软视角更"通用 Agent 化"，<strong>互补理解</strong>。</p>
+<hr/>
+<h2>7. 审核业务的同构改造</h2>
+<h3>7.1 把 weather demo 改成 audit demo</h3>
+<pre><code>.claude/
+├── commands/
+│   └── audit-orchestrator.md
+├── agents/
+│   ├── chapter-fetcher-agent.md       (含 chapter-loader Skill)
+│   └── verdict-aggregator-agent.md    (含 verdict-rules Skill)
+└── skills/
+    ├── chapter-loader/SKILL.md        (Agent Skill, preloaded)
+    ├── verdict-rules/SKILL.md         (Agent Skill, preloaded)
+    ├── keyword-scanner/SKILL.md       (独立 Skill)
+    ├── case-retriever/SKILL.md        (独立 Skill)
+    ├── regulation-matcher/SKILL.md    (独立 Skill)
+    ├── modeling-judge/SKILL.md        (独立 Skill)
+    └── audit-report-writer/SKILL.md   (独立 Skill)
+</code></pre>
+<h3>7.2 编排流程</h3>
+<pre><code>Command: /audit-orchestrator
+  ├─ Step 1: AskUser → 章节 ID 或拖入文件
+  ├─ Step 2: Agent → chapter-fetcher-agent
+  │             (含 Preloaded chapter-loader Skill)
+  │             返回: 章节文本 + 元数据
+  ├─ Step 3: 并行 Skill：
+  │             ├─ keyword-scanner (sensitive words)
+  │             ├─ case-retriever (历史判例 Top-5)
+  │             └─ regulation-matcher (相关法规)
+  ├─ Step 4: Skill → modeling-judge (调用 Qwen3Guard)
+  ├─ Step 5: Agent → verdict-aggregator-agent
+  │             (含 Preloaded verdict-rules)
+  │             综合 → verdict + reasons + confidence
+  └─ Step 6: Skill → audit-report-writer
+                生成: audit-report.md + verdict.json
+</code></pre>
+<h3>7.3 工程化收益</h3>
+<ul>
+<li><strong>可测试</strong>：每个 Skill / Agent 独立单元测试</li>
+<li><strong>可替换</strong>：模型升级只换 modeling-judge Skill</li>
+<li><strong>可观测</strong>：每步 trace 都能回看</li>
+<li><strong>可分发</strong>：审核 Skill 可打包成 Plugin 发给团队</li>
+</ul>
+<hr/>
+<h2>8. 启动命令</h2>
+<pre><code class="language-bash"># 跑 weather demo
+claude
+/weather-orchestrator
+
+# 自家 audit demo
+claude
+/audit-orchestrator
+</code></pre>
+<hr/>
+<h2>9. 与 <a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a> 八大机制的关系</h2>
+<p><code>claude-code-extension-system</code> 讲了 8 大机制（Plugins/Hooks/MCP/Skills/Agents/Commands/Settings/CLAUDE.md）的"全景"，本页则深入<strong>其中 3 大机制（Command + Agent + Skill）的协作模式</strong>。</p>
+<p>→ 横向（机制全景） + 纵向（编排深度）双视角覆盖。</p>
+<hr/>
+<h2>10. 易混淆点</h2>
+<table>
+<thead>
+<tr>
+<th>混淆</th>
+<th>厘清</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent Skill = Skill ？</td>
+<td>否——Agent Skill 是 Skill 的"加载方式"之一（预载）</td>
+</tr>
+<tr>
+<td>Command 内能否调多个 Agent ？</td>
+<td>可以，依次调或并行</td>
+</tr>
+<tr>
+<td>Skill 能否被 Agent 直接调 ？</td>
+<td>可以——Agent 有 Skill tool 时</td>
+</tr>
+<tr>
+<td>Preloaded vs Direct 区别</td>
+<td>前者上下文常驻，后者按需调用</td>
+</tr>
+<tr>
+<td>Sub-agent vs Agent</td>
+<td>一回事，Sub-agent 是 Claude Code 文档术语</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Command = 编排器，Agent = 执行者，Skill = 复用单元</strong>，3 层职责清晰</li>
+<li><strong>两种 Skill 模式</strong>（Preloaded vs Direct）是 Claude Code 高级用法的核心区分</li>
+<li><strong>Fetch + Render 分离</strong>让每层可独立测试/升级/替换</li>
+<li><strong>审核业务</strong>完全可同构改造为 audit-orchestrator</li>
+<li><strong>机制全景（八大）+ 编排深度（CAS 三层）</strong> 是 Claude Code 学习路径</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ccbp-overview">ccbp-overview</a> — 资源总览</li>
+<li><a href="#/wiki-ccbp-tips-82">ccbp-tips-82</a> — 82 条 tips</li>
+<li><a href="#/wiki-ccbp-2026-features">ccbp-2026-features</a> — 2026.4 新特性</li>
+<li><a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a> — 八大机制</li>
+<li><a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a> — 69 条原版</li>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> — Coordinator/Worker</li>
+<li><a href="#/wiki-ms-aafb-08-multi-agent-patterns">ms-aafb-08-multi-agent-patterns</a> — 微软多 Agent 模式</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — 通用 Agent 框架</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li>raw/claude-code-best-practice-shanraisshan/.claude/commands/weather-orchestrator.md</li>
+<li>raw/claude-code-best-practice-shanraisshan/.claude/agents/weather-agent.md</li>
+<li>raw/claude-code-best-practice-shanraisshan/.claude/skills/weather-*/SKILL.md</li>
+</ul>

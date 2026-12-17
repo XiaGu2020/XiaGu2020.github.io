@@ -1,0 +1,371 @@
+{
+  "id": "wiki-promptschat-book-25ch",
+  "kind": "wiki",
+  "title": "The Art of Prompting 教科书 25 章逐章解读",
+  "group": "05 文本审核模型",
+  "slug": "promptschat-book-25ch",
+  "desc": "从 Anatomy/Principles/CoT/Few-shot 到 Context Engineering/Agents 完整路径",
+  "tags": "Prompt-Engineering 教科书 prompts-chat",
+  "links": [
+    "wiki-promptschat-overview",
+    "wiki-promptschat-8-principles",
+    "wiki-ms-aafb-12-context-engineering",
+    "wiki-prompt-engineering-patterns",
+    "wiki-function-calling-tool-use",
+    "wiki-ms-aafb-13-agent-memory",
+    "wiki-ms-aafb-overview",
+    "wiki-agent-engineering-practice",
+    "wiki-ai-prompting-methodology",
+    "wiki-ms-aafb-06-trustworthy",
+    "wiki-prompt-injection-defense",
+    "wiki-layered-distrust",
+    "wiki-promptschat-themes-index",
+    "wiki-promptschat-audit-curated"
+  ],
+  "order": 319
+}
+---
+<h2>概述</h2>
+<p>prompts.chat 配套的 <strong>The Art of Prompting</strong> 是当前最系统的 Prompt Engineering 公开教程，<strong>25+ 章</strong>覆盖：模型理解 / 结构剖析 / 8 大原则 / 角色化 / 结构化输出 / CoT / Few-shot / 迭代精炼 / JSON-YAML / 系统 prompt / 链式 / 边界处理 / 多模态 / Context Engineering / 常见陷阱 / 伦理 / 优化 + 6 个应用域 + Agent。本页是 25 章的精炼提取。</p>
+<blockquote>
+<p><strong>核心</strong>：从"小白拼一两句"到"工程级 prompt 系统"的完整路径。</p>
+</blockquote>
+<hr/>
+<h2>0. 序言（00a / 00b / 00c）</h2>
+<ul>
+<li><strong>Preface</strong>：Prompt 既是艺术也是工程</li>
+<li><strong>History</strong>：从 GPT-3 到现代 LLM 的 prompt 发展简史</li>
+<li><strong>Introduction</strong>：本书谁该读、能学到什么</li>
+</ul>
+<hr/>
+<h2>第一部分：基础（共 8 章）</h2>
+<h3>01 Understanding AI Models</h3>
+<ul>
+<li>不同 LLM 的"个性差异"（GPT vs Claude vs Gemini vs Llama）</li>
+<li>关键参数：context window / temperature / top-p</li>
+<li>为什么"同一 prompt 不同模型效果差很多"</li>
+</ul>
+<h3>02 Anatomy of Effective Prompt（最重要的一章）</h3>
+<blockquote>
+<p><strong>Effective Prompt = 6 大组件</strong></p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Role</strong> 角色</td>
+<td>"You are a senior software engineer"</td>
+</tr>
+<tr>
+<td><strong>Context</strong> 上下文</td>
+<td>"working on a React application."</td>
+</tr>
+<tr>
+<td><strong>Task</strong> 任务</td>
+<td>"Review this code for bugs"</td>
+</tr>
+<tr>
+<td><strong>Constraints</strong> 约束</td>
+<td>"and focus only on security issues."</td>
+</tr>
+<tr>
+<td><strong>Format</strong> 格式</td>
+<td>"Return findings as a numbered list."</td>
+</tr>
+<tr>
+<td><strong>Example</strong> 示例</td>
+<td>"Like: 1. SQL injection risk on line 42"</td>
+</tr>
+</tbody>
+</table>
+<p>→ 不是每条 prompt 都要全部，但<strong>知道有哪些积木可用</strong>。</p>
+<h3>03 Core Prompting Principles（详见 <a href="#/wiki-promptschat-8-principles">promptschat-8-principles</a>）</h3>
+<p>8 大原则：</p>
+<ol>
+<li>Clarity Over Cleverness（清晰胜于聪明）</li>
+<li>Specificity Wins（具体战胜抽象）</li>
+<li>Context is Everything（上下文是一切）</li>
+<li>Examples Beat Explanations（示例胜过解释）</li>
+<li>Iteration is Normal（迭代是常态）</li>
+<li>Format Matters（格式至关重要）</li>
+<li>Constraints Enable Creativity（约束激发创造力）</li>
+<li>Test and Verify（测试和验证）</li>
+</ol>
+<h3>04 Role-Based Prompting</h3>
+<p><strong>为什么角色化有效</strong>：</p>
+<ul>
+<li>LLM 是"下一个 token 预测器"，角色 = 改变"likely"的范围</li>
+<li><strong>激活相关知识</strong>："You are a doctor" 激活医学术语 + 诊断推理</li>
+<li><strong>统计条件化</strong>：把概率分布对齐到该类型作者</li>
+<li><strong>降低歧义</strong>：从"所有可能回答者"窄化到子集</li>
+</ul>
+<p>技巧：</p>
+<ul>
+<li>越具体越好（"senior backend Java engineer with 7 years experience" &gt; "engineer"）</li>
+<li>不要堆叠矛盾角色</li>
+<li>角色 + 任务一起，效果最佳</li>
+</ul>
+<h3>05 Structured Output</h3>
+<ul>
+<li>自由文本 → 结构化（JSON/YAML/Markdown 表格）</li>
+<li>LLM 输出<strong>机器可读</strong> → 业务代码可解析</li>
+<li>与 Function Calling 配合（参考 <a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a>）</li>
+</ul>
+<h3>06 Chain of Thought（CoT）</h3>
+<ul>
+<li><strong>触发短语</strong>："Let's think step by step." / "Think through this carefully."</li>
+<li><strong>效果</strong>：复杂推理（数学/逻辑/多步）准确率显著提升</li>
+<li><strong>变体</strong>：Zero-shot CoT / Few-shot CoT / Tree-of-Thoughts</li>
+<li><strong>代价</strong>：更多 token，更慢</li>
+</ul>
+<h3>07 Few-Shot Learning</h3>
+<p><strong>核心</strong>：在 prompt 里给 N 个 input → output 示例，让模型按模式办事</p>
+<ul>
+<li>N = 1（one-shot）/ N = 3~5（few-shot 黄金范围） / N &gt; 10（diminishing return）</li>
+<li>示例多样性比数量重要</li>
+<li>示例顺序敏感（最新示例影响最大）</li>
+</ul>
+<h3>08 Iterative Refinement</h3>
+<ul>
+<li>Prompt 不是写一次就成的</li>
+<li>流程：写 → 评估 → 调整 → 重测</li>
+<li>工具：A/B 不同 prompt + 评测集</li>
+</ul>
+<hr/>
+<h2>第二部分：进阶（共 9 章）</h2>
+<h3>09 JSON / YAML Prompting</h3>
+<ul>
+<li><strong>JSON Mode</strong> vs <strong>YAML in Prompt</strong></li>
+<li>Schema 严格定义，模型乖乖输出</li>
+<li>YAML 更易读但更易格式错</li>
+</ul>
+<h3>10 System Prompts &amp; Personas</h3>
+<ul>
+<li>System Prompt = 模型的"宪法"</li>
+<li>Persona Memory（参考 <a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a>）</li>
+<li>长 persona 可能导致 distraction（参考 <a href="#/wiki-ms-aafb-12-context-engineering">ms-aafb-12-context-engineering</a>）</li>
+</ul>
+<h3>11 Prompt Chaining</h3>
+<ul>
+<li>把复杂任务拆成多步 prompt</li>
+<li>每步输入是上一步输出</li>
+<li>工具：LangChain / DSPy / 手撸 pipeline</li>
+</ul>
+<h3>12 Handling Edge Cases</h3>
+<ul>
+<li>空输入 / 极长输入 / 矛盾输入</li>
+<li>攻击性输入（如 prompt injection）</li>
+<li>多语言混合</li>
+<li>必须显式说明"如果遇到 X，怎么做"</li>
+</ul>
+<h3>13 Multimodal Prompting</h3>
+<ul>
+<li>图 + 文混合 prompt</li>
+<li>图片描述位置敏感（图前 vs 图后）</li>
+<li>多图时显式编号 "Image 1, Image 2..."</li>
+</ul>
+<h3>14 Context Engineering</h3>
+<ul>
+<li>与 <a href="#/wiki-ms-aafb-12-context-engineering">ms-aafb-12-context-engineering</a> 高度重合</li>
+<li>AI 是无状态的，每次必须给全 context</li>
+<li>Context 来源：System / History / Retrieved / User Preferences</li>
+</ul>
+<h3>15 Common Pitfalls</h3>
+<ul>
+<li>不指定输出格式 → 解析失败</li>
+<li>太多否定（"不要……不要……"） → 模型困惑</li>
+<li>一个 prompt 干太多事 → 不专注</li>
+<li>模糊要求 → 模糊回答</li>
+</ul>
+<h3>16 Ethics &amp; Responsible Use</h3>
+<ul>
+<li>偏见放大</li>
+<li>隐私泄露</li>
+<li>误导性输出</li>
+<li>知识产权</li>
+</ul>
+<h3>17 Prompt Optimization</h3>
+<ul>
+<li>Token 节省技巧（精简 system prompt + 移除冗余）</li>
+<li>缓存高频前缀</li>
+<li>用更便宜模型先过滤</li>
+</ul>
+<hr/>
+<h2>第三部分：应用（共 7 章 + 1 Agent）</h2>
+<h3>18 Writing Content</h3>
+<p>博客 / 文案 / 邮件 / 社媒，配套写作模板。</p>
+<h3>19 Programming &amp; Development</h3>
+<p>代码生成 / Code Review / Refactor / Test 编写。</p>
+<h3>20 Education &amp; Learning</h3>
+<p>讲解 / 出题 / 评分 / 个性化辅导。</p>
+<h3>21 Business &amp; Productivity</h3>
+<p>邮件 / 会议纪要 / 报告 / 待办拆分。</p>
+<h3>22 Creative Arts</h3>
+<p>故事 / 诗歌 / 角色对白 / 创意脑暴。</p>
+<h3>23 Research &amp; Analysis</h3>
+<p>文献综述 / 数据解读 / 趋势分析。</p>
+<h3>24 Future of Prompting</h3>
+<ul>
+<li>Prompt 自动化（AutoPrompt / DSPy）</li>
+<li>Prompt-to-Agent 自然过渡</li>
+<li>Multi-Modal 更复杂的提示</li>
+<li>模型能力上行 → prompt 范式持续迁移</li>
+</ul>
+<h3>25 Agents and Skills</h3>
+<blockquote>
+<p>把 prompt 包装成可复用的 Agent + Skill</p>
+</blockquote>
+<ul>
+<li><strong>Agent</strong> = 自主 AI 系统</li>
+<li><strong>Skill</strong> = 包装专业知识的可复用指令集</li>
+<li>与 <a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a>、<a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> 高度重合</li>
+</ul>
+<hr/>
+<h2>推荐阅读顺序（针对读者）</h2>
+<h3>必读 8 章</h3>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>价值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>02 Anatomy</td>
+<td>Prompt 的"积木表"</td>
+</tr>
+<tr>
+<td>03 Principles</td>
+<td>8 大金律</td>
+</tr>
+<tr>
+<td>04 Role-Based</td>
+<td>角色化的统计学解释</td>
+</tr>
+<tr>
+<td>05 Structured Output</td>
+<td>审核业务必需</td>
+</tr>
+<tr>
+<td>06 CoT</td>
+<td>复杂判定必备</td>
+</tr>
+<tr>
+<td>07 Few-Shot</td>
+<td>边界案例的杀手锏</td>
+</tr>
+<tr>
+<td>14 Context Engineering</td>
+<td>2025 范式</td>
+</tr>
+<tr>
+<td>25 Agents</td>
+<td>通往未来</td>
+</tr>
+</tbody>
+</table>
+<h3>选读 7 章</h3>
+<ul>
+<li>09 JSON/YAML</li>
+<li>10 System Prompts &amp; Personas</li>
+<li>11 Prompt Chaining</li>
+<li>12 Edge Cases</li>
+<li>15 Common Pitfalls</li>
+<li>17 Prompt Optimization</li>
+<li>19 Programming &amp; Development</li>
+</ul>
+<h3>跳过 / 速览</h3>
+<ul>
+<li>22 Creative Arts（与业务远）</li>
+<li>24 Future（趋势文）</li>
+</ul>
+<hr/>
+<h2>与本知识库映射</h2>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>本库对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>02 Anatomy</td>
+<td><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> 五阶段</td>
+</tr>
+<tr>
+<td>03 Principles</td>
+<td><a href="#/wiki-promptschat-8-principles">promptschat-8-principles</a></td>
+</tr>
+<tr>
+<td>04 Role-Based</td>
+<td><a href="#/wiki-ms-aafb-06-trustworthy">ms-aafb-06-trustworthy</a> Meta+Basic 框架</td>
+</tr>
+<tr>
+<td>05 Structured Output</td>
+<td><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a></td>
+</tr>
+<tr>
+<td>06 CoT</td>
+<td><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> CoT 模式</td>
+</tr>
+<tr>
+<td>07 Few-Shot</td>
+<td><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a></td>
+</tr>
+<tr>
+<td>11 Prompt Chaining</td>
+<td><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a></td>
+</tr>
+<tr>
+<td>12 Edge Cases</td>
+<td><a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a></td>
+</tr>
+<tr>
+<td>14 Context Engineering</td>
+<td><a href="#/wiki-ms-aafb-12-context-engineering">ms-aafb-12-context-engineering</a></td>
+</tr>
+<tr>
+<td>16 Ethics</td>
+<td><a href="#/wiki-layered-distrust">layered-distrust</a></td>
+</tr>
+<tr>
+<td>25 Agents</td>
+<td><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>02 Anatomy 的 6 大组件</strong>是 prompt 写作的"积木"</li>
+<li><strong>03 八大原则</strong>是 prompt 工程的"金律"</li>
+<li><strong>04 Role-Based</strong>给出"为什么角色化有效"的统计学解释</li>
+<li><strong>14 Context Engineering</strong>与微软课程 L12 互证</li>
+<li><strong>25 Agents and Skills</strong>是 prompt → agent 的桥梁</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-promptschat-overview">promptschat-overview</a> — 资源总览</li>
+<li><a href="#/wiki-promptschat-8-principles">promptschat-8-principles</a> — 8 大原则速查</li>
+<li><a href="#/wiki-promptschat-themes-index">promptschat-themes-index</a> — 主题索引</li>
+<li><a href="#/wiki-promptschat-audit-curated">promptschat-audit-curated</a> — 审核业务精选</li>
+<li><a href="#/wiki-ms-aafb-12-context-engineering">ms-aafb-12-context-engineering</a> — Context Engineering</li>
+<li><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> — Claude Code 视角</li>
+<li><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> — 五阶段提问法</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>raw/prompts.chat/src/content/book/00a~25-*.mdx</p>
+</li>
+<li><p>中文版本：raw/prompts.chat/src/content/book/zh/</p>
+</li>
+</ul>

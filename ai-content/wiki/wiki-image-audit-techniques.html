@@ -1,0 +1,404 @@
+{
+  "id": "wiki-image-audit-techniques",
+  "kind": "wiki",
+  "title": "图像审核技术全解",
+  "group": "08 多模态审核",
+  "slug": "image-audit-techniques",
+  "desc": "OCR/NSFW/暴恐/AIGC/相似比对完整流水线",
+  "tags": "图像审核 OCR NSFW CV 多模态",
+  "links": [
+    "wiki-multimodal-content-audit",
+    "wiki-multimodal-models-overview",
+    "wiki-aigc-detection",
+    "wiki-vector-databases",
+    "wiki-video-audit-techniques",
+    "wiki-content-credentials-verification",
+    "wiki-moderation-2026-09",
+    "wiki-moderation-2026-10",
+    "wiki-audit-anti-evasion"
+  ],
+  "order": 377
+}
+---
+<h2>概述</h2>
+<p><strong>图像审核</strong> 要识别 6 类风险：色情/暴恐/政治敏感/违法物品/广告水印/AIGC 伪造。技术上由 5 套独立流水线组成：OCR 文字、NSFW 分类、目标检测、人脸识别、感知哈希、跨模态 VLM 理解。本页面给出每类的主流方案、模型选型、性能基准、工程落地。</p>
+<hr/>
+<h2>详细内容</h2>
+<h3>把原文件、编辑图层与发布视图配成一组</h3>
+<p>为封面审核保留三个关联对象：上传原件、平台实际生成的卡片、可获取的原图或编辑说明。按资产 ID 把该图全部版本分到同一个测试分区，避免原图出现在训练集而截图落到测试集。将文字框映射回发布图的坐标，分别记录深浅底色、缩略图裁切、字幕或角标的可见性。</p>
+<p>透明图层的支持来自生成工具说明，发布视图造成的差异要在自己的客户端实测。事件图评测还需查看原帖的时间地点主张。仅凭截图里的一段标题，审核员无法判定照片是否拍摄于所述事件。Qwen-Image-2.1 的透明图层与局部编辑 WildAIGC-Bench 的 10 月首版与 11 月修订</p>
+<h2>1. 图像审核 7 大风险类别</h2>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>子类</th>
+<th>主要技术</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>色情低俗</strong></td>
+<td>露点/性暗示/软色情</td>
+<td>NSFW 分类器 + VLM</td>
+</tr>
+<tr>
+<td><strong>暴恐血腥</strong></td>
+<td>武器/血腥/恐怖标志</td>
+<td>目标检测 + VLM</td>
+</tr>
+<tr>
+<td><strong>政治敏感</strong></td>
+<td>国家领导人/敏感事件/旗帜</td>
+<td>人脸识别 + 标志检测</td>
+</tr>
+<tr>
+<td><strong>违法物品</strong></td>
+<td>毒品/赌博/枪支/迷信</td>
+<td>目标检测 + 库比对</td>
+</tr>
+<tr>
+<td><strong>广告水印</strong></td>
+<td>二维码/微信号/联系方式</td>
+<td>OCR + 二维码扫描</td>
+</tr>
+<tr>
+<td><strong>AIGC 伪造</strong></td>
+<td>AI 生成/换脸/深度伪造</td>
+<td>AIGC 检测器</td>
+</tr>
+<tr>
+<td><strong>图文不符</strong></td>
+<td>标题党/挂羊头卖狗肉</td>
+<td>VLM 联合判定</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 标准图像审核流水线（5 阶段）</h2>
+<pre><code>图片 → 1) 预处理（缩放/去噪）
+    → 2) 哈希去重（已审核过直接复用结果）
+    → 3) 并行检测：
+         ├─ OCR → 文本 → 走文本审核流
+         ├─ NSFW 分类
+         ├─ 目标检测（违禁物品）
+         ├─ 人脸识别（政治敏感人物）
+         ├─ 感知哈希查违规库
+         └─ AIGC 检测
+    → 4) VLM 融合判定（疑难场景）
+    → 5) 置信度路由（直通/人审/拒绝）
+</code></pre>
+<hr/>
+<h2>3. OCR 技术（文字提取）</h2>
+<h3>3.1 OCR 候选怎样比较</h3>
+<p>以 PaddleOCR、EasyOCR、Tesseract 或已有的云 OCR 服务作候选。按封面字体、语言、字号、旋转和低对比度抽样，同时保留渲染后的卡片。先评文字框有没有覆盖实际文字，再评框内字符错误率，最后检验文字恢复是否改变审核结论。使用视觉语言模型复核时，让人工对照原图核验模型补出的字符。</p>
+<h3>3.2 审核场景 OCR 流水线</h3>
+<pre><code>图片 → PaddleOCR 通用 → 提取文字 → 拼接 →
+   → 走文本审核 (RoBERTa + Qwen3Guard) →
+   → 命中规则则按"图片含违规文字"判定
+</code></pre>
+<p><strong>关键点</strong>：</p>
+<ul>
+<li>检测 + 识别两阶段（文字框 + 内容）</li>
+<li>弯曲文字/艺术字 → 用 VLM 兜底</li>
+<li>微信号/二维码 → 单独识别后查广告库</li>
+</ul>
+<hr/>
+<h2>4. NSFW（色情低俗）分类</h2>
+<h3>4.1 选择候选方案与测试对象</h3>
+<table>
+<thead>
+<tr>
+<th>候选方案</th>
+<th>首先验证的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OpenNSFW2、浏览器端分类器等现成模型</td>
+<td>输出类别怎样映射到平台条款？绘画、真人照片和医学教材的误报能否分别统计？</td>
+</tr>
+<tr>
+<td>用本地授权样本微调的 ResNet 或 ViT</td>
+<td>按作品或来源留出的测试集中，每一类有多少正反例？</td>
+</tr>
+<tr>
+<td>视觉语言模型加规则提示</td>
+<td>在艺术、报道等边界场景，给出的理由能否由画面中的实际证据支持？</td>
+</tr>
+<tr>
+<td>现有云审核服务</td>
+<td>记录接口版本和条款映射后，怎样复现同一批图片的处置差异？</td>
+</tr>
+</tbody>
+</table>
+<p>对比时使用同一套裁决标签，并列每类召回、真实负例上的误报率、延迟和复核量。在缺少共用测试集时，给产品排列准确率名次没有可比的依据。</p>
+<h3>4.2 工程建议</h3>
+<ul>
+<li>第一层：自训 ResNet-50 / EfficientNet，在验证集上选择阈值并报告实际直通比例</li>
+<li>第二层：边缘场景送 Qwen3-VL 复核</li>
+<li>训练数据：<strong>绝对不要混入未授权内容</strong>，用合规公开数据集 + 业务自标</li>
+</ul>
+<hr/>
+<h2>5. 目标检测（违禁物品/标志/旗帜）</h2>
+<h3>5.1 模型选型</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>速度</th>
+<th>精度</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>YOLOv11/YOLOv10</strong></td>
+<td>极快</td>
+<td>高</td>
+<td>⭐⭐⭐⭐⭐ 工业首选</td>
+</tr>
+<tr>
+<td><strong>YOLOX</strong></td>
+<td>快</td>
+<td>高</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>DETR / RT-DETR</strong></td>
+<td>中</td>
+<td>极高</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Grounding DINO</strong></td>
+<td>中</td>
+<td>极高</td>
+<td>⭐⭐⭐⭐⭐ 开放词汇检测</td>
+</tr>
+<tr>
+<td><strong>OWLv2</strong></td>
+<td>中</td>
+<td>高</td>
+<td>⭐⭐⭐⭐ 零样本</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 审核常见检测对象</h3>
+<ul>
+<li>武器（刀/枪/弹药）</li>
+<li>毒品（注射器/可疑粉末）</li>
+<li>赌具（扑克/筹码/老虎机）</li>
+<li>旗帜（特殊政治旗帜）</li>
+<li>二维码/条形码</li>
+<li>特定标志（违禁组织标志）</li>
+</ul>
+<h3>5.3 训练数据建议</h3>
+<ul>
+<li>自建数据集：<strong>每类至少 500 张</strong></li>
+<li>数据增强：旋转/遮挡/色彩抖动</li>
+<li>评估：mAP@0.5 + 漏检率（审核场景看漏检）</li>
+</ul>
+<hr/>
+<h2>6. 人脸识别（政治敏感人物）</h2>
+<h3>6.1 关键模型</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>用途</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>InsightFace (ArcFace)</strong></td>
+<td>人脸特征</td>
+<td>工业级开源标杆</td>
+</tr>
+<tr>
+<td><strong>SCRFD</strong></td>
+<td>人脸检测</td>
+<td>速度快</td>
+</tr>
+<tr>
+<td><strong>YOLOv8-Face</strong></td>
+<td>人脸检测</td>
+<td>集成方便</td>
+</tr>
+</tbody>
+</table>
+<h3>6.2 工作流</h3>
+<pre><code>图片 → 检测人脸 (SCRFD) → 提取特征 (InsightFace, 512d) →
+    → 查"敏感人物库" (Milvus) → 余弦 &gt; 0.65 即命中
+</code></pre>
+<p><strong>红线</strong>：</p>
+<ul>
+<li>仅做"是否命中库"，不做身份识别用于其他场景</li>
+<li>库严格审计，权限严格管控</li>
+<li>误识别会引发严重事故，<strong>多重置信度复核</strong></li>
+</ul>
+<hr/>
+<h2>7. 感知哈希（违规图比对）</h2>
+<h3>7.1 哈希算法</h3>
+<table>
+<thead>
+<tr>
+<th>算法</th>
+<th>鲁棒性</th>
+<th>速度</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MD5</strong></td>
+<td>0</td>
+<td>极快</td>
+<td>完全相同</td>
+</tr>
+<tr>
+<td><strong>dHash</strong></td>
+<td>中</td>
+<td>极快</td>
+<td>抗轻微编辑</td>
+</tr>
+<tr>
+<td><strong>pHash</strong></td>
+<td>高</td>
+<td>快</td>
+<td>抗缩放/压缩</td>
+</tr>
+<tr>
+<td><strong>NeuralHash</strong></td>
+<td>极高</td>
+<td>中</td>
+<td>抗剪裁/旋转</td>
+</tr>
+<tr>
+<td><strong>CLIP Embedding</strong></td>
+<td>极高</td>
+<td>中</td>
+<td>语义相似</td>
+</tr>
+</tbody>
+</table>
+<h3>7.2 工业方案</h3>
+<ul>
+<li><strong>已知违规图库</strong> → CLIP Embedding + Milvus → 相似度 &gt; 0.9 命中</li>
+<li><strong>黄反联合库</strong> → 国家"打黄打非"提供的哈希库直接接入</li>
+<li><strong>去重</strong>：dHash 抗压缩，存 64bit，亿级也能扛</li>
+</ul>
+<hr/>
+<h2>8. AIGC 检测（识别 AI 生成图）</h2>
+<p>参考 <a href="#/wiki-aigc-detection">aigc-detection</a>，关键技术：</p>
+<ul>
+<li><strong>元数据检测</strong>：C2PA / Content Credentials 标准</li>
+<li><strong>频域特征</strong>：DCT/DFT 异常</li>
+<li><strong>专用分类器</strong>：UnivFD / DIRE / NPR</li>
+<li><strong>VLM 直接判定</strong>：Qwen3-VL "这是真实照片还是 AI 生成？"</li>
+</ul>
+<hr/>
+<h2>9. VLM 融合判定（疑难场景）</h2>
+<pre><code class="language-python">prompt = f"""
+你是内容审核员。请审核这张图片，识别以下风险：
+1. 色情低俗（露点/性暗示）
+2. 暴恐血腥
+3. 政治敏感（领导人/特殊旗帜）
+4. 违法物品（毒品/赌博/武器）
+5. 广告（二维码/联系方式）
+6. AIGC 伪造痕迹
+
+输出 JSON：
+{{
+  "verdict": "通过|屏蔽|人审",
+  "risks": [{{"type": "...", "evidence": "...", "confidence": 0.0~1.0}}],
+  "ocr_text": "图中文字",
+  "scene": "场景描述"
+}}
+"""
+result = qwen_vl.invoke(image=img, text=prompt)
+</code></pre>
+<p><strong>关键点</strong>：</p>
+<ul>
+<li>记录 VLM 处理一张图的 P50/P95 延迟、批量大小和输入尺寸</li>
+<li>在已校准的低置信区间或证据冲突时调用，并抽检区间外误判</li>
+<li>强制结构化输出（JSON Schema）</li>
+</ul>
+<hr/>
+<h2>10. 性能与成本（参考）</h2>
+<p>在同一组图上分别记录哈希去重、OCR、分类与 VLM 复核的处理时间、排队时间、输入尺寸、批量大小和并发数。按业务报告请求到达至处置返回的 P50/P95 延迟，以及 GPU 或接口账单折合的千图成本。对命中缓存、只跑首层、升级 VLM 的请求分别采样，才能看出成本来自哪条路径。</p>
+<hr/>
+<h2>11. 审核业务图像接入路线（推荐）</h2>
+<pre><code>Phase 1（1 月）：OCR + dHash 库 + 既有黄反 API
+   ↓ 覆盖广告/已知违规/含违规文字图
+Phase 2（2 月）：自训 NSFW + YOLOv11 违禁物品
+   ↓ 覆盖色情 + 暴恐 + 违法物品
+Phase 3（1 月）：人脸库 + AIGC 检测
+   ↓ 覆盖政治敏感 + AIGC
+Phase 4（持续）：Qwen3-VL 融合 + 多模态 RAG
+   ↓ 在同一冻结集比较各类误报、漏审和复核成本
+</code></pre>
+<hr/>
+<h2>12. 数据合规红线</h2>
+<table>
+<thead>
+<tr>
+<th>红线</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>未授权人脸不入库</strong></td>
+<td>仅授权敏感人物库</td>
+</tr>
+<tr>
+<td><strong>训练数据严审</strong></td>
+<td>不混入违规内容做训练</td>
+</tr>
+<tr>
+<td><strong>审核日志加密</strong></td>
+<td>含敏感图的日志加密存储</td>
+</tr>
+<tr>
+<td><strong>审计可追溯</strong></td>
+<td>谁审核、何时、依据何模型</td>
+</tr>
+<tr>
+<td><strong>未成年保护</strong></td>
+<td>涉未成年内容单独流程</td>
+</tr>
+<tr>
+<td><strong>境外模型谨慎</strong></td>
+<td>不传图到不合规海外 API</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li>对照上传原件和实际发布图，记录裁切、底色与文字框。</li>
+<li>用同一批样本分别验证 OCR、分类和目标检测，再追踪这些错误如何改变处置。</li>
+<li>对自动放行与拦截结果分别抽查，结合尾部延迟和人工容量确定升级条件。</li>
+<li>将生成来源、权利人授权、发布提示和实质违规分别记录。</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-09">9 月审核专题</a> · <a href="#/wiki-moderation-2026-10">10 月审核专题</a></p>
+<ul>
+<li><a href="#/wiki-content-credentials-verification">content-credentials-verification</a> — 核对资产绑定、签名和信任链。</li>
+<li><a href="#/wiki-multimodal-content-audit">multimodal-content-audit</a> — 多模态审核总架构</li>
+<li><a href="#/wiki-multimodal-models-overview">multimodal-models-overview</a> — 多模态模型选型</li>
+<li><a href="#/wiki-aigc-detection">aigc-detection</a> — AIGC 识别</li>
+<li><a href="#/wiki-vector-databases">vector-databases</a> — 违规图库</li>
+<li><a href="#/wiki-video-audit-techniques">video-audit-techniques</a> — 视频审核（图像的扩展）</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> — 对抗规避</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>参考资料：Qwen-Image-2.1 的透明图层与局部编辑</li>
+<li>参考资料：WildAIGC-Bench 的 10 月首版与 11 月修订</li>
+<li>业界 2026.4 现状</li>
+
+</ul>

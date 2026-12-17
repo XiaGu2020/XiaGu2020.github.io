@@ -1,0 +1,477 @@
+{
+  "id": "wiki-audit-data-usage-plan",
+  "kind": "wiki",
+  "title": "审核数据资产使用方案",
+  "group": "04 数据与评测",
+  "slug": "audit-data-usage-plan",
+  "desc": "几千万审核记录的 7 层分类使用策略（含 SQL）",
+  "tags": "数据策略 数据资产 强化学习 蒸馏 微调 数据飞轮 内容审核",
+  "links": [
+    "wiki-audit-data-flywheel",
+    "wiki-model-distillation",
+    "wiki-finetune-step-by-step",
+    "wiki-audit-data-strategy",
+    "wiki-audit-data-labeling",
+    "wiki-audit-ai-optimization-plan",
+    "wiki-three-model-cascade"
+  ],
+  "order": 305
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>基于示例数据规模（大量章节 + 多条人工审核数据），制定分层数据使用方案。这个数据量级是巨大优势——大多数团队面临的是"数据不够"，而我们面临的是"如何从海量数据中提炼最高价值子集"。核心原则：<strong>不用全量，按用途精选；质量 &gt; 数量；小而精 &gt; 大而粗</strong>。</p>
+<h2>数据资产盘点</h2>
+<h3>原始规模</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据类型</th>
+<th style="text-align:left">规模</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">章节原文</td>
+<td style="text-align:left"><strong>大量</strong></td>
+<td style="text-align:left">历史全量章节内容，含安全和违规</td>
+</tr>
+<tr>
+<td style="text-align:left">人工审核记录</td>
+<td style="text-align:left"><strong>多条</strong></td>
+<td style="text-align:left">含审核结论（放出/上报/屏蔽/修改）、操作人、时间</td>
+</tr>
+<tr>
+<td style="text-align:left">敏感词库</td>
+<td style="text-align:left">几十万条</td>
+<td style="text-align:left">涉黄/涉政/中文关键词/拼音关键词</td>
+</tr>
+<tr>
+<td style="text-align:left">机审命中记录</td>
+<td style="text-align:left">亿级</td>
+<td style="text-align:left">每条章节的通道命中情况（哪个通道、置信度）</td>
+</tr>
+</tbody>
+</table>
+<h3>数据价值分层</h3>
+<pre><code>数据金字塔（按价值从高到低）
+
+    △  顶层：DPO 偏好对（~5-10 万对）
+   ╱ ╲   上报阶段"AI 建议→人工采纳/拒绝"的成对记录
+  ╱───╲  → 直接训练偏好对齐模型
+ ╱     ╲
+╱───────╲  中上层：人工修改样本（~百万级）
+╱         ╲   人工实际修改了内容的记录（原文→修改后文本）
+╱───────────╲  → 构建"修改建议"的训练数据
+╱             ╲
+╱───────────────╲  中层：人工审核标注（多条）
+╱                 ╲   放出=安全，屏蔽=违规，上报=模糊
+╱───────────────────╲  → 隐式标注，分类模型训练
+╱                     ╲
+╱───────────────────────╲  底层：全量章节原文（大量）
+╱                         ╲   海量未标注文本
+╱───────────────────────────╲  → 蒸馏银标、对抗样本、预训练
+</code></pre>
+<h2>分用途数据使用方案</h2>
+<h3>用途一：RoBERTa 分类模型训练（短文本快筛）</h3>
+<p><strong>目标</strong>：16 类多标签分类，F1 ≥ 0.90</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据类型</th>
+<th style="text-align:left">来源</th>
+<th style="text-align:left">数量</th>
+<th style="text-align:left">处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>A 级（人工确认）</strong></td>
+<td style="text-align:left">人工审核记录中"屏蔽"和"修改"的样本</td>
+<td style="text-align:left">抽取 <strong>20-30 万条</strong></td>
+<td style="text-align:left">直接使用，分违规类型均衡抽样</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>B 级（隐式标注）</strong></td>
+<td style="text-align:left">一审"直接放出"的样本</td>
+<td style="text-align:left">抽取 <strong>30-50 万条</strong></td>
+<td style="text-align:left">标记为 safe，降采样到违规的 1.5 倍</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>C 级（银标蒸馏）</strong></td>
+<td style="text-align:left">未标注章节 → Qwen3-8B 批量打标 → 高置信度筛选</td>
+<td style="text-align:left">生成 <strong>10-20 万条</strong></td>
+<td style="text-align:left">confidence ≥ 0.9 才入选</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>增强数据</strong></td>
+<td style="text-align:left">黑话变体生成 + 干扰字符 + 类别均衡</td>
+<td style="text-align:left">扩充到 <strong>80-100 万条</strong></td>
+<td style="text-align:left">自动化生成</td>
+</tr>
+</tbody>
+</table>
+<p><strong>关键操作</strong>：</p>
+<pre><code class="language-sql">-- 从几千万审核记录中抽取 A 级训练数据
+SELECT c.text, a.final_result, a.violation_type, a.severity
+FROM audit_records a
+JOIN chapters c ON a.chapter_id = c.id
+WHERE a.final_result IN ('BLOCK', 'MODIFY')        -- 明确违规
+  AND a.reviewer_level IN ('senior', 'expert')       -- 高级审核员的判定
+  AND a.created_at &gt;= '2025-01-01'                   -- 近一年数据（避免标准漂移）
+  AND a.quality_check_result = 'PASS'                -- 质检通过的
+ORDER BY RAND()
+LIMIT 300000;
+</code></pre>
+<pre><code class="language-sql">-- 抽取安全样本（一审直接放出 + 终审未推翻）
+SELECT c.text, 'safe' AS label
+FROM audit_records a
+JOIN chapters c ON a.chapter_id = c.id
+WHERE a.first_review_result = 'PASS'                 -- 一审放出
+  AND a.final_review_override IS NULL                 -- 终审未推翻
+  AND a.created_at &gt;= '2025-01-01'
+ORDER BY RAND()
+LIMIT 500000;
+</code></pre>
+<p><strong>训练/验证/测试划分</strong>：80% / 10% / 10%，按违规类型分层抽样</p>
+<hr/>
+<h3>用途二：Qwen3Guard-4B 长文本审核微调</h3>
+<p><strong>目标</strong>：长文本（&gt;512 字符）审核，F1 ≥ 0.85</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据类型</th>
+<th style="text-align:left">来源</th>
+<th style="text-align:left">数量</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>A 级长文本</strong></td>
+<td style="text-align:left">审核记录中章节正文 ≥ 1000 字的高级审核员判定</td>
+<td style="text-align:left"><strong>8-15 万条</strong></td>
+<td style="text-align:left">LoRA 指令微调</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>上下文增强</strong></td>
+<td style="text-align:left">同一违规点 200/1000/全文三种窗口</td>
+<td style="text-align:left">每条 ×3 变体</td>
+<td style="text-align:left">提升上下文理解</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>正常注入</strong></td>
+<td style="text-align:left">大段正常段落包围违规点</td>
+<td style="text-align:left">违规样本 ×2</td>
+<td style="text-align:left">模拟"长篇大论藏一小段违规"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>指令微调数据格式</strong>：</p>
+<pre><code class="language-json">{
+  "messages": [
+    {"role": "system", "content": "你是网文内容审核专家..."},
+    {"role": "user", "content": "请审核以下章节内容：\n{chapter_text}"},
+    {"role": "assistant", "content": "{\"label\":\"porn_implicit\",\"severity\":\"P2\",\"confidence\":0.87,\"violations\":[{\"text\":\"...\",\"position\":\"第3段\",\"type\":\"暗示性描写\"}]}"}
+  ]
+}
+</code></pre>
+<hr/>
+<h3>用途三：DPO 偏好对齐（核心突破点 ★）</h3>
+<p><strong>目标</strong>：修改建议通过率从 35% → 65%+</p>
+<p>这是几千万审核数据的<strong>最高价值用法</strong>——每条"上报→人工处理"的记录天然就是偏好训练数据。</p>
+<h4>3.1 DPO 数据来源矩阵</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据来源</th>
+<th style="text-align:left">构建方式</th>
+<th style="text-align:left">预估量</th>
+<th style="text-align:left">质量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>人工修改 vs AI 建议</strong></td>
+<td style="text-align:left">AI 修改建议被拒绝 → rejected；人工实际修改版本 → chosen</td>
+<td style="text-align:left">需确认系统是否有此字段 ★</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>人工修改 vs 原文</strong></td>
+<td style="text-align:left">原文 → prompt，人工修改后 → chosen，原文 → rejected</td>
+<td style="text-align:left">从"修改"操作记录提取</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>终审纠正</strong></td>
+<td style="text-align:left">一审判定 → rejected，终审纠正 → chosen</td>
+<td style="text-align:left">终审推翻记录</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>质检打回</strong></td>
+<td style="text-align:left">被质检打回的审核决策 → rejected，质检纠正 → chosen</td>
+<td style="text-align:left">质检记录</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LLM 合成偏好</strong></td>
+<td style="text-align:left">同一文本生成多个修改方案 → 人工/规则排序</td>
+<td style="text-align:left">可批量生成</td>
+<td style="text-align:left">⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<h4>3.2 关键前提确认（Phase 0 必须完成）</h4>
+<pre><code>❓ 确认项 1：当前系统是否记录了"AI 给出的修改建议"原文？
+   → 如果是：直接从 DB 导出 chosen/rejected 对
+   → 如果否：需先开发"AI 建议采纳/拒绝"埋点，收集 4-6 周
+
+❓ 确认项 2：人工修改操作是否保留了"修改前"和"修改后"的 diff？
+   → 如果是：天然的 DPO 训练对（几百万级！）
+   → 如果否：需从审计日志/版本记录中还原
+
+❓ 确认项 3：终审推翻一审的记录是否可查询？
+   → 如果是：高价值纠正对，直接可用
+</code></pre>
+<h4>3.3 DPO 数据构建 Pipeline</h4>
+<pre><code>几千万审核记录
+    │
+    ├─ 筛选"修改"操作记录 ──→ 提取原文 vs 修改后文本
+    │   预估：几百万条                ↓
+    │                         构建 prompt/chosen/rejected
+    │
+    ├─ 筛选"AI 建议→采纳/拒绝" ──→ AI 版本 vs 人工版本
+    │   预估：取决于系统是否有此字段       ↓
+    │                              天然 DPO 对
+    │
+    ├─ 筛选"终审纠正" ──→ 一审结果 vs 终审结果
+    │   预估：几万到几十万条        ↓
+    │                         高质量纠正对
+    │
+    └─ 筛选"质检打回" ──→ 原判定 vs 质检纠正
+        预估：几万条               ↓
+                            最高质量反面教材
+    │
+    ▼
+数据清洗与去重
+    │
+    ├─ 去除近义重复（cosine similarity &gt; 0.95 的对合并）
+    ├─ 按违规类型均衡抽样（每类至少 500 对）
+    ├─ 脱敏处理（手机号→[PHONE]，邮箱→[EMAIL]）
+    └─ 人工抽检 5%（确保 chosen 确实优于 rejected）
+    │
+    ▼
+最终 DPO 训练集：5-10 万对（远超最低要求的 2000 对）
+</code></pre>
+<p><strong>数据量优势</strong>：行业典型 DPO 训练需要 2000-10000 对，我们可以精选 <strong>5-10 万对</strong>，这是碾压级优势。</p>
+<hr/>
+<h3>用途四：数据蒸馏（大模型→小模型能力迁移）</h3>
+<p><strong>目标</strong>：RoBERTa 获得接近 8B 模型的审核能力</p>
+<pre><code>大量未标注章节（从中抽取 100 万条）
+    │
+    ▼
+Qwen3.5-9B（DPO 微调后的"老师"）批量打标
+    │
+    ├─ confidence ≥ 0.95 → 高质量银标（~60 万条）
+    ├─ confidence 0.8-0.95 → 中质量银标（~25 万条）→ 降权训练
+    └─ confidence &lt; 0.8 → 丢弃（~15 万条）
+    │
+    ▼
+银标 + 人工金标 混合训练 RoBERTa
+    权重：gold_weight=1.0, silver_high=0.8, silver_mid=0.5
+</code></pre>
+<p><strong>为什么要从大量中抽 100 万而非全部</strong>：</p>
+<ul>
+<li>全量打标成本：大量 × 2-5s/条 = 几十年 GPU 时间，不现实</li>
+<li>100 万条精选子集（覆盖所有违规类型 + 各种题材 + 各种长度）已经远超需要</li>
+<li>质量重于数量：精选 100 万 &gt;&gt; 随机 1000 万</li>
+</ul>
+<hr/>
+<h3>用途五：对抗样本与鲁棒性提升</h3>
+<p><strong>目标</strong>：防御黑话变体、拼音绕过、同音替换</p>
+<pre><code>几千万审核记录中的"违规样本"
+    │
+    ├─ 提取黑话词典（从历史违规文本中高频出现的变体词）
+    │   "微信"→[V, vx, 薇, 威信, 薇信, 微❤️, v 信]
+    │   预估：5000-10000 个黑话映射
+    │
+    ├─ 提取绕过模式（历史中"机审未命中但人工标记违规"的样本）
+    │   → 这些就是模型的"盲区"
+    │   预估：10-50 万条
+    │
+    └─ LLM 生成对抗变体
+        用 Qwen3.5-9B 对已知违规模式生成新变体
+        → 用当前模型测试 → 未检出的加入训练集
+</code></pre>
+<p><strong>核心 SQL</strong>：</p>
+<pre><code class="language-sql">-- 找出"机审放过但人审拦截"的盲区样本（最有价值！）
+SELECT c.text, a.violation_type, a.severity
+FROM audit_records a
+JOIN chapters c ON a.chapter_id = c.id
+JOIN machine_audit_records m ON a.chapter_id = m.chapter_id
+WHERE m.result = 'PASS'                              -- 机审放过
+  AND a.final_result IN ('BLOCK', 'MODIFY')           -- 但人审拦截
+  AND a.created_at &gt;= '2025-01-01'
+LIMIT 500000;
+</code></pre>
+<hr/>
+<h3>用途六：规则引擎优化数据支撑</h3>
+<p><strong>目标</strong>：入审率从 35% 降至 12%</p>
+<pre><code class="language-sql">-- 统计各通道误报率（降入审率的核心数据依据）
+SELECT 
+  m.channel_name,
+  COUNT(*) AS total_triggered,
+  SUM(CASE WHEN a.final_result = 'PASS' THEN 1 ELSE 0 END) AS false_positive,
+  ROUND(
+    SUM(CASE WHEN a.final_result = 'PASS' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 
+    1
+  ) AS fp_rate_pct
+FROM machine_audit_records m
+JOIN audit_records a ON m.chapter_id = a.chapter_id
+WHERE m.created_at &gt;= DATE_SUB(NOW(), INTERVAL 90 DAY)
+  AND m.result = 'REVIEW'                             -- 机审触发入审的
+GROUP BY m.channel_name
+ORDER BY total_triggered DESC;
+
+-- 统计各关键词的真阳性率（精准优化词库）
+SELECT 
+  m.hit_keyword,
+  COUNT(*) AS total_hit,
+  SUM(CASE WHEN a.final_result != 'PASS' THEN 1 ELSE 0 END) AS true_positive,
+  ROUND(
+    SUM(CASE WHEN a.final_result != 'PASS' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 
+    1
+  ) AS tp_rate_pct
+FROM machine_audit_keyword_hits m
+JOIN audit_records a ON m.chapter_id = a.chapter_id
+WHERE m.created_at &gt;= DATE_SUB(NOW(), INTERVAL 90 DAY)
+GROUP BY m.hit_keyword
+HAVING COUNT(*) &gt;= 100                                -- 至少命中 100 次
+ORDER BY tp_rate_pct ASC                              -- 真阳性率最低的排前面（优先优化）
+LIMIT 200;
+</code></pre>
+<hr/>
+<h3>用途七：审核尺度一致性分析</h3>
+<p><strong>目标</strong>：检测审核员尺度漂移，提升 κ 一致性</p>
+<pre><code class="language-sql">-- 同类内容不同审核员判定分歧率
+SELECT 
+  a1.reviewer_id AS reviewer_1,
+  a2.reviewer_id AS reviewer_2,
+  COUNT(*) AS overlap_count,
+  SUM(CASE WHEN a1.final_result != a2.final_result THEN 1 ELSE 0 END) AS disagree_count,
+  ROUND(
+    SUM(CASE WHEN a1.final_result != a2.final_result THEN 1 ELSE 0 END) * 100.0 / COUNT(*),
+    1
+  ) AS disagree_rate_pct
+FROM audit_records a1
+JOIN audit_records a2 
+  ON a1.chapter_id = a2.chapter_id 
+  AND a1.reviewer_id &lt; a2.reviewer_id                 -- 避免自比和重复
+WHERE a1.created_at &gt;= DATE_SUB(NOW(), INTERVAL 30 DAY)
+GROUP BY a1.reviewer_id, a2.reviewer_id
+HAVING COUNT(*) &gt;= 50
+ORDER BY disagree_rate_pct DESC;
+</code></pre>
+<hr/>
+<h2>数据使用总览（按优先级）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">优先级</th>
+<th style="text-align:left">用途</th>
+<th style="text-align:left">数据量</th>
+<th style="text-align:left">来源</th>
+<th style="text-align:left">产出</th>
+<th style="text-align:left">对应方案阶段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">🥇 P0</td>
+<td style="text-align:left">各通道误报率统计</td>
+<td style="text-align:left">全量机审记录</td>
+<td style="text-align:left">机审+人审 DB 关联查询</td>
+<td style="text-align:left">入审率优化依据</td>
+<td style="text-align:left">Phase 0</td>
+</tr>
+<tr>
+<td style="text-align:left">🥇 P0</td>
+<td style="text-align:left">DPO 偏好对构建</td>
+<td style="text-align:left">5-10 万对</td>
+<td style="text-align:left">修改记录/终审纠正/质检打回</td>
+<td style="text-align:left">DPO 训练集</td>
+<td style="text-align:left">Phase 0-1</td>
+</tr>
+<tr>
+<td style="text-align:left">🥈 P1</td>
+<td style="text-align:left">RoBERTa 训练集</td>
+<td style="text-align:left">80-100 万条</td>
+<td style="text-align:left">A 级+B 级+银标+增强</td>
+<td style="text-align:left">分类模型</td>
+<td style="text-align:left">Phase 1</td>
+</tr>
+<tr>
+<td style="text-align:left">🥈 P1</td>
+<td style="text-align:left">盲区样本挖掘</td>
+<td style="text-align:left">10-50 万条</td>
+<td style="text-align:left">机审放过但人审拦截</td>
+<td style="text-align:left">对抗训练数据</td>
+<td style="text-align:left">Phase 1</td>
+</tr>
+<tr>
+<td style="text-align:left">🥉 P2</td>
+<td style="text-align:left">长文本微调数据</td>
+<td style="text-align:left">8-15 万条</td>
+<td style="text-align:left">A 级长文本审核记录</td>
+<td style="text-align:left">Guard-4B LoRA</td>
+<td style="text-align:left">Phase 2</td>
+</tr>
+<tr>
+<td style="text-align:left">🥉 P2</td>
+<td style="text-align:left">银标蒸馏数据</td>
+<td style="text-align:left">60-80 万条</td>
+<td style="text-align:left">100 万未标注 → 大模型打标</td>
+<td style="text-align:left">RoBERTa 蒸馏</td>
+<td style="text-align:left">Phase 2-3</td>
+</tr>
+<tr>
+<td style="text-align:left">P3</td>
+<td style="text-align:left">黑话词典构建</td>
+<td style="text-align:left">5000-1 万映射</td>
+<td style="text-align:left">历史违规文本高频变体</td>
+<td style="text-align:left">词库更新</td>
+<td style="text-align:left">Phase 1</td>
+</tr>
+<tr>
+<td style="text-align:left">P3</td>
+<td style="text-align:left">尺度一致性分析</td>
+<td style="text-align:left">全量人审记录</td>
+<td style="text-align:left">审核员判定交叉对比</td>
+<td style="text-align:left">质检优化</td>
+<td style="text-align:left">Phase 3</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>几千万审核数据的最高价值用法是 DPO 偏好对齐</strong>——每条"人工修改"记录天然就是 chosen/rejected 训练对，这是大多数团队梦寐以求的数据</li>
+<li><strong>不要用全量数据训练</strong>——从大量中精选 100 万条，覆盖各类型均衡分布，质量远比数量重要</li>
+<li><strong>"机审放过但人审拦截"的盲区样本是最珍贵的对抗训练数据</strong>——这些是模型当前的薄弱点</li>
+<li><strong>Phase 0 的核心任务是确认数据可用性</strong>——DPO 数据需要系统有"AI 建议→采纳/拒绝"字段，没有则需先埋点</li>
+<li><strong>数据金字塔思维</strong>——顶层 DPO 对（万级）驱动偏好对齐，中层标注（百万级）驱动分类训练，底层原文（亿级）驱动蒸馏</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-data-strategy">audit-data-strategy</a> — 数据分级与模型分配策略</li>
+<li><a href="#/wiki-audit-data-labeling">audit-data-labeling</a> — 标注规范与质量保障</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> — 数据飞轮与持续迭代</li>
+<li><a href="#/wiki-model-distillation">model-distillation</a> — 蒸馏技术详解</li>
+<li><a href="#/wiki-finetune-step-by-step">finetune-step-by-step</a> — 微调实操步骤</li>
+<li><a href="#/wiki-audit-ai-optimization-plan">audit-ai-optimization-plan</a> — 全链路优化方案</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 三模型级联架构</li>
+</ul>
+<h2>来源</h2>
+<p>（基于示例数据规模的策略分析）</p>

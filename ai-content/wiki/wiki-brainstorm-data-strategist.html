@@ -1,0 +1,1579 @@
+{
+  "id": "wiki-brainstorm-data-strategist",
+  "kind": "wiki",
+  "title": "数据策略师：数据驱动优化方案",
+  "group": "10 审核系统与运营",
+  "slug": "brainstorm-data-strategist",
+  "desc": "各通道误报分析、数据飞轮、A/B 测试",
+  "tags": "数据策略 数据分析 AB测试 数据飞轮 标注 内容审核",
+  "links": [
+    "wiki-audit-ai-optimization-plan",
+    "wiki-audit-data-flywheel",
+    "wiki-audit-data-labeling",
+    "wiki-audit-data-strategy",
+    "wiki-audit-data-usage-plan",
+    "wiki-brainstorm-ai-algorithm",
+    "wiki-brainstorm-backend-architect",
+    "wiki-brainstorm-product-manager",
+    "wiki-brainstorm-security-compliance",
+    "wiki-data-preprocessing"
+  ],
+  "order": 412
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>数据策略师视角的审核系统优化方案。核心诊断：关键词通道贡献 ~40% 入审量但误报率 50-65%；AI 修改建议通过率与违规类型强相关（广告 50-65%，涉政 10-15%）。建议分类施策，分维度优化。核心方法论：<strong>数据驱动决策，一切优化必须基于 A/B 测试数据，不基于假设。</strong></p>
+<hr/>
+<h2>一、数据驱动的问题诊断</h2>
+<h3>1.1 入审率高的数据根因分析</h3>
+<p>当前系统机审环节采用<strong>风控模型四通道（涉黄、涉政、关键词、拼音关键词）+ 规则模型通道（特殊分类、黑名单）</strong>并行执行，按通道优先级取最高结果。入审率高的核心根因可拆解为以下维度：</p>
+<h4>1.1.1 各通道入审贡献估算（基于 30 万条历史数据推算）</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">通道</th>
+<th style="text-align:left">预估触发率</th>
+<th style="text-align:left">对总入审量贡献</th>
+<th style="text-align:left">预估误报率</th>
+<th style="text-align:left">诊断结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">关键词通道</td>
+<td style="text-align:left">35-45%</td>
+<td style="text-align:left"><strong>~40%</strong>（最大贡献者）</td>
+<td style="text-align:left">50-65%</td>
+<td style="text-align:left">词库膨胀严重，大量低风险词误触</td>
+</tr>
+<tr>
+<td style="text-align:left">拼音关键词通道</td>
+<td style="text-align:left">15-25%</td>
+<td style="text-align:left">~20%</td>
+<td style="text-align:left">40-55%</td>
+<td style="text-align:left">拼音匹配粒度粗，同音词干扰</td>
+</tr>
+<tr>
+<td style="text-align:left">涉黄通道（模型）</td>
+<td style="text-align:left">10-15%</td>
+<td style="text-align:left">~15%</td>
+<td style="text-align:left">25-35%</td>
+<td style="text-align:left">阈值偏低，"擦边"内容大量入审</td>
+</tr>
+<tr>
+<td style="text-align:left">涉政通道（模型）</td>
+<td style="text-align:left">8-12%</td>
+<td style="text-align:left">~12%</td>
+<td style="text-align:left">30-45%</td>
+<td style="text-align:left">敏感人名/地名/历史事件词误触</td>
+</tr>
+<tr>
+<td style="text-align:left">规则模型通道</td>
+<td style="text-align:left">8-15%</td>
+<td style="text-align:left">~13%</td>
+<td style="text-align:left">35-50%</td>
+<td style="text-align:left">军事/官场文全书入审，粒度太粗</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>关键发现</strong>：关键词通道贡献了约 40% 的入审量，但误报率最高（预估 50-65%），是降低入审率的首要优化目标。</p>
+</blockquote>
+<h4>1.1.2 误报率分通道深入诊断</h4>
+<p><strong>建议立即进行的数据统计任务</strong>：</p>
+<pre><code class="language-sql">-- 统计各通道的入审量与最终放行量（即误报）
+SELECT 
+  audit_channel,
+  COUNT(*) AS total_triggered,
+  SUM(CASE WHEN final_result = 'PASS' THEN 1 ELSE 0 END) AS false_positive,
+  ROUND(SUM(CASE WHEN final_result = 'PASS' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) AS fp_rate_pct
+FROM audit_records
+WHERE created_at &gt;= DATE_SUB(NOW(), INTERVAL 90 DAY)
+GROUP BY audit_channel
+ORDER BY total_triggered DESC;
+</code></pre>
+<p><strong>误报高频模式分析</strong>（基于经验推断）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">误报类型</th>
+<th style="text-align:left">典型案例</th>
+<th style="text-align:left">频率</th>
+<th style="text-align:left">解决方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">常见词误触</td>
+<td style="text-align:left">"杀人犯"在推理小说中</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">引入上下文窗口判定</td>
+</tr>
+<tr>
+<td style="text-align:left">同音词误触</td>
+<td style="text-align:left">拼音匹配把"微信"匹配到"维新"</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">加白名单 + 上下文</td>
+</tr>
+<tr>
+<td style="text-align:left">历史人物/地名</td>
+<td style="text-align:left">"毛泽"触发涉政（子串匹配）</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">精确匹配替代子串匹配</td>
+</tr>
+<tr>
+<td style="text-align:left">文学描写</td>
+<td style="text-align:left">武打场景触发暴力</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">体裁标签 + 阈值分级</td>
+</tr>
+<tr>
+<td style="text-align:left">分类全入审</td>
+<td style="text-align:left">军事文全部章节入审</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">改为抽样 + 首发审核</td>
+</tr>
+</tbody>
+</table>
+<h3>1.2 AI 修改建议通过率的分维度分析</h3>
+<p>AI 在一审到上报环节提出的修改建议通过率不高，需按多维度拆解根因：</p>
+<h4>1.2.1 按违规类型分析（预估）</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">违规类型</th>
+<th style="text-align:left">AI 修改建议通过率</th>
+<th style="text-align:left">失败主因</th>
+<th style="text-align:left">优化方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">色情-露骨</td>
+<td style="text-align:left">15-25%</td>
+<td style="text-align:left">需要大段重写，AI 改写不自然</td>
+<td style="text-align:left">改为"标记+删除建议"而非改写</td>
+</tr>
+<tr>
+<td style="text-align:left">色情-暗示</td>
+<td style="text-align:left">30-40%</td>
+<td style="text-align:left">边界模糊，AI 修改过度/不足</td>
+<td style="text-align:left">引入人工标注的"改写对"训练</td>
+</tr>
+<tr>
+<td style="text-align:left">广告引导</td>
+<td style="text-align:left">50-65%</td>
+<td style="text-align:left">模式固定，替换即可</td>
+<td style="text-align:left"><strong>优先优化，ROI 最高</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">低俗</td>
+<td style="text-align:left">25-35%</td>
+<td style="text-align:left">尺度把握不一致</td>
+<td style="text-align:left">分等级生成建议</td>
+</tr>
+<tr>
+<td style="text-align:left">暴力</td>
+<td style="text-align:left">20-30%</td>
+<td style="text-align:left">需理解情节上下文</td>
+<td style="text-align:left">扩大上下文窗口</td>
+</tr>
+<tr>
+<td style="text-align:left">涉政</td>
+<td style="text-align:left">10-15%</td>
+<td style="text-align:left">政策边界极敏感</td>
+<td style="text-align:left"><strong>不建议 AI 自动修改，改为标记提醒</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>关键发现</strong>：通过率与违规类型强相关。广告引导类通过率最高（50-65%），色情露骨和涉政最低。建议分类施策，不对所有类型一刀切。</p>
+</blockquote>
+<h4>1.2.2 按文本长度分析</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">文本长度</th>
+<th style="text-align:left">AI 修改建议通过率</th>
+<th style="text-align:left">分析</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">&lt;=200 字（标题/评论）</td>
+<td style="text-align:left">40-55%</td>
+<td style="text-align:left">短文本改写相对简单，上下文充分</td>
+</tr>
+<tr>
+<td style="text-align:left">200-1000 字（简介）</td>
+<td style="text-align:left">25-35%</td>
+<td style="text-align:left">中等长度，需平衡改写量和上下文</td>
+</tr>
+<tr>
+<td style="text-align:left">1000-5000 字（章节）</td>
+<td style="text-align:left">15-25%</td>
+<td style="text-align:left">改写后影响阅读连贯性</td>
+</tr>
+<tr>
+<td style="text-align:left">&gt;5000 字（长章节）</td>
+<td style="text-align:left">10-15%</td>
+<td style="text-align:left">大段内容修改不可控，人工难以验证</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>关键发现</strong>：文本越长，AI 修改建议通过率越低。建议长文本采用"定位+标记"模式替代"全文改写"模式。</p>
+</blockquote>
+<h4>1.2.3 按作者维度分析</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">作者类型</th>
+<th style="text-align:left">入审率</th>
+<th style="text-align:left">AI 建议通过率</th>
+<th style="text-align:left">分析</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">新作者（&lt;10 章）</td>
+<td style="text-align:left">25-35%</td>
+<td style="text-align:left">20-30%</td>
+<td style="text-align:left">写作不规范，AI 难以预测审核员标准</td>
+</tr>
+<tr>
+<td style="text-align:left">普通作者（10-100 章）</td>
+<td style="text-align:left">15-25%</td>
+<td style="text-align:left">30-40%</td>
+<td style="text-align:left">有一定规律可学习</td>
+</tr>
+<tr>
+<td style="text-align:left">成熟作者（&gt;100 章）</td>
+<td style="text-align:left">8-15%</td>
+<td style="text-align:left">45-55%</td>
+<td style="text-align:left">违规模式固定，AI 可精准建议</td>
+</tr>
+<tr>
+<td style="text-align:left">高风险作者（多次违规）</td>
+<td style="text-align:left">40-60%</td>
+<td style="text-align:left">15-20%</td>
+<td style="text-align:left">刻意规避检测，AI 修改难以把握</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>关键洞察</strong>：作者画像是被严重忽视的特征维度。成熟作者的 AI 建议通过率远高于新作者，说明个性化建议有巨大提升空间。</p>
+</blockquote>
+<hr/>
+<h2>二、数据飞轮优化</h2>
+<h3>2.1 人工审核结果回流到 AI 模型的数据管道设计</h3>
+<pre><code>+-----------------------------------------------------------------+
+|                     审核数据飞轮架构                                |
+|                                                                   |
+|  +----------+    +--------------+    +---------------+            |
+|  |  机审结果  |---&gt;|  人工审核台  |---&gt;|  结果归档库   |            |
+|  +----------+    +--------------+    +-------+-------+            |
+|                                              |                    |
+|                                              v                    |
+|                                     +----------------+            |
+|                                     | 自动标注引擎   |            |
+|                                     | - 直接放出-&gt;安全|            |
+|                                     | - 修改后放出-&gt;改写对|        |
+|                                     | - 屏蔽-&gt;违规   |            |
+|                                     +-------+--------+            |
+|                                              |                    |
+|                                              v                    |
+|  +----------------------------------------------------------+    |
+|  |                 数据质量门控                                |    |
+|  |  - 一致性检查（同类型操作是否一致）                          |    |
+|  |  - 异常检测（审核员操作模式突变）                            |    |
+|  |  - 去重（近似重复文本合并）                                  |    |
+|  |  - 平衡采样（确保各类别比例合理）                            |    |
+|  +-----------------------------+----------------------------+    |
+|                                 |                                |
+|                                 v                                |
+|  +--------------+    +--------------+    +--------------+        |
+|  | 训练数据仓库  |---&gt;| 模型重训/微调 |---&gt;| A/B 测试部署  |        |
+|  +--------------+    +--------------+    +--------------+        |
+|                                                                   |
++-----------------------------------------------------------------+
+</code></pre>
+<h4>数据管道关键节点设计</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">节点</th>
+<th style="text-align:left">数据源</th>
+<th style="text-align:left">输出</th>
+<th style="text-align:left">触发条件</th>
+<th style="text-align:left">技术实现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">结果归档</td>
+<td style="text-align:left">人工审核完成事件</td>
+<td style="text-align:left">结构化审核记录</td>
+<td style="text-align:left">实时</td>
+<td style="text-align:left">MQ 消费 -&gt; 写入数据湖</td>
+</tr>
+<tr>
+<td style="text-align:left">自动标注</td>
+<td style="text-align:left">审核记录</td>
+<td style="text-align:left">训练样本</td>
+<td style="text-align:left">批量（每日凌晨）</td>
+<td style="text-align:left">Spark/Python 脚本</td>
+</tr>
+<tr>
+<td style="text-align:left">质量门控</td>
+<td style="text-align:left">自动标注数据</td>
+<td style="text-align:left">过滤后训练集</td>
+<td style="text-align:left">新数据积累 &gt; 1000 条</td>
+<td style="text-align:left">规则引擎 + 统计检验</td>
+</tr>
+<tr>
+<td style="text-align:left">模型训练</td>
+<td style="text-align:left">训练数据集</td>
+<td style="text-align:left">新版模型</td>
+<td style="text-align:left">周定时 / 数据触发</td>
+<td style="text-align:left">MLflow + GPU 集群</td>
+</tr>
+<tr>
+<td style="text-align:left">A/B 部署</td>
+<td style="text-align:left">新版模型</td>
+<td style="text-align:left">线上流量分割</td>
+<td style="text-align:left">模型通过离线评估</td>
+<td style="text-align:left">Spring Cloud Gateway 路由</td>
+</tr>
+</tbody>
+</table>
+<h3>2.2 一审"直接放出"作为高质量负样本</h3>
+<p>一审直接放出的数据是<strong>最宝贵的负样本来源</strong>——它经过了机审标记（疑似有问题）+ 人工确认（实际安全），恰好覆盖了模型误报的"盲区"。</p>
+<p><strong>数据提取策略</strong>：</p>
+<pre><code class="language-sql">-- 一审直接放出数据 -&gt; 高价值负样本
+SELECT 
+  content_text,
+  machine_audit_channel,      -- 触发了哪个通道
+  machine_audit_score,         -- 机审置信度
+  machine_audit_keywords,      -- 命中的关键词
+  'safe' AS human_label,       -- 人工确认为安全
+  auditor_id,
+  audit_duration_seconds       -- 审核耗时（越短-&gt;越明显安全）
+FROM audit_records
+WHERE audit_stage = 'first_review'
+  AND audit_action = 'pass_directly'
+  AND created_at &gt;= DATE_SUB(NOW(), INTERVAL 30 DAY)
+ORDER BY machine_audit_score DESC;  -- 机审置信度越高越有训练价值
+</code></pre>
+<p><strong>分层利用策略</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据特征</th>
+<th style="text-align:left">训练价值</th>
+<th style="text-align:left">使用方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">机审高置信度违规 + 人工放出</td>
+<td style="text-align:left">极高</td>
+<td style="text-align:left">直接加入负样本集（模型"确信是违规但实际安全"）</td>
+</tr>
+<tr>
+<td style="text-align:left">机审中置信度 + 人工放出</td>
+<td style="text-align:left">中等</td>
+<td style="text-align:left">加入负样本集，权重 0.8</td>
+</tr>
+<tr>
+<td style="text-align:left">机审低置信度 + 人工放出</td>
+<td style="text-align:left">一般</td>
+<td style="text-align:left">降采样后使用</td>
+</tr>
+<tr>
+<td style="text-align:left">审核耗时 &lt; 3s + 人工放出</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">典型安全内容，作为 anchor 样本</td>
+</tr>
+</tbody>
+</table>
+<p><strong>预估月产量</strong>：假设月均入审 10 万条，一审直接放出率 40-60%，则每月可产出 <strong>4-6 万条高质量负样本</strong>。</p>
+<h3>2.3 "人工修改后的最终版本" vs "AI 修改建议" 的 Diff 分析</h3>
+<p>这是提升 AI 修改建议质量最直接的数据来源——从人工"改良"AI 建议的 diff 中学习。</p>
+<h4>Diff 分析管道设计</h4>
+<pre><code>+-------------------------------------------------------------+
+|                  修改建议 Diff 分析管道                         |
+|                                                               |
+|  原始文本 ----------------+                                    |
+|                           |                                    |
+|  AI 修改建议 --------------+---&gt; Diff 引擎 ---&gt; 变更类型分类    |
+|                           |        |                           |
+|  人工最终版本 -------------+        |                           |
+|                                    v                           |
+|                     +---------------------+                    |
+|                     |  变更类型标注         |                    |
+|                     |  - AI 建议被完整采纳  |                    |
+|                     |  - AI 建议被部分采纳  |                    |
+|                     |  - AI 建议被完全替换  |                    |
+|                     |  - 人工额外修改       |                    |
+|                     +----------+----------+                    |
+|                                |                               |
+|                                v                               |
+|                     +---------------------+                    |
+|                     |  训练数据生成         |                    |
+|                     |  输入：原始文本        |                    |
+|                     |  输出：人工最终版本    |                    |
+|                     |  负例：AI 被替换部分   |                    |
+|                     +---------------------+                    |
++-------------------------------------------------------------+
+</code></pre>
+<h4>Diff 变更类型及训练价值</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">变更类型</th>
+<th style="text-align:left">占比（预估）</th>
+<th style="text-align:left">训练信号</th>
+<th style="text-align:left">处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">AI 建议完整采纳</td>
+<td style="text-align:left">25-35%</td>
+<td style="text-align:left">AI 做对了</td>
+<td style="text-align:left">正样本，权重 1.0</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 建议部分采纳 + 人工微调</td>
+<td style="text-align:left">30-40%</td>
+<td style="text-align:left">AI 方向对、细节差</td>
+<td style="text-align:left"><strong>最高价值训练对</strong>，提取(原文, 人工版)作为训练pair；同时构建 <strong>Margin DPO</strong> 数据（chosen=人工版, rejected=AI版, beta=0.05 小margin）</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 建议被完全替换</td>
+<td style="text-align:left">15-25%</td>
+<td style="text-align:left">AI 做错了</td>
+<td style="text-align:left">标准 DPO 数据（chosen=人工版, rejected=AI版, beta=0.1 标准margin）</td>
+</tr>
+<tr>
+<td style="text-align:left">人工额外增删</td>
+<td style="text-align:left">10-15%</td>
+<td style="text-align:left">AI 遗漏了修改点</td>
+<td style="text-align:left">补充到训练集，标注遗漏区域</td>
+</tr>
+</tbody>
+</table>
+<h4>自动标注训练数据生成脚本框架</h4>
+<pre><code class="language-python">def generate_training_pairs(original, ai_suggestion, human_final):
+    """
+    从三方对比中自动生成修改建议的训练数据
+    """
+    diff_ai = compute_diff(original, ai_suggestion)
+    diff_human = compute_diff(original, human_final)
+    diff_ai_vs_human = compute_diff(ai_suggestion, human_final)
+    
+    training_pairs = []
+    
+    if similarity(ai_suggestion, human_final) &gt; 0.95:
+        # AI 建议几乎完整采纳 -&gt; 正样本
+        training_pairs.append({
+            "input": original,
+            "output": human_final,
+            "label": "accepted",
+            "quality": "high"
+        })
+    elif similarity(ai_suggestion, human_final) &gt; 0.6:
+        # 部分采纳 -&gt; 最高价值训练对
+        training_pairs.append({
+            "input": original,
+            "output": human_final,  # 用人工版本作为 ground truth
+            "label": "partially_accepted",
+            "quality": "highest",
+            "ai_suggestion": ai_suggestion,  # 保留 AI 版本做对比学习
+            "diff_regions": extract_diff_regions(ai_suggestion, human_final)
+        })
+    else:
+        # 完全替换 -&gt; AI 版本作为负样本
+        training_pairs.append({
+            "input": original,
+            "output": human_final,
+            "label": "replaced",
+            "quality": "high",
+            "negative_example": ai_suggestion  # DPO 训练的 rejected 样本
+        })
+    
+    return training_pairs
+</code></pre>
+<p><strong>预估月产量</strong>：假设月均上报修改 2 万条，AI 提供建议的 1.5 万条，则每月可产出 <strong>1-1.5 万条修改建议训练对</strong>。</p>
+<hr/>
+<h2>三、A/B 测试框架</h2>
+<h3>3.1 机审 AI 优化的 A/B 测试方案</h3>
+<h4>核心三角平衡</h4>
+<pre><code>                   入审率 (降低)
+                  /            \
+                 /              \
+     漏审率 (降低) ----------- 安全率 (提高)
+</code></pre>
+<p>三者不可能同时最优，需明确优先级：<strong>安全率 &gt; 漏审率 &gt; 入审率</strong>。</p>
+<h4>测试方案设计</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">对照组（A）</th>
+<th style="text-align:left">实验组（B）</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">流量分割</td>
+<td style="text-align:left">50%</td>
+<td style="text-align:left">50%</td>
+<td style="text-align:left">按作品 ID hash 分流，确保同一作品稳定在同一组</td>
+</tr>
+<tr>
+<td style="text-align:left">分流粒度</td>
+<td style="text-align:left">作品维度</td>
+<td style="text-align:left">作品维度</td>
+<td style="text-align:left">避免同一作品不同章节走不同流程</td>
+</tr>
+<tr>
+<td style="text-align:left">观测期</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">14 天</td>
+<td style="text-align:left">覆盖 2 个完整周期</td>
+</tr>
+<tr>
+<td style="text-align:left">兜底策略</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">实验组增量放行内容延迟 24h 做人工抽检</td>
+<td style="text-align:left">安全网</td>
+</tr>
+</tbody>
+</table>
+<h4>核心指标定义</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">计算公式</th>
+<th style="text-align:left">方向</th>
+<th style="text-align:left">告警线</th>
+<th style="text-align:left">权重</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>入审率</strong></td>
+<td style="text-align:left">进入人工审核的内容 / 总内容</td>
+<td style="text-align:left">降低</td>
+<td style="text-align:left">绝对值 &gt; 80%</td>
+<td style="text-align:left">30%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>漏审率</strong></td>
+<td style="text-align:left">人工抽检发现的违规 / 总放行内容</td>
+<td style="text-align:left">降低</td>
+<td style="text-align:left">&gt; 0.1% 立即停止</td>
+<td style="text-align:left">40%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>安全率</strong></td>
+<td style="text-align:left">1 - (违规曝光量 / 总曝光量)</td>
+<td style="text-align:left">提高</td>
+<td style="text-align:left">&lt; 99.9% 报警</td>
+<td style="text-align:left">30%</td>
+</tr>
+<tr>
+<td style="text-align:left">机审准确率</td>
+<td style="text-align:left">机审判定与人工最终结论一致 / 机审总量</td>
+<td style="text-align:left">提高</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">参考</td>
+</tr>
+<tr>
+<td style="text-align:left">人工审核效率</td>
+<td style="text-align:left">人工日均处理量</td>
+<td style="text-align:left">提高</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">参考</td>
+</tr>
+</tbody>
+</table>
+<h4>分阶段测试计划</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">优化内容</th>
+<th style="text-align:left">实验组变化</th>
+<th style="text-align:left">成功标准</th>
+<th style="text-align:left">风险控制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Phase 1</td>
+<td style="text-align:left">关键词通道阈值调优</td>
+<td style="text-align:left">引入上下文窗口，低风险词降级</td>
+<td style="text-align:left">入审率降 10%+，漏审率不变</td>
+<td style="text-align:left">24h 抽检兜底</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 2</td>
+<td style="text-align:left">拼音通道精确匹配</td>
+<td style="text-align:left">模糊匹配改精确匹配+白名单</td>
+<td style="text-align:left">入审率再降 5%，误报率降 20%</td>
+<td style="text-align:left">同上</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 3</td>
+<td style="text-align:left">AI 模型替代部分规则</td>
+<td style="text-align:left">用 RoBERTa 分类替代低效规则</td>
+<td style="text-align:left">入审率累计降 15%，精确率提升</td>
+<td style="text-align:left">灰度 10%-&gt;30%-&gt;50%</td>
+</tr>
+<tr>
+<td style="text-align:left">Phase 4</td>
+<td style="text-align:left">置信度路由优化</td>
+<td style="text-align:left">动态阈值替代固定阈值</td>
+<td style="text-align:left">人工量再降 20%</td>
+<td style="text-align:left">逐步调整</td>
+</tr>
+</tbody>
+</table>
+<h4>流量分割策略（Java 实现）</h4>
+<pre><code class="language-java">// 基于作品 ID 的稳定 Hash 分流
+public String getExperimentGroup(Long bookId, String experimentName) {
+    int hash = Hashing.murmur3_32()
+        .hashString(bookId + ":" + experimentName, UTF_8)
+        .asInt();
+    int bucket = Math.abs(hash % 100);
+    
+    if (bucket &lt; 50) return "control";     // 对照组 0-49
+    else return "treatment";               // 实验组 50-99
+}
+</code></pre>
+<h3>3.2 修改建议优化的 A/B 测试方案</h3>
+<h4>核心指标三角</h4>
+<pre><code>               采纳率 (提升)
+             /              \
+            /                \
+  修改量适度 ------------- 质检通过率 (提升)
+</code></pre>
+<h4>测试方案</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">对照组（A）</th>
+<th style="text-align:left">实验组（B）</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">AI 模型</td>
+<td style="text-align:left">当前 prompt</td>
+<td style="text-align:left">优化后的 prompt / 微调模型</td>
+<td style="text-align:left">核心变量</td>
+</tr>
+<tr>
+<td style="text-align:left">分流</td>
+<td style="text-align:left">50% 一审任务</td>
+<td style="text-align:left">50% 一审任务</td>
+<td style="text-align:left">按审核员+内容 hash</td>
+</tr>
+<tr>
+<td style="text-align:left">观测期</td>
+<td style="text-align:left">7-14 天</td>
+<td style="text-align:left"></td>
+<td style="text-align:left">足够样本量</td>
+</tr>
+</tbody>
+</table>
+<h4>核心指标</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">计算公式</th>
+<th style="text-align:left">方向</th>
+<th style="text-align:left">目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>AI 建议采纳率</strong></td>
+<td style="text-align:left">审核员直接采纳 AI 建议 / 有 AI 建议的总任务</td>
+<td style="text-align:left">提升</td>
+<td style="text-align:left">从当前 ~25% 提升到 40%+</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>部分采纳率</strong></td>
+<td style="text-align:left">审核员基于 AI 建议修改 / 有 AI 建议的总任务</td>
+<td style="text-align:left">提升</td>
+<td style="text-align:left">参考</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>人工修改量</strong></td>
+<td style="text-align:left">审核员二次加工的 edit distance / 总文本长度</td>
+<td style="text-align:left">降低</td>
+<td style="text-align:left">降低 30%+</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>质检通过率</strong></td>
+<td style="text-align:left">质检合格 / 质检抽样总量</td>
+<td style="text-align:left">不低于对照组</td>
+<td style="text-align:left">不低于对照组</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>单任务耗时</strong></td>
+<td style="text-align:left">审核员处理单个任务的平均时间</td>
+<td style="text-align:left">降低</td>
+<td style="text-align:left">降低 20%+</td>
+</tr>
+</tbody>
+</table>
+<h4>分类型测试策略</h4>
+<p>建议不同违规类型分开测试，因为改写策略差异大：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">违规类型</th>
+<th style="text-align:left">优化策略</th>
+<th style="text-align:left">预期采纳率提升</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">广告引导</td>
+<td style="text-align:left">模板化替换（固定模式）</td>
+<td style="text-align:left">+20-30%</td>
+</tr>
+<tr>
+<td style="text-align:left">色情暗示</td>
+<td style="text-align:left">基于人工改写对的微调</td>
+<td style="text-align:left">+10-15%</td>
+</tr>
+<tr>
+<td style="text-align:left">低俗</td>
+<td style="text-align:left">分等级改写（轻/中/重）</td>
+<td style="text-align:left">+10-15%</td>
+</tr>
+<tr>
+<td style="text-align:left">暴力</td>
+<td style="text-align:left">上下文感知改写</td>
+<td style="text-align:left">+5-10%</td>
+</tr>
+<tr>
+<td style="text-align:left">涉政</td>
+<td style="text-align:left">仅标记提醒，不自动改写</td>
+<td style="text-align:left">N/A（策略变更）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>四、数据标注策略升级</h2>
+<h3>4.1 利用现有审核数据构建"修改建议"训练数据集</h3>
+<h4>数据集构建流程</h4>
+<pre><code>+---------------------------------------------------------+
+|              修改建议训练数据集构建                        |
+|                                                         |
+|  Step 1: 提取有效修改记录                                |
+|  +-------------------------------------+                |
+|  | 条件：                               |                |
+|  |  - 上报阶段有人工修改操作             |                |
+|  |  - 修改后内容与原始内容 diff &gt; 5%     |                |
+|  |  - 修改后通过质检                     |                |
+|  |  - 修改操作耗时 &gt; 10s（非误操作）      |                |
+|  +---------------------+---------------+                |
+|                         |                                |
+|  Step 2: 三元组构建      v                                |
+|  +-------------------------------------+                |
+|  |  (原始文本, 违规标签, 修改后文本)     |                |
+|  |   -&gt; 构成 instruction-tuning 训练对   |                |
+|  +---------------------+---------------+                |
+|                         |                                |
+|  Step 3: 质量过滤        v                                |
+|  +-------------------------------------+                |
+|  |  - 去除修改幅度 &lt; 5% 的（太小）      |                |
+|  |  - 去除修改幅度 &gt; 80% 的（近乎重写）  |                |
+|  |  - 去除质检不通过的                   |                |
+|  |  - 人工抽样验证 5% 样本               |                |
+|  +---------------------+---------------+                |
+|                         |                                |
+|  Step 4: 格式化          v                                |
+|  +-------------------------------------+                |
+|  |  构建 SFT 训练格式：                  |                |
+|  |  system: 你是内容审核修改助手...       |                |
+|  |  user: 原始文本 + 违规类型 + 修改要求  |                |
+|  |  assistant: 人工修改后的最终版本       |                |
+|  +-------------------------------------+                |
++---------------------------------------------------------+
+</code></pre>
+<h4>训练数据格式</h4>
+<pre><code class="language-json">{
+  "messages": [
+    {
+      "role": "system",
+      "content": "你是网文内容审核修改助手。根据违规类型对内容进行最小化修改，保持原文风格和情节连贯性。"
+    },
+    {
+      "role": "user", 
+      "content": "违规类型：色情暗示\n修改要求：去除色情暗示内容，保持情节完整\n\n原始文本：\n{original_text}"
+    },
+    {
+      "role": "assistant",
+      "content": "{human_modified_text}"
+    }
+  ],
+  "metadata": {
+    "violation_type": "porn_implicit",
+    "text_length": 1200,
+    "edit_distance_ratio": 0.12,
+    "quality_check": "passed"
+  }
+}
+</code></pre>
+<h4>数据集规模估算</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">数据来源</th>
+<th style="text-align:left">可用量/月</th>
+<th style="text-align:left">质量过滤后</th>
+<th style="text-align:left">训练价值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">上报阶段人工修改</td>
+<td style="text-align:left">~2 万条</td>
+<td style="text-align:left">~1.2 万条</td>
+<td style="text-align:left">最高</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 建议被部分采纳</td>
+<td style="text-align:left">~4500 条</td>
+<td style="text-align:left">~3000 条</td>
+<td style="text-align:left">高（含 AI vs 人工对比）</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 建议被完全替换</td>
+<td style="text-align:left">~3000 条</td>
+<td style="text-align:left">~2000 条</td>
+<td style="text-align:left">中（DPO 训练的 rejected）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>月均总产出</strong></td>
+<td style="text-align:left"></td>
+<td style="text-align:left"><strong>~1.7 万条</strong></td>
+<td style="text-align:left"></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>3 个月累计</strong></td>
+<td style="text-align:left"></td>
+<td style="text-align:left"><strong>~5 万条</strong></td>
+<td style="text-align:left">足够一轮 LoRA 微调</td>
+</tr>
+</tbody>
+</table>
+<h4>与算法侧协作补充（2026-04-13 对齐）</h4>
+<p><strong>银标数据（蒸馏标注）</strong>：</p>
+<ul>
+<li>数据源：机审直接放行的未标注内容，用 Qwen3-8B 批量推理</li>
+<li>筛选条件：置信度 &gt;= 0.9（如质量不达标则提升至 0.95）</li>
+<li>目标量：5 万+ 条</li>
+<li>训练权重：银标 0.7，金标（人工标注）1.0</li>
+<li>训练策略：前 2 轮 epoch 仅用金标，第 3 轮混入银标，观察验证集退化情况（退化 &gt; 1% 则提高阈值）</li>
+</ul>
+<p><strong>DPO 偏好数据构建</strong>：</p>
+<ul>
+<li>标准 DPO（similarity &lt; 0.6）：chosen=人工版, rejected=AI版, beta=0.1 -- 预估月产 2000+ 对</li>
+<li>Margin DPO（similarity 0.6-0.95）：同样 chosen=人工版, rejected=AI版, beta=0.05（小margin） -- 预估月产 3000+ 对</li>
+<li>排除条件：similarity &gt; 0.95（AI 已做对，无偏好信号）</li>
+<li>首批 2000 对交付时间：Phase 2 W12-14</li>
+</ul>
+<h3>4.2 人工审核操作的隐式标注</h3>
+<p>人工审核的每一次操作都是免费的标注行为，无需额外标注成本：</p>
+<h4>隐式标注映射表</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">人工操作</th>
+<th style="text-align:left">隐式标签</th>
+<th style="text-align:left">置信度</th>
+<th style="text-align:left">训练用途</th>
+<th style="text-align:left">权重</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>一审直接放出</strong></td>
+<td style="text-align:left">安全（Safe）</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">负样本（机审误报）</td>
+<td style="text-align:left">1.0</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>一审上报</strong></td>
+<td style="text-align:left">模糊/待定</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">难例样本（边界 case）</td>
+<td style="text-align:left">0.7</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>上报-&gt;通过</strong></td>
+<td style="text-align:left">安全（边界安全）</td>
+<td style="text-align:left">中高</td>
+<td style="text-align:left">难例负样本</td>
+<td style="text-align:left">0.9</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>上报-&gt;修改后通过</strong></td>
+<td style="text-align:left">违规但可修复</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">改写训练对</td>
+<td style="text-align:left">1.0</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>上报-&gt;屏蔽</strong></td>
+<td style="text-align:left">明确违规</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">正样本（明确违规）</td>
+<td style="text-align:left">1.0</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>终审-&gt;放出</strong></td>
+<td style="text-align:left">安全（最终确认）</td>
+<td style="text-align:left">最高</td>
+<td style="text-align:left">高置信负样本</td>
+<td style="text-align:left">1.2</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>终审-&gt;屏蔽</strong></td>
+<td style="text-align:left">严重违规</td>
+<td style="text-align:left">最高</td>
+<td style="text-align:left">高置信正样本</td>
+<td style="text-align:left">1.2</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>质检-&gt;改判</strong></td>
+<td style="text-align:left">原判错误</td>
+<td style="text-align:left">最高</td>
+<td style="text-align:left">纠错样本（最珍贵！）</td>
+<td style="text-align:left">1.5</td>
+</tr>
+</tbody>
+</table>
+<h4>隐式标注的数据量优势</h4>
+<pre><code>传统方式：专人标注 -&gt; 500 条/人/天 x 10 人 = 5000 条/天
+隐式标注：人工审核自然产出 -&gt; 2000-5000 条/天（零额外成本！）
+
+3 个月积累：
+  - 隐式安全样本：~15 万条
+  - 隐式违规样本：~3 万条  
+  - 隐式改写对：~3.6 万条
+  - 隐式纠错样本：~3000 条
+</code></pre>
+<hr/>
+<h2>五、监控指标体系</h2>
+<h3>5.1 全链路监控指标</h3>
+<h4>机审环节</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">定义</th>
+<th style="text-align:left">采集频率</th>
+<th style="text-align:left">正常范围</th>
+<th style="text-align:left">告警阈值</th>
+<th style="text-align:left">告警级别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">入审率</td>
+<td style="text-align:left">进入人工审核 / 总内容量</td>
+<td style="text-align:left">实时</td>
+<td style="text-align:left">15-25%</td>
+<td style="text-align:left">&gt; 40% 或 &lt; 5%</td>
+<td style="text-align:left">P1</td>
+</tr>
+<tr>
+<td style="text-align:left">各通道触发率</td>
+<td style="text-align:left">各通道触发量 / 总内容量</td>
+<td style="text-align:left">每小时</td>
+<td style="text-align:left">各通道有基线</td>
+<td style="text-align:left">偏离基线 &gt; 50%</td>
+<td style="text-align:left">P2</td>
+</tr>
+<tr>
+<td style="text-align:left">机审延迟 P99</td>
+<td style="text-align:left">机审处理时间 99 分位</td>
+<td style="text-align:left">实时</td>
+<td style="text-align:left">&lt; 100ms</td>
+<td style="text-align:left">&gt; 500ms</td>
+<td style="text-align:left">P1</td>
+</tr>
+<tr>
+<td style="text-align:left">关键词命中率</td>
+<td style="text-align:left">命中关键词量 / 总扫描量</td>
+<td style="text-align:left">每小时</td>
+<td style="text-align:left">5-15%</td>
+<td style="text-align:left">&gt; 30%</td>
+<td style="text-align:left">P2</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 模型置信度分布</td>
+<td style="text-align:left">高/中/低置信度占比</td>
+<td style="text-align:left">每小时</td>
+<td style="text-align:left">80/15/5</td>
+<td style="text-align:left">中低占比 &gt; 30%</td>
+<td style="text-align:left">P2</td>
+</tr>
+</tbody>
+</table>
+<h4>一审环节</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">定义</th>
+<th style="text-align:left">采集频率</th>
+<th style="text-align:left">正常范围</th>
+<th style="text-align:left">告警阈值</th>
+<th style="text-align:left">告警级别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">直接放出率</td>
+<td style="text-align:left">一审放出 / 一审总量</td>
+<td style="text-align:left">每小时</td>
+<td style="text-align:left">40-60%</td>
+<td style="text-align:left">&lt; 20% 或 &gt; 80%</td>
+<td style="text-align:left">P1</td>
+</tr>
+<tr>
+<td style="text-align:left">上报率</td>
+<td style="text-align:left">一审上报 / 一审总量</td>
+<td style="text-align:left">每小时</td>
+<td style="text-align:left">30-50%</td>
+<td style="text-align:left">&gt; 70%</td>
+<td style="text-align:left">P1</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 建议采纳率</td>
+<td style="text-align:left">直接采纳 AI / 有 AI 建议的任务</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">25-40%</td>
+<td style="text-align:left">&lt; 15%</td>
+<td style="text-align:left">P2</td>
+</tr>
+<tr>
+<td style="text-align:left">单任务处理时间</td>
+<td style="text-align:left">一审完成单任务平均耗时</td>
+<td style="text-align:left">每小时</td>
+<td style="text-align:left">5-15s</td>
+<td style="text-align:left">&gt; 30s</td>
+<td style="text-align:left">P2</td>
+</tr>
+<tr>
+<td style="text-align:left">审核员产能</td>
+<td style="text-align:left">每人每小时处理量</td>
+<td style="text-align:left">每小时</td>
+<td style="text-align:left">30-50 件</td>
+<td style="text-align:left">&lt; 15 件</td>
+<td style="text-align:left">P2</td>
+</tr>
+</tbody>
+</table>
+<h4>上报/终审环节</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">定义</th>
+<th style="text-align:left">采集频率</th>
+<th style="text-align:left">正常范围</th>
+<th style="text-align:left">告警阈值</th>
+<th style="text-align:left">告警级别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">通过率</td>
+<td style="text-align:left">上报后通过 / 上报总量</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">30-50%</td>
+<td style="text-align:left">&gt; 80%（一审太严）</td>
+<td style="text-align:left">P2</td>
+</tr>
+<tr>
+<td style="text-align:left">修改率</td>
+<td style="text-align:left">修改后通过 / 上报总量</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">20-35%</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">参考</td>
+</tr>
+<tr>
+<td style="text-align:left">屏蔽率</td>
+<td style="text-align:left">屏蔽 / 上报总量</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">15-30%</td>
+<td style="text-align:left">&lt; 5%（机审太松）</td>
+<td style="text-align:left">P1</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 修改建议通过率</td>
+<td style="text-align:left">采纳 AI 修改 / 有 AI 修改建议的</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">25-40%</td>
+<td style="text-align:left">&lt; 15%</td>
+<td style="text-align:left">P2</td>
+</tr>
+<tr>
+<td style="text-align:left">终审改判率</td>
+<td style="text-align:left">终审改判 / 终审抽查量</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">2-5%</td>
+<td style="text-align:left">&gt; 10%</td>
+<td style="text-align:left">P1</td>
+</tr>
+</tbody>
+</table>
+<h4>质检环节</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">定义</th>
+<th style="text-align:left">采集频率</th>
+<th style="text-align:left">正常范围</th>
+<th style="text-align:left">告警阈值</th>
+<th style="text-align:left">告警级别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">漏审率</td>
+<td style="text-align:left">质检发现违规 / 抽检总量</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">0-0.5%</td>
+<td style="text-align:left">&gt; 1%</td>
+<td style="text-align:left">P0</td>
+</tr>
+<tr>
+<td style="text-align:left">误审率</td>
+<td style="text-align:left">质检发现误杀 / 抽检总量</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">2-5%</td>
+<td style="text-align:left">&gt; 10%</td>
+<td style="text-align:left">P1</td>
+</tr>
+<tr>
+<td style="text-align:left">审核员间一致性</td>
+<td style="text-align:left">不同审核员同题一致率</td>
+<td style="text-align:left">每周</td>
+<td style="text-align:left">&gt; 85%</td>
+<td style="text-align:left">&lt; 75%</td>
+<td style="text-align:left">P2</td>
+</tr>
+<tr>
+<td style="text-align:left">审核标准漂移</td>
+<td style="text-align:left">锚定样本正确率趋势</td>
+<td style="text-align:left">每周</td>
+<td style="text-align:left">&gt; 90%</td>
+<td style="text-align:left">&lt; 85%</td>
+<td style="text-align:left">P1</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 数据质量监控</h3>
+<h4>数据漂移检测</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">监控维度</th>
+<th style="text-align:left">检测方法</th>
+<th style="text-align:left">检测频率</th>
+<th style="text-align:left">告警阈值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">文本长度分布</td>
+<td style="text-align:left">KS 检验 vs 历史基线</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">p-value &lt; 0.01</td>
+</tr>
+<tr>
+<td style="text-align:left">违规类型分布</td>
+<td style="text-align:left">KL 散度 vs 30 日均值</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">KL &gt; 0.1</td>
+</tr>
+<tr>
+<td style="text-align:left">关键词命中词分布</td>
+<td style="text-align:left">Top-K 词频变化率</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">新词占 Top-100 &gt; 20%</td>
+</tr>
+<tr>
+<td style="text-align:left">作者风险分布</td>
+<td style="text-align:left">高风险作者占比变化</td>
+<td style="text-align:left">每周</td>
+<td style="text-align:left">占比波动 &gt; 30%</td>
+</tr>
+<tr>
+<td style="text-align:left">内容体裁分布</td>
+<td style="text-align:left">各体裁比例变化</td>
+<td style="text-align:left">每周</td>
+<td style="text-align:left">偏移 &gt; 15%</td>
+</tr>
+</tbody>
+</table>
+<h4>标签质量监控</h4>
+<p>| 指标 | 计算方法 | 正常范围 | 异常处理 |
+|:---|:---|:---|:---|
+| 标注员内一致性（IAA） | 穿插重复题目 | &gt;= 95% | &lt; 90% -&gt; 重新培训 |
+| 标注员间一致性（IPA） | 交叉标注一致率 | &gt;= 85% | &lt; 80% -&gt; 边界案例讨论会 |
+| 锚定样本正确率 | 每 500 条穿插 20 条 | &gt;= 90% | &lt; 85% -&gt; 标准漂移告警 |
+| 标注速度异常 | 标注耗时 zscore | |z| &lt; 3 | |z| &gt; 3 -&gt; 审核质量存疑 |</p>
+<h4>模型效果漂移监控</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">监控方式</th>
+<th style="text-align:left">频率</th>
+<th style="text-align:left">告警条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">线上 F1</td>
+<td style="text-align:left">Shadow evaluation on 人工结果</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">连续 3 日下降 &gt; 2%</td>
+</tr>
+<tr>
+<td style="text-align:left">各类别召回率</td>
+<td style="text-align:left">按违规类型分别统计</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">任一类别下降 &gt; 5%</td>
+</tr>
+<tr>
+<td style="text-align:left">置信度校准度</td>
+<td style="text-align:left">置信度 vs 实际准确率的 ECE</td>
+<td style="text-align:left">每周</td>
+<td style="text-align:left">ECE &gt; 0.05</td>
+</tr>
+<tr>
+<td style="text-align:left">人工审核转出率</td>
+<td style="text-align:left">需人工介入的占比趋势</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">连续上升 &gt; 5 日</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>六、具体数据方案和时间线</h2>
+<h3>6.1 总体路线图</h3>
+<pre><code>2026 Q2（4-6月）         2026 Q3（7-9月）          2026 Q4（10-12月）
+================       =================        =================
+Phase 1: 数据基建        Phase 2: 数据飞轮         Phase 3: 智能进化
+</code></pre>
+<h3>6.2 Phase 1：数据基建（第 1-8 周）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">周次</th>
+<th style="text-align:left">任务</th>
+<th style="text-align:left">产出</th>
+<th style="text-align:left">负责方</th>
+<th style="text-align:left">依赖</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">W1-2</td>
+<td style="text-align:left">历史数据盘点与分通道统计</td>
+<td style="text-align:left">各通道误报率报告、入审贡献排名</td>
+<td style="text-align:left">数据 + 后端</td>
+<td style="text-align:left">数据库访问权限</td>
+</tr>
+<tr>
+<td style="text-align:left">W2-3</td>
+<td style="text-align:left">AI 建议通过率分维度统计</td>
+<td style="text-align:left">按类型/长度/作者的通过率矩阵</td>
+<td style="text-align:left">数据</td>
+<td style="text-align:left">审核日志数据</td>
+</tr>
+<tr>
+<td style="text-align:left">W3-4</td>
+<td style="text-align:left">隐式标注管道搭建</td>
+<td style="text-align:left">自动从审核操作生成训练标签</td>
+<td style="text-align:left">后端 + 数据</td>
+<td style="text-align:left">审核系统改造</td>
+</tr>
+<tr>
+<td style="text-align:left">W4-5</td>
+<td style="text-align:left">数据质量门控系统</td>
+<td style="text-align:left">一致性检查 + 异常检测 + 去重</td>
+<td style="text-align:left">数据</td>
+<td style="text-align:left">隐式标注管道</td>
+</tr>
+<tr>
+<td style="text-align:left">W5-6</td>
+<td style="text-align:left">监控指标体系 V1 上线</td>
+<td style="text-align:left">全链路 Dashboard + 告警</td>
+<td style="text-align:left">后端 + 数据</td>
+<td style="text-align:left">各环节埋点</td>
+</tr>
+<tr>
+<td style="text-align:left">W6-7</td>
+<td style="text-align:left">Diff 分析管道搭建</td>
+<td style="text-align:left">AI建议 vs 人工修改的自动对比</td>
+<td style="text-align:left">数据 + AI</td>
+<td style="text-align:left">上报阶段数据</td>
+</tr>
+<tr>
+<td style="text-align:left">W7-8</td>
+<td style="text-align:left">训练数据仓库 V1</td>
+<td style="text-align:left">分级存储 + 版本管理 + 导出接口</td>
+<td style="text-align:left">后端 + 数据</td>
+<td style="text-align:left">数据管道完成</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Phase 1 关键里程碑</strong>：</p>
+<ul>
+<li>W2：明确各通道误报率，确定优化优先级</li>
+<li>W5：监控 Dashboard 上线，数据决策有据可依</li>
+<li>W8：训练数据仓库可用，AI 模型迭代具备数据基础</li>
+</ul>
+<h3>6.3 Phase 2：数据飞轮启动（第 9-20 周）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">周次</th>
+<th style="text-align:left">任务</th>
+<th style="text-align:left">产出</th>
+<th style="text-align:left">预期效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">W9-10</td>
+<td style="text-align:left">A/B 测试框架搭建</td>
+<td style="text-align:left">流量分割 + 指标采集 + 自动报表</td>
+<td style="text-align:left">测试基建就绪</td>
+</tr>
+<tr>
+<td style="text-align:left">W10-12</td>
+<td style="text-align:left">机审通道 A/B 测试 Phase 1</td>
+<td style="text-align:left">关键词通道阈值调优上线</td>
+<td style="text-align:left">入审率降 10%</td>
+</tr>
+<tr>
+<td style="text-align:left">W12-14</td>
+<td style="text-align:left">修改建议 SFT 数据集构建</td>
+<td style="text-align:left">首批 2 万条训练对</td>
+<td style="text-align:left">数据集就绪</td>
+</tr>
+<tr>
+<td style="text-align:left">W14-16</td>
+<td style="text-align:left">修改建议模型微调 V1</td>
+<td style="text-align:left">LoRA 微调 Qwen3Guard</td>
+<td style="text-align:left">采纳率提升 10%</td>
+</tr>
+<tr>
+<td style="text-align:left">W16-18</td>
+<td style="text-align:left">修改建议 A/B 测试</td>
+<td style="text-align:left">新模型 vs 旧模型对比</td>
+<td style="text-align:left">数据驱动决策</td>
+</tr>
+<tr>
+<td style="text-align:left">W18-20</td>
+<td style="text-align:left">机审 A/B 测试 Phase 2-3</td>
+<td style="text-align:left">拼音通道 + AI 替代规则</td>
+<td style="text-align:left">入审率累计降 20%</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Phase 2 关键里程碑</strong>：</p>
+<ul>
+<li>W12：首轮机审优化上线，入审率显著下降</li>
+<li>W16：修改建议微调模型就绪</li>
+<li>W20：数据飞轮形成闭环（产出数据-&gt;训练-&gt;上线-&gt;再产出数据）</li>
+</ul>
+<h3>6.4 Phase 3：智能进化（第 21-32 周）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">周次</th>
+<th style="text-align:left">任务</th>
+<th style="text-align:left">产出</th>
+<th style="text-align:left">预期效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">W21-23</td>
+<td style="text-align:left">DPO 训练（修改建议偏好学习）</td>
+<td style="text-align:left">DPO 微调模型</td>
+<td style="text-align:left">采纳率再提升 10%</td>
+</tr>
+<tr>
+<td style="text-align:left">W23-25</td>
+<td style="text-align:left">作者画像系统</td>
+<td style="text-align:left">个性化审核阈值 + 建议</td>
+<td style="text-align:left">成熟作者入审率降 30%</td>
+</tr>
+<tr>
+<td style="text-align:left">W25-27</td>
+<td style="text-align:left">动态阈值系统</td>
+<td style="text-align:left">基于数据漂移的自动阈值调整</td>
+<td style="text-align:left">自动化运维</td>
+</tr>
+<tr>
+<td style="text-align:left">W27-29</td>
+<td style="text-align:left">对抗样本主动挖掘</td>
+<td style="text-align:left">自动发现新黑话 + 自动更新词库</td>
+<td style="text-align:left">词库时效性提升</td>
+</tr>
+<tr>
+<td style="text-align:left">W29-32</td>
+<td style="text-align:left">全链路自动化</td>
+<td style="text-align:left">数据-&gt;训练-&gt;测试-&gt;部署全自动</td>
+<td style="text-align:left">MLOps 成熟</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>对抗样本合规约束</strong>（与安全合规官 2026-04-13 对齐）：</p>
+<ul>
+<li>对抗样本生成须在隔离沙箱 + 白名单人员环境中进行，存储使用 AES-256 加密独立库</li>
+<li><strong>涉政类对抗样本</strong>：三级审批（算法-&gt;合规-&gt;安全+法务），每批 &lt;=100 条/月 &lt;=500 条，<strong>不可直接用于训练</strong>，须脱敏/泛化后方可入训练集，保留期 &lt;=6 个月</li>
+<li>其他类型保留期 &lt;=12 个月，安全覆写删除 + 双人确认</li>
+<li>仅允许红队测试/模型训练/词库参考三种用途，RBAC 权限控制 + 全量操作审计</li>
+<li>详细 SOP 见安全合规官报告</li>
+</ul>
+</blockquote>
+<h3>6.5 预期效果汇总</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">当前基线</th>
+<th style="text-align:left">Phase 1 后</th>
+<th style="text-align:left">Phase 2 后</th>
+<th style="text-align:left">Phase 3 后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>入审率</strong></td>
+<td style="text-align:left">~40%（估）</td>
+<td style="text-align:left">35%</td>
+<td style="text-align:left">25%</td>
+<td style="text-align:left">15-20%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI 修改建议采纳率</strong></td>
+<td style="text-align:left">~25%（估）</td>
+<td style="text-align:left">25%</td>
+<td style="text-align:left">35%</td>
+<td style="text-align:left">45-55%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>漏审率</strong></td>
+<td style="text-align:left">~0.3%（估）</td>
+<td style="text-align:left">&lt;= 0.3%</td>
+<td style="text-align:left">&lt;= 0.2%</td>
+<td style="text-align:left">&lt;= 0.1%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>人工单任务耗时</strong></td>
+<td style="text-align:left">~15s</td>
+<td style="text-align:left">12s</td>
+<td style="text-align:left">8s</td>
+<td style="text-align:left">5s</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>月训练数据产出</strong></td>
+<td style="text-align:left">0</td>
+<td style="text-align:left">2 万条</td>
+<td style="text-align:left">5 万条</td>
+<td style="text-align:left">8 万条（自动化）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模型迭代周期</strong></td>
+<td style="text-align:left">无</td>
+<td style="text-align:left">月迭代</td>
+<td style="text-align:left">双周迭代</td>
+<td style="text-align:left">周迭代</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>附录：给其他角色的协作建议</h2>
+<h3>给后端架构师</h3>
+<ul>
+<li>审核日志需要增加字段：<code>ai_suggestion_text</code>、<code>human_modified_text</code>、<code>audit_action_detail</code>、<code>audit_duration_ms</code></li>
+<li>数据管道建议用 Kafka -&gt; Flink/Spark -&gt; 数据湖（Iceberg/Hudi），支持增量更新和时间旅行</li>
+<li>A/B 测试需要 Spring Cloud Gateway 支持按作品 ID hash 分流</li>
+</ul>
+<h3>给 AI 算法专家</h3>
+<ul>
+<li>修改建议的训练数据将分三批交付：SFT 数据（人工改写对）、DPO 数据（AI 版 vs 人工版）、负样本（机审误报）</li>
+<li>建议按违规类型分别微调，不同类型的改写策略差异大</li>
+<li>关注数据漂移监控的告警——模型效果下降大概率是数据分布变了</li>
+</ul>
+<h3>给安全合规官</h3>
+<ul>
+<li>漏审率 P0 告警线设为 0.1%，一旦触发立即回滚 A/B 测试</li>
+<li>建议在 Phase 1 就建立审核标准的"锚定样本库"，用于持续校验审核一致性</li>
+<li>隐式标注中涉政类数据需要单独审批流程</li>
+</ul>
+<h3>给产品经理</h3>
+<ul>
+<li>数据证明：入审率高的主因是关键词通道（贡献 40%入审），不是 AI 模型不行</li>
+<li>AI 修改建议通过率低的主因是"一刀切"策略——不同违规类型需要不同处理方式</li>
+<li>建议优先优化广告引导类的 AI 建议（ROI 最高，采纳率可提升 20-30%）</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>关键词通道是降入审率的首要目标</strong>——贡献最多（~40%）且误报率最高（50-65%）</li>
+<li><strong>作者画像是被严重忽视的特征维度</strong>——成熟作者 AI 建议通过率远高于新作者</li>
+<li><strong>审核操作就是免费标注</strong>——放出=安全/上报=模糊/屏蔽=违规，零额外成本月产数万条</li>
+<li><strong>分类施策远优于一刀切</strong>——广告引导类 AI 通过率 50-65%，涉政仅 10-15%，应差异化处理</li>
+<li><strong>Diff 分析是提升修改建议质量的最直接路径</strong>——从人工"改良"AI 建议的对比中学习</li>
+<li><strong>一切优化决策必须基于 A/B 测试</strong>——安全率 &gt; 漏审率 &gt; 入审率 的优先级不可动摇</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-ai-optimization-plan">audit-ai-optimization-plan</a> -- 五角色终版方案（本报告是其中数据策略师视角）</li>
+<li><a href="#/wiki-audit-data-usage-plan">audit-data-usage-plan</a> -- 几千万审核记录的 7 层分类使用策略</li>
+<li><a href="#/wiki-audit-data-strategy">audit-data-strategy</a> -- 大量数据的 A/B/C 分级与三模型分配</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> -- 数据回流-&gt;模型迭代-&gt;A/B 部署的持续进化闭环</li>
+<li><a href="#/wiki-audit-data-labeling">audit-data-labeling</a> -- 16 类标签体系/标注规范/三级质检</li>
+<li><a href="#/wiki-data-preprocessing">data-preprocessing</a> -- 清洗/对抗标准化/分词/类别均衡</li>
+<li><a href="#/wiki-brainstorm-ai-algorithm">brainstorm-ai-algorithm</a> -- AI 算法专家方案（微调策略、DPO/GRPO）</li>
+<li><a href="#/wiki-brainstorm-backend-architect">brainstorm-backend-architect</a> -- 后端架构师方案（通道并行、缓存、监控）</li>
+<li><a href="#/wiki-brainstorm-product-manager">brainstorm-product-manager</a> -- 产品经理方案（工作台、信用体系、KPI）</li>
+<li><a href="#/wiki-brainstorm-security-compliance">brainstorm-security-compliance</a> -- 安全合规官方案（红线、降级、审计）</li>
+</ul>
+<h2>来源</h2>
+<p>（数据策略师视角分析）</p>
+<blockquote>
+<p>以上数据中标注"预估"的部分基于行业经验和系统特征推算，具体数值需在 Phase 1 数据盘点阶段用实际数据验证。所有优化决策必须基于 A/B 测试数据，不基于假设。</p>
+</blockquote>

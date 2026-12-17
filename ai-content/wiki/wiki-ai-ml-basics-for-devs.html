@@ -1,0 +1,504 @@
+{
+  "id": "wiki-ai-ml-basics-for-devs",
+  "kind": "wiki",
+  "title": "AI/ML 基础入门",
+  "group": "02 编程与数学",
+  "slug": "ai-ml-basics-for-devs",
+  "desc": "三大范式(监督/无监督/强化)、过拟合/欠拟合、偏差-方差、交叉验证",
+  "tags": "深度学习",
+  "links": [
+    "wiki-ai-tools-landscape-2026",
+    "wiki-ai-career-strategy",
+    "wiki-ai-prompt-detection-finetune",
+    "wiki-brainstorm-ai-algorithm",
+    "wiki-visualize-ml-book3-mathematics",
+    "wiki-visualize-ml-book7-ml",
+    "wiki-dpo-grpo-alignment",
+    "wiki-evaluation-metrics",
+    "wiki-neural-network-basics",
+    "wiki-llm-fundamentals",
+    "wiki-loss-functions",
+    "wiki-python-for-java-devs",
+    "wiki-ml-basics-learning-doc"
+  ],
+  "order": 285
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>面向 Java 后端开发者的 AI/ML 基础入门。不讲数学推导，只讲"这东西是什么、为什么需要、怎么用"。读完这篇，你能理解后续所有章节中出现的 ML 术语，不会在"监督学习""过拟合""交叉验证"上卡壳。</p>
+<p><strong>参考来源</strong>：Stanford CS229（Andrew Ng）、Google ML Crash Course、fast.ai Practical Deep Learning</p>
+<blockquote>
+<p>📚 <strong>推荐学习路线</strong>（按优先级）：</p>
+<ol>
+<li><strong>Andrew Ng Machine Learning Specialization</strong>（Coursera）— 最适合入门，中文字幕</li>
+<li><strong>Stanford CS229 Summer 2025</strong>（8 周，Jehangir Amjad 授课）— 大纲覆盖：线性回归→梯度下降→正则化→逻辑回归→神经网络→无监督→RL</li>
+<li><strong>Google ML Crash Course</strong>（免费在线）— 15 小时快速过完</li>
+<li><strong>fast.ai Practical Deep Learning</strong>— 代码优先，适合工程师</li>
+</ol>
+</blockquote>
+<h2>什么是 AI / ML / DL</h2>
+<pre><code>人工智能（AI）
+  └── 机器学习（ML）—— 从数据中学习规律，不需要手写规则
+        └── 深度学习（DL）—— 用多层神经网络学习复杂规律
+              └── 大语言模型（LLM）—— 用 Transformer 学习语言
+</code></pre>
+<p><strong>类比后端开发</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">传统编程</th>
+<th style="text-align:left">机器学习</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">人写规则：<code>if (text.contains("色情")) → block</code></td>
+<td style="text-align:left">给数据+标签，机器自己学规则</td>
+</tr>
+<tr>
+<td style="text-align:left">规则越写越多，维护成本爆炸</td>
+<td style="text-align:left">数据越多，模型越准</td>
+</tr>
+<tr>
+<td style="text-align:left">你的几十万敏感词库就是"传统编程"</td>
+<td style="text-align:left">RoBERTa/Qwen3 就是"机器学习"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>你的审核系统本质上是"传统编程（词库+规则）+ 机器学习（模型）"的混合体</strong>。</p>
+<h2>机器学习三大范式</h2>
+<h3>1. 监督学习（Supervised Learning）——你最需要的</h3>
+<pre><code>给数据 + 给答案 → 模型学出规律
+
+训练数据：
+  输入："加V详聊"      → 标签：广告引导 ✅
+  输入："今天天气不错"  → 标签：安全     ✅
+  输入："砍翻他！"      → 标签：暴力     ✅
+  ...（多条这样的数据）
+
+模型学到：
+  "加V"+"详聊" → 大概率是广告引导
+  "天气"+"不错" → 大概率是安全
+</code></pre>
+<p><strong>审核场景 = 典型的监督学习</strong>：你有多条人工审核记录（输入+标签），用它们训练模型。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">监督学习子类型</th>
+<th style="text-align:left">输出</th>
+<th style="text-align:left">审核应用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>分类</strong>（Classification）</td>
+<td style="text-align:left">离散标签</td>
+<td style="text-align:left">RoBERTa 16 类分类</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>多标签分类</strong></td>
+<td style="text-align:left">多个标签</td>
+<td style="text-align:left">一条文本"既暴力又辱骂"</td>
+</tr>
+<tr>
+<td style="text-align:left">回归（Regression）</td>
+<td style="text-align:left">连续数值</td>
+<td style="text-align:left">违规严重度评分 0-1</td>
+</tr>
+<tr>
+<td style="text-align:left">序列标注</td>
+<td style="text-align:left">每个 token 一个标签</td>
+<td style="text-align:left">定位违规片段位置</td>
+</tr>
+</tbody>
+</table>
+<h3>2. 无监督学习（Unsupervised Learning）</h3>
+<pre><code>只给数据，不给答案 → 模型自己发现规律
+
+应用：
+  聚类 → 发现相似违规内容的"群组"
+  降维 → 将高维文本向量压缩为 2D 可视化
+  异常检测 → 发现不寻常的内容模式
+</code></pre>
+<p><strong>审核场景应用</strong>：用聚类发现新型违规模式（如新出现的黑话群组）。</p>
+<h3>3. 强化学习（Reinforcement Learning）</h3>
+<pre><code>模型在环境中做决策 → 获得奖励/惩罚 → 学习最优策略
+
+在审核中的应用：
+  RLHF/DPO → 用人工审核员的"通过/拒绝"作为奖励信号
+  → 模型学会"什么样的修改建议会被人采纳"
+</code></pre>
+<p><strong>审核场景应用</strong>：DPO 偏好对齐就是强化学习的变体——详见 <a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a>。</p>
+<h3>三大范式速查</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">范式</th>
+<th style="text-align:left">有标签？</th>
+<th style="text-align:left">学什么</th>
+<th style="text-align:left">审核中的例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">监督学习</td>
+<td style="text-align:left">✅ 有</td>
+<td style="text-align:left">输入→输出的映射</td>
+<td style="text-align:left">RoBERTa 分类、Qwen3 审核</td>
+</tr>
+<tr>
+<td style="text-align:left">无监督学习</td>
+<td style="text-align:left">❌ 无</td>
+<td style="text-align:left">数据内部结构</td>
+<td style="text-align:left">新型违规聚类发现</td>
+</tr>
+<tr>
+<td style="text-align:left">强化学习</td>
+<td style="text-align:left">有奖励信号</td>
+<td style="text-align:left">最优决策策略</td>
+<td style="text-align:left">DPO 修改建议对齐</td>
+</tr>
+</tbody>
+</table>
+<h2>训练集 / 验证集 / 测试集</h2>
+<pre><code>全部标注数据
+    │
+    ├── 训练集 (Train) 80% ──→ 模型在这上面学习
+    │
+    ├── 验证集 (Val) 10% ───→ 训练过程中实时监控效果
+    │                          防止过拟合（像模拟考试）
+    │
+    └── 测试集 (Test) 10% ──→ 最终评估（像高考）
+                                训练时绝对不能碰！
+</code></pre>
+<p><strong>后端类比</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">ML 概念</th>
+<th style="text-align:left">后端类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">训练集</td>
+<td style="text-align:left">开发环境（dev）</td>
+</tr>
+<tr>
+<td style="text-align:left">验证集</td>
+<td style="text-align:left">预发布环境（staging）</td>
+</tr>
+<tr>
+<td style="text-align:left">测试集</td>
+<td style="text-align:left">生产环境（prod）</td>
+</tr>
+<tr>
+<td style="text-align:left">训练时看测试集 = 考试看答案</td>
+<td style="text-align:left">直接在 prod 写代码调试</td>
+</tr>
+</tbody>
+</table>
+<p><strong>分层抽样</strong>：违规只占 10%，如果随机分割可能某个集里没有某类违规。必须按标签比例分层。</p>
+<pre><code class="language-python">from sklearn.model_selection import train_test_split
+
+# 分层抽样，保持标签比例一致
+train, temp = train_test_split(data, test_size=0.2, stratify=data['label'], random_state=42)
+val, test = train_test_split(temp, test_size=0.5, stratify=temp['label'], random_state=42)
+
+print(f"训练集: {len(train)} | 验证集: {len(val)} | 测试集: {len(test)}")
+# 训练集: 80000 | 验证集: 10000 | 测试集: 10000
+</code></pre>
+<h2>过拟合与欠拟合</h2>
+<h3>直觉理解</h3>
+<pre><code>欠拟合（Underfitting）：
+  模型太简单，连训练集都学不好
+  类比：一个只会看关键词的规则引擎，遇到"杀价"就拦截
+
+过拟合（Overfitting）：
+  模型死记硬背训练集，新数据上表现差
+  类比：审核员只记住了培训案例，遇到新变体就懵了
+
+刚好（Good Fit）：
+  模型学到了规律，而非记住了数据
+  类比：审核员理解了"擦边"的本质，不管怎么变体都能识别
+</code></pre>
+<h3>如何判断</h3>
+<pre><code>Train Loss ↓↓  Val Loss ↓↓  → 正常训练中，继续
+Train Loss ↓↓  Val Loss ↑↑  → ⚠️ 过拟合！立即停止
+Train Loss ↔️  Val Loss ↔️  → 欠拟合，模型能力不够或学习率太低
+</code></pre>
+<p><strong>这就是为什么"Loss 曲线看 Val 不看 Train"</strong>——Train Loss 永远在降，关键是 Val Loss 还在不在降。</p>
+<h3>防过拟合的 7 种方法</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方法</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>更多数据</strong></td>
+<td style="text-align:left">见多识广就不会死记硬背</td>
+<td style="text-align:left">你有多条数据，这是最大优势</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据增强</strong></td>
+<td style="text-align:left">制造变体扩充数据</td>
+<td style="text-align:left">黑话变体生成（"微信"→7 种变形）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Early Stopping</strong></td>
+<td style="text-align:left">Val Loss 不降了就停</td>
+<td style="text-align:left">训练时设置 patience=3</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Dropout</strong></td>
+<td style="text-align:left">随机关闭神经元防共适应</td>
+<td style="text-align:left">RoBERTa dropout=0.1</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Weight Decay</strong></td>
+<td style="text-align:left">惩罚过大的权重</td>
+<td style="text-align:left">weight_decay=0.01</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Label Smoothing</strong></td>
+<td style="text-align:left">标签不用 100% 确定</td>
+<td style="text-align:left">label_smoothing=0.1</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LoRA（少参数）</strong></td>
+<td style="text-align:left">只更新 0.3% 参数</td>
+<td style="text-align:left">大模型微调天然防过拟合</td>
+</tr>
+</tbody>
+</table>
+<h2>偏差与方差（Bias-Variance Tradeoff）</h2>
+<pre><code>偏差高（High Bias）= 欠拟合 = 模型太简单
+  → 系统性犯错，像一个只看标题的审核员
+
+方差高（High Variance）= 过拟合 = 模型太敏感
+  → 不稳定，换个测试集结果就大变
+
+理想 = 低偏差 + 低方差
+  → 既准确又稳定
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left"></th>
+<th style="text-align:left">低方差</th>
+<th style="text-align:left">高方差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>低偏差</strong></td>
+<td style="text-align:left">✅ 理想状态</td>
+<td style="text-align:left">过拟合</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>高偏差</strong></td>
+<td style="text-align:left">欠拟合</td>
+<td style="text-align:left">最差情况</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核场景对应</strong>：</p>
+<ul>
+<li>高偏差：RoBERTa 不够复杂，连明显色情都判不出 → 换更大模型或增加特征</li>
+<li>高方差：训练集 F1=0.98 但测试集 F1=0.72 → 加数据、加正则化、Early Stop</li>
+</ul>
+<h2>正则化（Regularization）— CS229 Week 2 核心</h2>
+<blockquote>
+<p>来自 Stanford CS229 2025 Lecture 3：正则化是对抗过拟合的数学工具。</p>
+</blockquote>
+<p><strong>本质</strong>：在 Loss 函数中加一个"惩罚项"，让模型不敢把权重调得太大。</p>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># 原始 Loss
+loss = CrossEntropy(predictions, labels)
+
+# 加 L2 正则化（= Weight Decay）
+loss = CrossEntropy(predictions, labels) + λ × Σ(w²)
+#                                         ↑ λ 越大，惩罚越重，模型越简单
+</code></pre>
+<p><strong>三种正则化对比</strong>（CS229 教学内容）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">正则化</th>
+<th style="text-align:left">公式</th>
+<th style="text-align:left">效果</th>
+<th style="text-align:left">审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>L2（Ridge / Weight Decay）</strong></td>
+<td style="text-align:left">λΣw²</td>
+<td style="text-align:left">权重趋近于 0 但不等于 0</td>
+<td style="text-align:left">✅ PyTorch 默认，weight_decay=0.01</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>L1（Lasso）</strong></td>
+<td style="text-align:left">λΣ|w|</td>
+<td style="text-align:left">权重直接变为 0（特征选择）</td>
+<td style="text-align:left">偶尔用于稀疏特征</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Elastic Net</strong></td>
+<td style="text-align:left">αL1 + (1-α)L2</td>
+<td style="text-align:left">两者结合</td>
+<td style="text-align:left">传统 ML 用，DL 很少用</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python"># PyTorch 中 Weight Decay 就是 L2 正则化
+optimizer = torch.optim.AdamW(model.parameters(), lr=3e-5, weight_decay=0.01)
+# AdamW 的 W = Weight Decay
+</code></pre>
+<p><strong>Andrew Ng 的实用建议</strong>（Machine Learning Specialization）：</p>
+<ol>
+<li>训练误差高 → 高偏差 → 加大模型复杂度（更多层/更多参数）</li>
+<li>验证误差高但训练误差低 → 高方差 → 加正则化/加数据/减少模型复杂度</li>
+<li>两者都高 → 换架构</li>
+</ol>
+<h2>交叉验证（Cross-Validation）</h2>
+<pre><code>当数据量不够大时，用 K-fold 交叉验证充分利用数据：
+
+5-fold Cross-Validation：
+  Fold 1: [验证] [训练] [训练] [训练] [训练]  → F1 = 0.87
+  Fold 2: [训练] [验证] [训练] [训练] [训练]  → F1 = 0.85
+  Fold 3: [训练] [训练] [验证] [训练] [训练]  → F1 = 0.88
+  Fold 4: [训练] [训练] [训练] [验证] [训练]  → F1 = 0.86
+  Fold 5: [训练] [训练] [训练] [训练] [验证]  → F1 = 0.87
+
+  最终评估：F1 = 0.866 ± 0.011（平均 ± 标准差）
+</code></pre>
+<pre><code class="language-python">from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.linear_model import LogisticRegression
+
+kfold = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+scores = cross_val_score(model, X, y, cv=kfold, scoring='f1_macro')
+print(f"F1: {scores.mean():.3f} ± {scores.std():.3f}")
+</code></pre>
+<p><strong>注意</strong>：大模型（4B/8B）因训练成本高通常不做交叉验证，直接用固定的 train/val/test 划分。交叉验证主要用于 RoBERTa 这样的小模型。</p>
+<h2>特征工程基础</h2>
+<p>传统 ML 需要手动设计特征，深度学习会自动学特征，但理解概念仍然重要：</p>
+<pre><code>原始文本："加V详聊，有好资源"
+
+传统特征（手动设计）：
+  - 文本长度: 10
+  - 包含联系方式暗示: True
+  - 感叹号数量: 0
+  - 特殊符号比例: 0.0
+
+深度学习特征（自动学习）：
+  经过 BERT Embedding → [0.23, -0.45, 0.12, ..., 0.78]（768维向量）
+  模型自动学会了"加V"和"详聊"组合意味着广告引导
+</code></pre>
+<p><strong>审核场景</strong>：RoBERTa/Qwen3 属于深度学习，不需要手动特征工程。但理解特征概念有助于理解模型为什么能/不能识别某些内容。</p>
+<h2>ML 完整工作流</h2>
+<pre><code>1. 定义问题 → "将文本分类为 16 种违规类型"
+      ↓
+2. 收集数据 → 从审核系统导出多条记录
+      ↓
+3. 数据预处理 → 清洗、去重、标注、增强
+      ↓
+4. 选择模型 → RoBERTa（分类）/ Qwen3（生成）
+      ↓
+5. 训练模型 → 设置参数、喂数据、监控 Loss
+      ↓
+6. 评估模型 → F1/Recall/混淆矩阵
+      ↓
+7. 调优迭代 → 调参数/增数据/换模型
+      ↓
+8. 部署上线 → ONNX/GGUF + FastAPI
+      ↓
+9. 监控迭代 → 数据飞轮持续进化
+</code></pre>
+<p>这就是整个知识库从第一篇到第七篇的完整路径。</p>
+<h2>动手实验：用 sklearn 做一个最简审核分类器</h2>
+<blockquote>
+<p>在学 RoBERTa 之前，先用传统 ML 理解整个流程。5 分钟跑通。</p>
+</blockquote>
+<pre><code class="language-python">"""
+最小可运行的审核分类器 — 用 TF-IDF + 逻辑回归
+目的：理解 ML 工作流，不是生产方案
+"""
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.metrics import classification_report
+import numpy as np
+
+# 1. 模拟审核数据（实际从你的 DB 导出）
+texts = [
+    "今天天气真好，适合出去走走", "这部小说写得很精彩",
+    "加V详聊，有好资源", "加微信看完整版",
+    "他一刀砍下去，鲜血四溅", "砍杀场面极其血腥残忍",
+    "这是正常的武侠战斗描写", "修仙者一剑斩向妖兽",
+]
+labels = ["safe", "safe", "ad", "ad", "violence", "violence", "safe", "safe"]
+
+# 2. 特征提取（TF-IDF 把文本变成数字向量）
+vectorizer = TfidfVectorizer(max_features=5000)
+X = vectorizer.fit_transform(texts)
+y = np.array(labels)
+
+# 3. 划分数据集（实际场景用分层抽样）
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, random_state=42
+)
+
+# 4. 训练模型
+model = LogisticRegression(max_iter=1000)
+model.fit(X_train, y_train)
+
+# 5. 评估
+y_pred = model.predict(X_test)
+print(classification_report(y_test, y_pred))
+
+# 6. 交叉验证（数据少时用这个）
+scores = cross_val_score(model, X, y, cv=3, scoring='f1_macro')
+print(f"3-fold F1: {scores.mean():.3f} ± {scores.std():.3f}")
+
+# 7. 预测新文本
+new_text = vectorizer.transform(["加V看资源"])
+print(f"预测: {model.predict(new_text)[0]}")  # → "ad"
+</code></pre>
+<p><strong>这个 demo 能教会你</strong>：</p>
+<ul>
+<li>整个 ML 工作流（数据→特征→训练→评估→预测）</li>
+<li>TF-IDF 就是一种"文本转数字"的方法（RoBERTa 的 Embedding 是更高级的版本）</li>
+<li>LogisticRegression 就是一个最简单的分类器（RoBERTa 是更强大的版本）</li>
+<li><code>classification_report</code> 输出 Precision/Recall/F1（详见 <a href="#/wiki-evaluation-metrics">evaluation-metrics</a>）</li>
+</ul>
+<h2>关键要点</h2>
+<ol>
+<li><strong>审核 = 监督学习中的多标签分类问题</strong>——输入是文本，输出是 16 类违规标签</li>
+<li><strong>过拟合是最常见的坑</strong>——Loss 曲线看 Val 不看 Train</li>
+<li><strong>你的多条数据是最大优势</strong>——数据量 &gt;&gt; 模型架构重要性</li>
+<li><strong>训练/验证/测试集必须分层划分</strong>——否则某类违规可能在某个集里完全没有</li>
+<li><strong>深度学习自动学特征</strong>——不需要像传统 ML 那样手动设计特征</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-neural-network-basics">neural-network-basics</a> — 下一步：理解深度学习的基础组件</li>
+<li><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> — 大模型是 ML 的一个子领域</li>
+<li><a href="#/wiki-evaluation-metrics">evaluation-metrics</a> — 如何评估 ML 模型的好坏</li>
+<li><a href="#/wiki-loss-functions">loss-functions</a> — ML 模型训练的"评分标准"</li>
+<li><a href="#/wiki-python-for-java-devs">python-for-java-devs</a> — ML 代码主要用 Python 写</li>
+<li><a href="#/wiki-ml-basics-learning-doc">ml-basics-learning-doc</a> — 完整 20 节 ML 学习文档</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>Stanford CS229 课程框架 + Google ML Crash Course + fast.ai 教学方法论（知识综合整理）</p>
+</li>
+</ul>

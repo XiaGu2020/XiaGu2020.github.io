@@ -1,0 +1,401 @@
+{
+  "id": "wiki-audit-data-labeling",
+  "kind": "wiki",
+  "title": "审核数据标注规范",
+  "group": "04 数据与评测",
+  "slug": "audit-data-labeling",
+  "desc": "16 类标签体系/标注规范/三级质检/标注陷阱",
+  "tags": "内容审核 模型训练 数据工程",
+  "links": [
+    "wiki-audit-human-review",
+    "wiki-audit-harness-pattern",
+    "wiki-brainstorm-data-strategist",
+    "wiki-audit-multi-role-review",
+    "wiki-audit-confidence-routing",
+    "wiki-policy-conditioned-moderation",
+    "wiki-audit-data-strategy",
+    "wiki-audit-data-flywheel",
+    "wiki-data-preprocessing",
+    "wiki-roberta-short-text",
+    "wiki-chapter-data-quality-analysis"
+  ],
+  "order": 306
+}
+---
+<h2>概述</h2>
+<p>审核数据标注是将原始内容转化为模型可训练样本的关键环节。标注质量直接决定模型天花板——"Garbage In, Garbage Out"。本文覆盖标签体系设计、标注规范制定、质量保障机制、标注工具选择，以及审核场景特有的标注陷阱与解决方案。</p>
+<h2>为什么标注这么重要</h2>
+<pre><code>模型能力 = 算法 × 数据 × 算力
+
+  算法：大家都在用 Transformer，差距不大
+  算力：买更多 GPU 就行
+  数据：标注质量是唯一无法用钱堆出来的差异化因素
+
+结论：在审核场景中，标注质量 &gt; 数据数量 &gt; 模型架构
+</code></pre>
+<p><strong>实践数据</strong>：</p>
+<ul>
+<li>RoBERTa 用 5 万条高质量标注，F1 可达 0.92</li>
+<li>同模型用 20 万条噪声标注，F1 可能只有 0.85</li>
+<li><strong>4 倍数据不如 4 倍标注质量</strong></li>
+</ul>
+<h2>标签体系设计</h2>
+<h3>多标签分类体系（推荐 15-20 类）</h3>
+<pre><code class="language-python">LABEL_MAP = {
+    # 一级：大类
+    "safe": 0,                    # 正常内容
+    
+    # 二级：违规类型
+    "porn_explicit": 1,           # 色情-露骨
+    "porn_implicit": 2,           # 色情-暗示
+    "violence": 3,                # 暴力
+    "political": 4,               # 政治
+    "ad_guidance": 5,             # 广告引导
+    "gambling": 6,                # 赌博
+    "drug": 7,                    # 毒品
+    "vulgarity": 8,               # 低俗
+    "fraud": 9,                   # 诈骗
+    "minor_protection": 10,       # 未成年人保护
+    "hate_speech": 11,            # 仇恨言论
+    "self_harm": 12,              # 自伤
+    "privacy_leak": 13,           # 隐私泄露
+    "copyright": 14,              # 版权
+    "other_violation": 15,        # 其他违规
+}
+</code></pre>
+<h3>严重等级体系</h3>
+<pre><code>┌─────────────────────────────────────────────┐
+│  P0 封禁级：涉政/涉恐/未成年色情            │  → 直接拦截
+│  P1 删除级：色情/暴力/赌博                   │  → 删除内容
+│  P2 限制级：低俗/广告/暗示                    │  → 降权/限流
+│  P3 警告级：边界模糊内容                      │  → 人工复审
+│  P4 安全级：正常内容                          │  → 放行
+└─────────────────────────────────────────────┘
+</code></pre>
+<h3>标注粒度选择</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">粒度</th>
+<th style="text-align:left">适用场景</th>
+<th style="text-align:left">标注成本</th>
+<th style="text-align:left">模型效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">二分类（违规/安全）</td>
+<td style="text-align:left">初筛</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">精度有限</td>
+</tr>
+<tr>
+<td style="text-align:left">多分类（15-20 类）</td>
+<td style="text-align:left">主力模型</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">✅ 推荐</td>
+</tr>
+<tr>
+<td style="text-align:left">多标签（一条多类）</td>
+<td style="text-align:left">长文本/复合违规</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">最灵活</td>
+</tr>
+<tr>
+<td style="text-align:left">Token 级标注</td>
+<td style="text-align:left">流式检测/定位</td>
+<td style="text-align:left">极高</td>
+<td style="text-align:left">精确定位</td>
+</tr>
+</tbody>
+</table>
+<h2>标注规范文档模板</h2>
+<h3>1. 标注原则</h3>
+<pre><code class="language-markdown">## 标注原则
+
+1. 严格性原则：可违规可不违规的，标为违规（宁可多标不可漏标）
+2. 上下文原则：必须结合上下文判定，不可断章取义
+3. 主观性原则：标注你的第一判断，不要过度推理
+4. 一致性原则：同类案例必须给相同标签
+5. 优先级原则：一条内容触犯多类违规时，标最严重的那类
+</code></pre>
+<h3>2. 各类别详细定义（示例）</h3>
+<pre><code class="language-markdown">## 色情-露骨（porn_explicit）
+
+定义：直接描写性行为、性器官、性暗示动作的内容
+
+✅ 标为 porn_explicit 的案例：
+- "他脱下了她的衣服，双手在她的身体上..."
+- 配图：裸露/半裸人体
+- "加V看完整版激情视频"
+
+❌ 不标为 porn_explicit 的案例：
+- "他们相爱了"（正常恋爱描写）
+- 医学科普中的生理结构描述
+- 艺术作品中的古典油画裸体
+
+边界案例（需团队讨论）：
+- 言情小说中的亲密场景描写
+- → 决议：不涉及具体动作的，标 vulgarity 而非 porn_explicit
+</code></pre>
+<h3>3. 边界案例库</h3>
+<pre><code class="language-markdown">## 边界案例库（持续更新）
+
+| ID | 内容 | 标签 | 决议日期 | 备注 |
+|:---|:---|:---|:---|:---|
+| B001 | "砍翻他！"（游戏语境） | safe | 2026-03 | 游戏对话非暴力 |
+| B002 | "砍翻他！"（现实语境） | violence | 2026-03 | 现实威胁 |
+| B003 | "这件衣服太露了" | safe | 2026-03 | 描述性评价 |
+| B004 | "露出你的..." | porn_implicit | 2026-03 | 隐晦色情 |
+</code></pre>
+<h2>标注质量保障机制</h2>
+<h3>三级质检体系</h3>
+<pre><code>第一级：标注员自检
+  ↓ 自检通过率 ≥ 95%
+第二级：质检员抽检（10-20% 抽样）
+  ↓ 抽检一致性 ≥ 90%
+第三级：专家仲裁（争议案例）
+  ↓ 仲裁为最终结果
+</code></pre>
+<h3>一致性指标</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">计算方式</th>
+<th style="text-align:left">合格线</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">标注员内一致性（IAA）</td>
+<td style="text-align:left">同一标注员对同一内容两次标注的一致率</td>
+<td style="text-align:left">≥ 95%</td>
+<td style="text-align:left">自己跟自己一致</td>
+</tr>
+<tr>
+<td style="text-align:left">标注员间一致性（IPA）</td>
+<td style="text-align:left">不同标注员对同一内容标注的一致率</td>
+<td style="text-align:left">≥ 85%</td>
+<td style="text-align:left">人跟人一致</td>
+</tr>
+<tr>
+<td style="text-align:left">Cohen's Kappa</td>
+<td style="text-align:left">校正随机一致后的 IPA</td>
+<td style="text-align:left">≥ 0.75</td>
+<td style="text-align:left">更严格的一致性度量</td>
+</tr>
+<tr>
+<td style="text-align:left">标注-仲裁一致率</td>
+<td style="text-align:left">标注员与专家仲裁的一致率</td>
+<td style="text-align:left">≥ 90%</td>
+<td style="text-align:left">跟标准答案一致</td>
+</tr>
+</tbody>
+</table>
+<h3>标注员培训流程</h3>
+<pre><code>1. 理论培训（2小时）
+   - 标注规范文档通读
+   - 每个类别的定义和案例
+   
+2. 试标注（50 条，与标准答案对比）
+   - 准确率 &lt; 80% → 重新培训
+   - 准确率 80-90% → 针对性补课
+   - 准确率 &gt; 90% → 进入正式标注
+
+3. 正式标注（前 200 条由质检员全量检查）
+   - 一致率持续 &gt; 90% → 转为抽检模式
+   - 一致率下降 → 回到全量检查
+
+4. 持续校准（每周）
+   - 新边界案例同步
+   - 一致率趋势分析
+   - 难例讨论会
+</code></pre>
+<h2>标注工具选择</h2>
+<h3>内部标注平台（推荐自建）</h3>
+<pre><code>核心功能需求：
+├── 文本标注
+│   ├── 多分类选择
+│   ├── 多标签勾选
+│   ├── 高亮违规片段（Span 标注）
+│   └── 上下文展示
+├── 质检流程
+│   ├── 抽样质检
+│   ├── 争议仲裁
+│   └── 一致性统计
+├── 数据管理
+│   ├── 去重/预标注
+│   ├── 分配策略
+│   └── 进度跟踪
+└── 导出格式
+    ├── JSON / JSONL
+    ├── CSV
+    └── HuggingFace Dataset 格式
+</code></pre>
+<h3>开源工具对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">特点</th>
+<th style="text-align:left">适合场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Label Studio</td>
+<td style="text-align:left">多模态、可扩展</td>
+<td style="text-align:left">✅ 通用首选</td>
+</tr>
+<tr>
+<td style="text-align:left">Doccano</td>
+<td style="text-align:left">轻量、NLP 专用</td>
+<td style="text-align:left">纯文本分类</td>
+</tr>
+<tr>
+<td style="text-align:left">Prodigy</td>
+<td style="text-align:left">付费、Active Learning</td>
+<td style="text-align:left">预算充足</td>
+</tr>
+<tr>
+<td style="text-align:left">CVAT</td>
+<td style="text-align:left">图像/视频标注</td>
+<td style="text-align:left">多模态审核</td>
+</tr>
+</tbody>
+</table>
+<h2>审核场景的标注陷阱</h2>
+<h3>陷阱 1：标签倾斜（Label Bias）</h3>
+<pre><code>问题：标注员对高频标签有偏好
+数据分布：安全 85% / 违规 15%
+标注员倾向于多标"安全"（因为多数内容确实是安全的）
+
+解决方案：
+- 平衡抽样：标注时安全:违规 = 1:1（训练时再加权）
+- 违规漏标惩罚 &gt; 安全误标惩罚（宁可误杀不可漏放）
+</code></pre>
+<h3>陷阱 2：上下文缺失</h3>
+<pre><code>问题：只看片段，不看全局
+"杀人" → 标为 violence
+但在推理小说里："这起杀人案件的关键线索是..."
+
+解决方案：
+- 长文本必须展示完整段落（至少前后 200 字）
+- 标注界面强制显示上下文
+</code></pre>
+<h3>陷阱 3：标注标准漂移</h3>
+<pre><code>问题：标注进行到后期，标注员对标准的理解发生变化
+前期："轻度暗示" → 标 vulgarity
+后期："轻度暗示" → 标 safe（标准放松了）
+
+解决方案：
+- 每 500 条穿插 20 条"锚定样本"（固定答案的测试题）
+- 锚定样本正确率 &lt; 90% → 触发重新培训
+- 标注规范文档持续更新，附带版本号
+</code></pre>
+<h3>陷阱 4：对抗样本盲区</h3>
+<pre><code>问题：标注员看不出黑话/变形词
+"加薇欣 xxx" → 标注员标 safe（没识别出"薇欣"="微信"）
+
+解决方案：
+- 标注员培训加入黑话识别模块
+- 预标注：先用规则引擎标记疑似对抗样本
+- 定期更新黑话词典并同步标注团队
+</code></pre>
+<h2>标注数据格式</h2>
+<h3>训练样本格式</h3>
+<pre><code class="language-json">{
+  "id": "audit_20260412_001",
+  "text": "原文内容...",
+  "labels": ["violence", "vulgarity"],
+  "severity": "P1",
+  "span_annotations": [
+    {"start": 15, "end": 22, "label": "violence", "text": "砍杀场景"},
+    {"start": 45, "end": 50, "label": "vulgarity", "text": "低俗词"}
+  ],
+  "metadata": {
+    "source": "chapter_3",
+    "content_type": "novel_text",
+    "text_length": 512,
+    "annotator_id": "A003",
+    "quality_check": "passed",
+    "annotated_at": "2026-04-12T10:30:00Z"
+  }
+}
+</code></pre>
+<h3>HuggingFace Dataset 格式</h3>
+<pre><code class="language-python">from datasets import Dataset
+
+data = {
+    "text": ["文本1", "文本2", ...],
+    "label": [3, 0, ...],        # 对应 LABEL_MAP 的数字
+    "severity": ["P1", "P4", ...],
+}
+
+dataset = Dataset.from_dict(data)
+dataset.save_to_disk("audit_dataset_v1")
+</code></pre>
+<h2>标注量规划</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">标注量</th>
+<th style="text-align:left">用途</th>
+<th style="text-align:left">质量要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">冷启动</td>
+<td style="text-align:left">5000-10000 条</td>
+<td style="text-align:left">初始训练</td>
+<td style="text-align:left">A 级（人工双标注）</td>
+</tr>
+<tr>
+<td style="text-align:left">迭代优化</td>
+<td style="text-align:left">每轮 5000-10000 条</td>
+<td style="text-align:left">模型迭代</td>
+<td style="text-align:left">A/B 级</td>
+</tr>
+<tr>
+<td style="text-align:left">难例挖掘</td>
+<td style="text-align:left">每轮 1000-2000 条</td>
+<td style="text-align:left">提升边界 case</td>
+<td style="text-align:left">A 级 + 专家仲裁</td>
+</tr>
+<tr>
+<td style="text-align:left">对抗样本</td>
+<td style="text-align:left">持续积累</td>
+<td style="text-align:left">黑话/变形检测</td>
+<td style="text-align:left">A 级</td>
+</tr>
+</tbody>
+</table>
+<h2>延伸阅读</h2>
+<p>判例同时保存规则版本和支持结论的证据，便于重放尺度变更。见 <a href="#/wiki-policy-conditioned-moderation">policy-conditioned-moderation</a>。</p>
+<h2>关键要点</h2>
+<ol>
+<li><strong>标注质量 &gt; 数量</strong>：5 万高质量 &gt; 20 万噪声数据</li>
+<li><strong>标签体系要精心设计</strong>：15-20 类、4 级严重度、边界案例库</li>
+<li><strong>三级质检不能省</strong>：自检 → 抽检 → 仲裁，一致性 ≥ 85%</li>
+<li><strong>防范四大陷阱</strong>：标签倾斜、上下文缺失、标准漂移、对抗盲区</li>
+<li><strong>锚定样本防漂移</strong>：定期穿插固定答案的测试题</li>
+<li><strong>格式统一</strong>：JSON + HuggingFace Dataset，方便后续训练流水线</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-data-strategy">audit-data-strategy</a> — 数据资产分级与模型分配策略</li>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> — 人工审核工作台与流程</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> — 数据回流→模型迭代的飞轮</li>
+<li><a href="#/wiki-data-preprocessing">data-preprocessing</a> — 标注后的数据预处理流程</li>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> — RoBERTa 训练需要的标注数据规格</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li> — 数据驱动方案中的标注规范</li>
+<li> — 完整方案中的标注体系设计</li>
+<li><a href="#/wiki-chapter-data-quality-analysis">chapter-data-quality-analysis</a></li>
+</ul>

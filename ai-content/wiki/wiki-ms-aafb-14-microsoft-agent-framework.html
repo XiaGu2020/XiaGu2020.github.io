@@ -1,0 +1,452 @@
+{
+  "id": "wiki-ms-aafb-14-microsoft-agent-framework",
+  "kind": "wiki",
+  "title": "L14 Microsoft Agent Framework 深度",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-14-microsoft-agent-framework",
+  "desc": "5 种编排，Workflow",
+  "tags": "MAF Microsoft-Agent-Framework Workflow Middleware",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-ms-aafb-02-frameworks",
+    "wiki-agent-engineering-practice",
+    "wiki-function-calling-tool-use",
+    "wiki-observability-llm-systems",
+    "wiki-ms-aafb-13-agent-memory"
+  ],
+  "order": 366
+}
+---
+<h2>概述</h2>
+<p>本课是 <strong>MAF 的"高级编程指南"</strong>：覆盖 5 种编排模式、Workflow 引擎（Executor + 多种 Edge）、Middleware 切面、Memory 三种存储方式、OpenTelemetry 观测。是从"会用 MAF"到"用好 MAF"的进阶。</p>
+<hr/>
+<h2>1. MAF 5 种编排模式</h2>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sequential</strong></td>
+<td>步步走的流水线</td>
+</tr>
+<tr>
+<td><strong>Concurrent</strong></td>
+<td>多 Agent 并行</td>
+</tr>
+<tr>
+<td><strong>Group Chat</strong></td>
+<td>多 Agent 群聊协作</td>
+</tr>
+<tr>
+<td><strong>Hand-off</strong></td>
+<td>Agent 间任务交接</td>
+</tr>
+<tr>
+<td><strong>Magentic</strong></td>
+<td>Manager 创建/修改任务列表，协调子 Agent</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 生产化 4 大特性</h2>
+<table>
+<thead>
+<tr>
+<th>特性</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Observability</strong></td>
+<td>OpenTelemetry 原生集成，每个动作可追踪</td>
+</tr>
+<tr>
+<td><strong>Security</strong></td>
+<td>Foundry 托管 + RBAC + 内置内容安全</td>
+</tr>
+<tr>
+<td><strong>Durability</strong></td>
+<td>Thread/Workflow 可暂停/恢复/容错</td>
+</tr>
+<tr>
+<td><strong>Control</strong></td>
+<td>HITL 工作流支持，任务可标"需人批准"</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>3. 互通 4 大特性</h2>
+<table>
+<thead>
+<tr>
+<th>特性</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud-agnostic</strong></td>
+<td>容器、本地、多云都可跑</td>
+</tr>
+<tr>
+<td><strong>Provider-agnostic</strong></td>
+<td>任意 SDK（Azure OpenAI / OpenAI 等）</td>
+</tr>
+<tr>
+<td><strong>Open Standards</strong></td>
+<td>A2A / MCP 原生支持</td>
+</tr>
+<tr>
+<td><strong>Plugins</strong></td>
+<td>Microsoft Fabric / SharePoint / Pinecone / Qdrant</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>4. Agent 创建（多 Provider）</h2>
+<h3>4.1 Azure OpenAI</h3>
+<pre><code class="language-python">agent = AzureOpenAIChatClient(credential=AzureCliCredential()).create_agent(
+    instructions="...", name="TripRecommender"
+)
+</code></pre>
+<h3>4.2 Foundry Agent Service</h3>
+<pre><code class="language-python">async with AzureAIAgentClient(async_credential=credential).create_agent(
+    name="HelperAgent", instructions="..."
+) as agent:
+    pass
+</code></pre>
+<h3>4.3 OpenAI Responses / ChatCompletion</h3>
+<pre><code class="language-python">agent = OpenAIResponsesClient().create_agent(name="WeatherBot", instructions="...")
+agent = OpenAIChatClient().create_agent(name="HelpfulAssistant", instructions="...")
+</code></pre>
+<h3>4.4 MiniMax（OpenAI 兼容，超长上下文 204K）</h3>
+<pre><code class="language-python">agent = OpenAIChatClient(
+    base_url="https://api.minimax.io/v1",
+    api_key=os.environ["MINIMAX_API_KEY"],
+    model_id="MiniMax-M2.7"
+).create_agent(name="HelpfulAssistant", instructions="...")
+</code></pre>
+<h3>4.5 远程 A2A Agent</h3>
+<pre><code class="language-python">agent = A2AAgent(
+    name=agent_card.name,
+    description=agent_card.description,
+    agent_card=agent_card,
+    url="https://your-a2a-agent-host"
+)
+</code></pre>
+<hr/>
+<h2>5. Agent 运行（流式 + 非流式）</h2>
+<pre><code class="language-python"># 非流式
+result = await agent.run("What are good places to visit in Amsterdam?")
+print(result.text)
+
+# 流式
+async for update in agent.run_stream("..."):
+    if update.text:
+        print(update.text, end="", flush=True)
+</code></pre>
+<hr/>
+<h2>6. Tools（创建时 + 运行时双模式）</h2>
+<h3>6.1 创建时绑定工具</h3>
+<pre><code class="language-python">def get_attractions(location: Annotated[str, Field(description="...")]) -&gt; str:
+    return f"..."
+
+agent = ChatAgent(
+    chat_client=OpenAIChatClient(),
+    instructions="...",
+    tools=[get_attractions]
+)
+</code></pre>
+<h3>6.2 运行时临时绑定</h3>
+<pre><code class="language-python">result = await agent.run("...", tools=[get_attractions])  # 仅本次
+</code></pre>
+<hr/>
+<h2>7. Threads（多轮对话）</h2>
+<h3>7.1 持久 Thread</h3>
+<pre><code class="language-python">thread = agent.get_new_thread()
+response = await agent.run("Hello, where to go?", thread=thread)
+</code></pre>
+<h3>7.2 序列化（存盘恢复）</h3>
+<pre><code class="language-python">serialized_thread = await thread.serialize()
+# 存到数据库
+resumed_thread = await agent.deserialize_thread(serialized_thread)
+</code></pre>
+<hr/>
+<h2>8. Middleware（切面）</h2>
+<h3>8.1 Function Middleware（函数级）</h3>
+<p>拦截 Agent ↔ 工具调用，做日志/校验：</p>
+<pre><code class="language-python">async def logging_function_middleware(
+    context: FunctionInvocationContext,
+    next: Callable[[FunctionInvocationContext], Awaitable[None]],
+) -&gt; None:
+    print(f"[Function] Calling {context.function.name}")
+    await next(context)  # 继续下一个 middleware 或函数
+    print(f"[Function] {context.function.name} completed")
+</code></pre>
+<h3>8.2 Chat Middleware（消息级）</h3>
+<p>拦截 Agent ↔ LLM 调用：</p>
+<pre><code class="language-python">async def logging_chat_middleware(
+    context: ChatContext,
+    next: Callable[[ChatContext], Awaitable[None]],
+) -&gt; None:
+    print(f"[Chat] Sending {len(context.messages)} messages to AI")
+    await next(context)
+    print("[Chat] AI response received")
+</code></pre>
+<p><strong>用途</strong>：日志 / 鉴权 / 限流 / 注入检测 / 内容过滤。</p>
+<hr/>
+<h2>9. Memory 三种存储</h2>
+<h3>9.1 In-Memory（runtime）</h3>
+<pre><code class="language-python">thread = agent.get_new_thread()
+response = await agent.run("...", thread=thread)
+</code></pre>
+<h3>9.2 Persistent Messages（跨会话）</h3>
+<pre><code class="language-python">from agent_framework import ChatMessageStore
+
+def create_message_store():
+    return ChatMessageStore()
+
+agent = ChatAgent(
+    chat_client=OpenAIChatClient(),
+    instructions="...",
+    chat_message_store_factory=create_message_store
+)
+</code></pre>
+<h3>9.3 Dynamic Memory（外部服务，如 Mem0）</h3>
+<pre><code class="language-python">from agent_framework.mem0 import Mem0Provider
+
+memory_provider = Mem0Provider(
+    api_key="...", user_id="user_123", application_id="my_app"
+)
+agent = ChatAgent(
+    chat_client=OpenAIChatClient(),
+    instructions="...",
+    context_providers=memory_provider
+)
+</code></pre>
+<hr/>
+<h2>10. Observability（OpenTelemetry）</h2>
+<pre><code class="language-python">from agent_framework.observability import get_tracer, get_meter
+
+tracer = get_tracer()
+meter = get_meter()
+
+with tracer.start_as_current_span("my_custom_span"):
+    # 自定义 span
+    pass
+
+counter = meter.create_counter("my_custom_counter")
+counter.add(1, {"key": "value"})
+</code></pre>
+<p>可对接 Langfuse / Foundry Dashboard / Datadog 等。参考 <a href="#/wiki-observability-llm-systems">observability-llm-systems</a>。</p>
+<hr/>
+<h2>11. Workflow（最强部分）</h2>
+<h3>11.1 三大组件</h3>
+<ul>
+<li><strong>Executors</strong>：处理输入 → 产出输出（可以是 Agent 或自定义逻辑）</li>
+<li><strong>Edges</strong>：定义消息流向</li>
+<li><strong>Events</strong>：内置生命周期事件</li>
+</ul>
+<h3>11.2 Edge 5 种</h3>
+<table>
+<thead>
+<tr>
+<th>Edge 类型</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Direct Edge</strong></td>
+<td>一对一</td>
+</tr>
+<tr>
+<td><strong>Conditional Edge</strong></td>
+<td>条件触发（如酒店满则推荐替代）</td>
+</tr>
+<tr>
+<td><strong>Switch-case Edge</strong></td>
+<td>多分支路由（如 VIP 走另一流程）</td>
+</tr>
+<tr>
+<td><strong>Fan-out Edge</strong></td>
+<td>一对多广播</td>
+</tr>
+<tr>
+<td><strong>Fan-in Edge</strong></td>
+<td>多对一聚合</td>
+</tr>
+</tbody>
+</table>
+<h3>11.3 极简代码</h3>
+<pre><code class="language-python">from agent_framework import WorkflowBuilder
+
+builder = WorkflowBuilder()
+builder.add_edge(source_executor, target_executor)
+builder.set_start_executor(source_executor)
+workflow = builder.build()
+</code></pre>
+<h3>11.4 6 种内置事件</h3>
+<ul>
+<li><code>WorkflowStartedEvent</code></li>
+<li><code>WorkflowOutputEvent</code></li>
+<li><code>WorkflowErrorEvent</code></li>
+<li><code>ExecutorInvokeEvent</code></li>
+<li><code>ExecutorCompleteEvent</code></li>
+<li><code>RequestInfoEvent</code></li>
+</ul>
+<hr/>
+<h2>12. 高级模式（推荐组合）</h2>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>组合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Middleware Composition</strong></td>
+<td>Function + Chat 中间件链（日志 + 鉴权 + 限流）</td>
+</tr>
+<tr>
+<td><strong>Workflow Checkpointing</strong></td>
+<td>Workflow 事件 + 序列化 → 暂停/恢复长任务</td>
+</tr>
+<tr>
+<td><strong>Dynamic Tool Selection</strong></td>
+<td>RAG over tool descriptions + 动态注册</td>
+</tr>
+<tr>
+<td><strong>Multi-Agent Hand-off</strong></td>
+<td>Workflow 边 + 条件路由 → 专用 Agent 接力</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>13. MAF vs LangGraph 简对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>MAF</th>
+<th>LangGraph</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>出品</td>
+<td>Microsoft</td>
+<td>LangChain</td>
+</tr>
+<tr>
+<td>卖点</td>
+<td>Azure 集成 + Workflow</td>
+<td>状态机 + 灵活</td>
+</tr>
+<tr>
+<td>中间件</td>
+<td>内置</td>
+<td>中间件少，手撸</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Mem0 / 自带</td>
+<td>灵活</td>
+</tr>
+<tr>
+<td>国内适用</td>
+<td>偏 Azure 用户</td>
+<td>通用</td>
+</tr>
+<tr>
+<td>学习曲线</td>
+<td>中</td>
+<td>中</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>14. 与本知识库映射</h2>
+<table>
+<thead>
+<tr>
+<th>本课主题</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MAF 总览</td>
+<td><a href="#/wiki-ms-aafb-02-frameworks">ms-aafb-02-frameworks</a></td>
+</tr>
+<tr>
+<td>Workflow + Edge</td>
+<td><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> LangGraph 视角</td>
+</tr>
+<tr>
+<td>Tool 双绑定</td>
+<td><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a></td>
+</tr>
+<tr>
+<td>Thread 序列化</td>
+<td><a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a></td>
+</tr>
+<tr>
+<td>Middleware</td>
+<td>全新概念，本页第一手</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td><a href="#/wiki-observability-llm-systems">observability-llm-systems</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>15. 审核业务用 MAF（如果用 Azure）</h2>
+<pre><code class="language-python">from agent_framework import WorkflowBuilder, ChatAgent
+
+# 5 个执行单元
+keyword_exec  = ChatAgent(..., instructions="只查词库", tools=[ac_match])
+roberta_exec  = ChatAgent(..., instructions="短文本分类", tools=[roberta_classify])
+qwen3g_exec   = ChatAgent(..., instructions="长文本审核", tools=[qwen3guard_judge])
+vlm_exec      = ChatAgent(..., instructions="图像审核", tools=[qwen3vl_judge])
+aggregator    = ChatAgent(..., instructions="综合判定")
+
+builder = WorkflowBuilder()
+builder.add_edge(keyword_exec, roberta_exec)             # Direct
+builder.add_conditional_edge(roberta_exec, qwen3g_exec,  # Conditional
+    condition=lambda s: s.confidence &lt; 0.7)
+builder.add_fan_out([qwen3g_exec, vlm_exec])             # Fan-out
+builder.add_fan_in(aggregator)                            # Fan-in
+workflow = builder.build()
+</code></pre>
+<p>→ 配 Function Middleware 做日志，配 Chat Middleware 做注入检测。</p>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>MAF Workflow + Edge 5 种</strong>是其与 LangGraph 最像的部分</li>
+<li><strong>Middleware 双层（Function + Chat）</strong>让横切关注点干净分离</li>
+<li><strong>Memory 3 层</strong>：In-Memory / Persistent / Dynamic（Mem0）</li>
+<li><strong>OpenTelemetry 原生</strong>让 Trace 接入 Langfuse 易如反掌</li>
+<li><strong>Magentic 编排</strong>是 MAF 独有，对应微软 Magentic-One 研究</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-ms-aafb-02-frameworks">ms-aafb-02-frameworks</a> — MAF 基础</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — LangGraph 等对比</li>
+<li><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> — Tool 调用</li>
+<li><a href="#/wiki-observability-llm-systems">observability-llm-systems</a> — Trace 观测</li>
+<li><a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a> — Mem0 详解</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（353 行）</li>
+</ul>

@@ -1,0 +1,306 @@
+{
+  "id": "wiki-schema-config",
+  "kind": "wiki",
+  "title": "Schema 配置",
+  "group": "C 知识库维护",
+  "slug": "schema-config",
+  "desc": "系统的\"宪法\"",
+  "tags": "配置 工作流 核心概念",
+  "links": [
+    "wiki-four-phase-pipeline",
+    "wiki-three-layer-architecture",
+    "wiki-workbuddy-integration",
+    "wiki-ingest-workflow",
+    "wiki-knowledge-compilation",
+    "wiki-llm-wiki-pattern"
+  ],
+  "order": 456
+}
+---
+<h2>概述</h2>
+<p>Schema 是 LLM Wiki 系统的"宪法"，定义了 LLM 如何组织、命名和维护 Wiki 的所有规则。通常命名为 <code>CLAUDE.md</code>（Claude Code 环境）或 <code>AGENTS.md</code>（通用环境/WorkBuddy）。没有 Schema，LLM 的维护方式会随机漂移。对于 AI 内容审核知识库，Schema 的质量直接决定了策略知识的结构化程度和可维护性。</p>
+<h2>详细内容</h2>
+<h3>Schema 应该定义什么</h3>
+<ol>
+<li><strong>目录约定</strong>：raw/、wiki/、outputs/ 各自的用途和读写权限</li>
+<li><strong>页面模板</strong>：YAML frontmatter 必填字段（title, type, tags, sources, confidence, created, updated）</li>
+<li><strong>页面类型</strong>：concept / source-summary / comparison / entity / analysis</li>
+<li><strong>索引策略</strong>：index.md 格式规范和 Token 预算限制</li>
+<li><strong>工作流定义</strong>：Ingest / Query / Lint 各阶段的具体步骤</li>
+<li><strong>引用规范</strong>：所有事实必须可追溯到 raw/ 中的原始来源</li>
+<li><strong>重点方向</strong>：用户关注的主题领域（引导 LLM 聚焦）</li>
+</ol>
+<h3>Frontmatter 字段详解</h3>
+<p>每个 Wiki 页面必须包含 YAML frontmatter，以下是各字段的详细说明：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">字段</th>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">必填</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>title</code></td>
+<td style="text-align:left">string</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">页面标题，简洁准确</td>
+<td style="text-align:left"><code>"内容审核策略概述"</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>type</code></td>
+<td style="text-align:left">enum</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">页面类型，决定模板结构</td>
+<td style="text-align:left"><code>concept</code> / <code>comparison</code> / <code>entity</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>tags</code></td>
+<td style="text-align:left">string[]</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">分类标签，用于索引和检索</td>
+<td style="text-align:left"><code>[审核, NLP, 策略]</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>sources</code></td>
+<td style="text-align:left">string[]</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">原始来源路径列表</td>
+<td style="text-align:left"><code>[""]</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>related</code></td>
+<td style="text-align:left">string[]</td>
+<td style="text-align:left">否</td>
+<td style="text-align:left">相关页面的双向链接</td>
+<td style="text-align:left"><code>["other-page"]</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>confidence</code></td>
+<td style="text-align:left">enum</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">置信度：high / medium / low</td>
+<td style="text-align:left"><code>high</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>created</code></td>
+<td style="text-align:left">date</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">创建日期</td>
+<td style="text-align:left"><code>2026-04-11</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>updated</code></td>
+<td style="text-align:left">date</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">最后更新日期</td>
+<td style="text-align:left"><code>2026-04-25</code></td>
+</tr>
+</tbody>
+</table>
+<h3>页面类型与模板规范</h3>
+<p>不同类型的页面需要不同的结构模板：</p>
+<p><strong>concept（概念页）</strong>：解释某个核心概念</p>
+<pre><code class="language-yaml">---
+title: "概念名称"
+type: concept
+tags: [分类1, 分类2]
+sources: [""]
+confidence: high
+created: 2026-04-11
+updated: 2026-04-11
+---
+## 概述          # 一段话概括
+## 详细内容      # 主体部分，可含子标题
+## 关键要点      # 3-5 条核心收获
+## 相关概念      # 双向链接
+## 来源          # 原始资料引用
+</code></pre>
+<p><strong>source-summary（来源摘要页）</strong>：对 raw/ 文件的结构化总结</p>
+<pre><code class="language-yaml">---
+title: "来源标题摘要"
+type: source-summary
+tags: [来源, 主题标签]
+sources: [""]
+confidence: high
+---
+## 来源信息      # 作者、日期、URL
+## 核心论点      # 3-5 条主要观点
+## 关键细节      # 详细知识点
+## 与知识库的关联 # 如何补充现有知识
+</code></pre>
+<p><strong>comparison（对比页）</strong>：两个或多个方案的系统比较</p>
+<pre><code class="language-yaml">---
+title: "A vs B 对比"
+type: comparison
+tags: [对比, A, B]
+---
+## 概述          # 对比背景
+## 详细对比      # 多维度对比表格
+## 各自适用场景   # 分别列出
+## 推荐策略      # 选择建议
+</code></pre>
+<p><strong>entity（实体页）</strong>：描述具体的人、工具、项目</p>
+<pre><code class="language-yaml">---
+title: "实体名称"
+type: entity
+tags: [实体类型, 领域]
+---
+## 基本信息      # 名称、类型、URL
+## 核心能力      # 特性列表
+## 使用场景      # 应用场景
+## 评价与定位    # 在领域中的位置
+</code></pre>
+<h3>字段约束规则</h3>
+<p>为保证知识库一致性，Schema 需定义明确的字段约束：</p>
+<ol>
+<li><p><strong>title 规范</strong></p>
+<ul>
+<li>长度限制：5-50 个字符</li>
+<li>不得包含特殊符号（<code>/</code>、<code>\</code>、<code>:</code>、<code>*</code>）</li>
+<li>中英文混合时，英文术语保留原文（如 "RAG 检索增强生成"）</li>
+</ul>
+</li>
+<li><p><strong>tags 规范</strong></p>
+<ul>
+<li>每页 2-6 个标签</li>
+<li>使用已有标签优先（维护 <code>wiki/tag-index.md</code> 作为标签注册表）</li>
+<li>标签粒度：一级分类（架构/工作流/工具） + 二级主题（审核/NLP/策略）</li>
+</ul>
+</li>
+<li><p><strong>sources 规范</strong></p>
+<ul>
+<li>必须指向 raw/ 目录下实际存在的文件</li>
+<li>格式固定为相对路径：<code>raw/source-{name}.md</code></li>
+<li>无来源的推理内容，sources 标注为空数组并将 confidence 设为 low</li>
+</ul>
+</li>
+<li><p><strong>confidence 规范</strong></p>
+<ul>
+<li><code>high</code>：直接引用原始来源的事实性内容</li>
+<li><code>medium</code>：基于多个来源综合推理的结论</li>
+<li><code>low</code>：LLM 自主推断、无明确来源支持</li>
+</ul>
+</li>
+<li><p><strong>文件命名规范</strong></p>
+<ul>
+<li>使用 kebab-case：<code>content-moderation-strategy.md</code></li>
+<li>禁止空格和中文文件名</li>
+<li>前缀约定：<code>source-</code>（摘要页）、<code>entity-</code>（实体页）</li>
+</ul>
+</li>
+</ol>
+<h3>自定义扩展方法</h3>
+<p>Schema 可以根据特定领域需求扩展字段和规则：</p>
+<p><strong>扩展 frontmatter 字段</strong>（审核知识库示例）：</p>
+<pre><code class="language-yaml">---
+title: "涉政内容审核策略"
+type: concept
+tags: [审核策略, 涉政, 高风险]
+sources: [""]
+confidence: high
+created: 2026-04-11
+updated: 2026-04-25
+# === 以下为审核领域扩展字段 ===
+risk_level: high           # 风险等级：high / medium / low
+review_cycle: monthly      # 审核周期
+applicable_platform: [短视频, 直播, 评论]  # 适用平台
+policy_version: "2026-Q2"  # 关联策略版本
+---
+</code></pre>
+<p><strong>扩展页面类型</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">扩展类型</th>
+<th style="text-align:left">用途</th>
+<th style="text-align:left">必含章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>policy</code></td>
+<td style="text-align:left">审核策略文档</td>
+<td style="text-align:left">策略定义、判定标准、处置方案、案例</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>case-study</code></td>
+<td style="text-align:left">审核案例分析</td>
+<td style="text-align:left">背景、违规点、判定过程、经验总结</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>model-card</code></td>
+<td style="text-align:left">审核模型说明</td>
+<td style="text-align:left">模型信息、能力范围、局限性、部署配置</td>
+</tr>
+</tbody>
+</table>
+<p><strong>扩展工作流</strong>：</p>
+<p>在标准四阶段之外，审核知识库可增加：</p>
+<ul>
+<li><strong>Review 阶段</strong>：人工审核 LLM 编译结果的准确性</li>
+<li><strong>Sync 阶段</strong>：将策略变更同步到线上审核系统</li>
+<li><strong>Audit 阶段</strong>：记录策略变更历史，满足合规审计要求</li>
+</ul>
+<h3>关键设计原则</h3>
+<ul>
+<li><strong>页面模板不要一刀切</strong>：人物页、概念页、对比页需要不同的字段</li>
+<li><strong>给 index.md 设 Token 预算</strong>：控制篇幅，避免每次全量读取超出上下文（建议 &lt; 4000 tokens）</li>
+<li><strong>File Back 规则</strong>：规定查询结果何时自动回写为 wiki 页面</li>
+<li><strong>置信度标注</strong>：让 LLM 标注每页的 confidence 等级，便于后续审核</li>
+<li><strong>渐进式复杂度</strong>：从最小模板开始，按需增加字段和规则</li>
+</ul>
+<h3>配置管理最佳实践</h3>
+<ol>
+<li><p><strong>版本控制 Schema 本身</strong></p>
+<ul>
+<li>将 AGENTS.md 纳入 Git 管理，每次修改提交 commit message 说明变更原因</li>
+<li>使用 Git diff 追踪 Schema 演进历史</li>
+</ul>
+</li>
+<li><p><strong>Schema 变更影响评估</strong></p>
+<ul>
+<li>修改 Schema 前，检查现有页面的兼容性</li>
+<li>重大变更（如新增必填字段）需执行全量 Lint 修复</li>
+</ul>
+</li>
+<li><p><strong>Schema 迭代节奏</strong></p>
+<ul>
+<li>初始阶段（前 10 次 Ingest）：频繁迭代，快速调优</li>
+<li>稳定阶段：每月 review 一次，根据 Lint 报告优化</li>
+<li>扩展阶段：按需引入新页面类型和扩展字段</li>
+</ul>
+</li>
+<li><p><strong>多人协作下的 Schema 治理</strong></p>
+<ul>
+<li>Schema 修改需经过 PR 审查</li>
+<li>维护 Schema Changelog 文档</li>
+<li>定期组织 Schema Review 会议（每季度一次）</li>
+</ul>
+</li>
+</ol>
+<h3>Schema 是可迭代的</h3>
+<p>初始 Schema 不需要完美。推荐：</p>
+<ol>
+<li>先用最小模板启动（仅 5 个必填 frontmatter 字段）</li>
+<li>前 10 次 Ingest 过程中观察效果</li>
+<li>逐步优化规则和模板</li>
+<li>每次优化记录变更原因（在 Schema 文件末尾维护 Changelog）</li>
+</ol>
+<h2>关键要点</h2>
+<ul>
+<li>Schema 是"人类控制 LLM 行为的唯一杠杆"</li>
+<li>好的 Schema = 知识库质量的上限</li>
+<li>迭代优化 Schema 本身就是知识管理能力的提升</li>
+<li>字段约束和命名规范是知识库一致性的基石</li>
+<li>审核领域可通过扩展字段和自定义页面类型适配业务需求</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-three-layer-architecture">three-layer-architecture</a> — Schema 在三层架构中的位置</li>
+<li><a href="#/wiki-workbuddy-integration">workbuddy-integration</a> — WorkBuddy 中的 Schema 实践</li>
+<li><a href="#/wiki-four-phase-pipeline">four-phase-pipeline</a> — Schema 定义的工作流如何在四阶段管线中执行</li>
+</ul>

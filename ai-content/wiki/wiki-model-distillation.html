@@ -1,0 +1,489 @@
+{
+  "id": "wiki-model-distillation",
+  "kind": "wiki",
+  "title": "模型蒸馏",
+  "group": "05 文本审核模型",
+  "slug": "model-distillation",
+  "desc": "数据蒸馏、Logit 蒸馏、审核场景实操",
+  "tags": "蒸馏 模型压缩 量化 RoBERTa Qwen3 内容审核",
+  "links": [
+    "wiki-audit-data-flywheel",
+    "wiki-finetune-glossary",
+    "wiki-quantization-deployment",
+    "wiki-qwen3guard-long-text",
+    "wiki-roberta-short-text",
+    "wiki-three-model-cascade"
+  ],
+  "order": 342
+}
+---
+<h2>概述</h2>
+<p>模型蒸馏是让小模型（学生）模仿大模型（老师）行为的技术，用于在保持接近大模型效果的前提下大幅降低推理成本。与量化（压缩同一模型精度）互补——蒸馏改变模型大小，量化改变精度，两者可叠加使用。在审核场景中，蒸馏是实现"大模型质量 × 小模型速度"的核心手段。</p>
+<h2>蒸馏 vs 量化 对比</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">量化</th>
+<th style="text-align:left">蒸馏</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>目的</strong></td>
+<td style="text-align:left">压缩同一模型的体积</td>
+<td style="text-align:left">用小模型逼近大模型效果</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>操作对象</strong></td>
+<td style="text-align:left">参数精度（FP16→INT4）</td>
+<td style="text-align:left">模型本身（8B→110M）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>压缩比</strong></td>
+<td style="text-align:left">2-4x</td>
+<td style="text-align:left">10-70x</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>精度损失</strong></td>
+<td style="text-align:left">1-3% F1</td>
+<td style="text-align:left">3-8% F1（但成本降 100x）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>推理速度</strong></td>
+<td style="text-align:left">提升 30-50%</td>
+<td style="text-align:left">提升 100-500x</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>应用阶段</strong></td>
+<td style="text-align:left">部署时</td>
+<td style="text-align:left">训练时</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>组合使用</strong></td>
+<td style="text-align:left">蒸馏后的小模型还可以再量化</td>
+<td style="text-align:left">用量化的大模型当老师也行</td>
+</tr>
+</tbody>
+</table>
+<h2>蒸馏核心原理</h2>
+<h3>普通训练 vs 蒸馏训练</h3>
+<p><strong>普通训练</strong>：学生只学"对或错"（hard label）</p>
+<pre><code>输入: "加V详聊"
+标签: [违规]  ← 只知道对错
+Loss = CrossEntropy(模型预测, [0, 1])
+</code></pre>
+<p><strong>蒸馏训练</strong>：学生学"老师的思考过程"（soft label）</p>
+<pre><code>输入: "加V详聊"
+老师输出: [安全=0.02, 广告=0.85, 引流=0.10, 色情=0.03]  ← 概率分布本身就是知识
+Loss = α × KL(学生, 老师软分布) + (1-α) × CE(学生, 真实标签)
+</code></pre>
+<p><strong>关键差异</strong>：老师说"85% 是广告、10% 是引流、3% 是色情"——这个概率分布包含"暗知识"（dark knowledge），学生不仅学到"这是违规"，还学到"这种文本最像广告、也有点像引流"。</p>
+<h3>蒸馏温度</h3>
+<pre><code>T=1（不加温）：老师输出 [0.97, 0.02, 0.01] → 学生只学到"这是安全"
+T=4（加温）：  老师输出 [0.60, 0.25, 0.15] → 学生学到"主要安全，但有点像广告"
+                                                ← 这就是暗知识
+</code></pre>
+<p>温度 T 越高，概率分布越"软"，暗知识越丰富。审核场景推荐 T=4.0。</p>
+<h2>三种蒸馏方式</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方式</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">审核适用性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Logit 蒸馏</strong></td>
+<td style="text-align:left">学生模仿老师的输出概率分布</td>
+<td style="text-align:left">✅ 推荐，效果最好</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Feature 蒸馏</strong></td>
+<td style="text-align:left">学生模仿老师的中间层特征</td>
+<td style="text-align:left">⚠️ RoBERTa↔Qwen3 结构差异大，不适用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据蒸馏</strong></td>
+<td style="text-align:left">用老师给无标注数据打标，学生学打标结果</td>
+<td style="text-align:left">✅ 强烈推荐，零门槛</td>
+</tr>
+</tbody>
+</table>
+<h2>审核场景实操方案</h2>
+<h3>阶段一：数据蒸馏（零门槛，立刻能做）</h3>
+<pre><code>海量未标注网文 → Qwen3-8B 打标（判定+置信度+违规类型）
+                 → 筛选高置信度结果（&gt;0.9）
+                   → 作为"银标数据"训练 RoBERTa
+
+效果：等于免费获得数万条高质量标注数据
+成本：只需要 8B 模型跑一遍推理
+</code></pre>
+<h3>完整实操代码</h3>
+<pre><code class="language-python">import json
+import requests
+from typing import List, Dict
+
+class DataDistiller:
+    """数据蒸馏器：用 Qwen3-8B 给未标注数据打标"""
+    
+    def __init__(self, ollama_url: str = "http://localhost:11434"):
+        self.ollama_url = ollama_url
+        self.model = "qwen3:8b"
+    
+    def label_single(self, text: str) -&gt; Dict:
+        """用 8B 老师模型给单条文本打标"""
+        prompt = f"""请审核以下网络小说内容，严格以 JSON 格式回答：
+{{"category": "类别", "risk_level": "等级", "confidence": 0.0-1.0, "reason": "理由"}}
+
+内容：
+{text}"""
+        
+        response = requests.post(f"{self.ollama_url}/api/generate", json={
+            "model": self.model,
+            "prompt": prompt,
+            "stream": False,
+            "options": {"temperature": 0.1, "num_predict": 200}
+        })
+        
+        try:
+            result = json.loads(response.json()["response"])
+            result["text"] = text
+            return result
+        except (json.JSONDecodeError, KeyError):
+            return {"text": text, "error": "parse_failed"}
+    
+    def label_batch(self, texts: List[str], 
+                    confidence_threshold: float = 0.9) -&gt; Dict:
+        """批量打标 + 自动筛选高置信度结果"""
+        silver_data = []  # 银标数据
+        rejected = []     # 低置信度，需人工确认
+        errors = []       # 解析失败
+        
+        for i, text in enumerate(texts):
+            result = self.label_single(text)
+            
+            if "error" in result:
+                errors.append(result)
+            elif result.get("confidence", 0) &gt;= confidence_threshold:
+                silver_data.append(result)
+            else:
+                rejected.append(result)
+            
+            if (i + 1) % 100 == 0:
+                print(f"  进度: {i+1}/{len(texts)} | "
+                      f"银标: {len(silver_data)} | 待确认: {len(rejected)}")
+        
+        return {
+            "silver_data": silver_data,     # 高置信度，可直接用
+            "needs_review": rejected,        # 低置信度，需人工
+            "errors": errors,
+            "stats": {
+                "total": len(texts),
+                "silver_rate": f"{len(silver_data)/len(texts)*100:.1f}%",
+                "confidence_threshold": confidence_threshold
+            }
+        }
+    
+    def merge_gold_silver(self, gold_data: list, silver_data: list,
+                          gold_weight: float = 1.0, 
+                          silver_weight: float = 0.7) -&gt; list:
+        """
+        混合金标+银标数据训练
+        金标（人工标注）权重 1.0，银标（8B打标）权重 0.7
+        """
+        merged = []
+        for d in gold_data:
+            d["sample_weight"] = gold_weight
+            d["source"] = "gold"
+            merged.append(d)
+        
+        for d in silver_data:
+            d["sample_weight"] = silver_weight
+            d["source"] = "silver"
+            merged.append(d)
+        
+        return merged
+</code></pre>
+<h3>阶段二：Logit 蒸馏（进阶）</h3>
+<p>蒸馏损失函数：</p>
+<pre><code>Loss = α × KL_div(student_soft, teacher_soft) × T²
+     + (1-α) × CrossEntropy(student, true_labels)
+
+参数：T=4.0, α=0.7
+含义：70% 跟老师学软分布 + 30% 学真实标签
+T² 补偿：高温软化后梯度变小，乘 T² 恢复梯度量级
+</code></pre>
+<h3>完整 Logit 蒸馏代码</h3>
+<pre><code class="language-python">import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+class DistillationLoss(nn.Module):
+    """蒸馏损失函数"""
+    
+    def __init__(self, temperature: float = 4.0, alpha: float = 0.7):
+        super().__init__()
+        self.T = temperature
+        self.alpha = alpha
+        self.ce_loss = nn.CrossEntropyLoss()
+    
+    def forward(self, student_logits, teacher_logits, true_labels):
+        """
+        student_logits: 学生模型输出 [batch, num_classes]
+        teacher_logits: 老师模型输出 [batch, num_classes]
+        true_labels:    真实标签 [batch]
+        """
+        # 软标签损失（KL 散度）
+        student_soft = F.log_softmax(student_logits / self.T, dim=-1)
+        teacher_soft = F.softmax(teacher_logits / self.T, dim=-1)
+        kl_loss = F.kl_div(student_soft, teacher_soft, reduction="batchmean")
+        kl_loss = kl_loss * (self.T ** 2)  # T² 补偿
+        
+        # 硬标签损失（交叉熵）
+        ce_loss = self.ce_loss(student_logits, true_labels)
+        
+        # 组合
+        total_loss = self.alpha * kl_loss + (1 - self.alpha) * ce_loss
+        return total_loss
+
+class AuditDistillationTrainer:
+    """审核场景的蒸馏训练器"""
+    
+    LABEL_MAP = {
+        "SAFE": 0, "POLITICAL": 1, "PORNOGRAPHY": 2, "VIOLENCE": 3,
+        "ADVERTISEMENT": 4, "DISCRIMINATION": 5, "ILLEGAL": 6, 
+        "MINOR_PROTECTION": 7
+    }
+    
+    def __init__(self):
+        # 学生：RoBERTa
+        self.student = AutoModelForSequenceClassification.from_pretrained(
+            "hfl/chinese-roberta-wwm-ext", num_labels=8)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            "hfl/chinese-roberta-wwm-ext")
+        
+        # 老师：预先计算好的 logits（不需要加载 8B 模型到内存）
+        self.loss_fn = DistillationLoss(temperature=4.0, alpha=0.7)
+    
+    def prepare_teacher_logits(self, texts: list, ollama_url: str) -&gt; list:
+        """
+        预先用 Qwen3-8B 计算所有文本的分类概率
+        注意：LLM 的 logits 需要映射到分类模型的标签空间
+        """
+        teacher_logits = []
+        for text in texts:
+            # 调用 8B 获取各类别的置信度
+            response = requests.post(f"{ollama_url}/api/generate", json={
+                "model": "qwen3:8b",
+                "prompt": f"对以下文本给出各审核类别的概率（0-1）：\n{text}",
+                "stream": False,
+                "options": {"temperature": 0.1}
+            })
+            probs = self._parse_probabilities(response.json()["response"])
+            teacher_logits.append(probs)
+        
+        return teacher_logits
+    
+    def train_step(self, batch_texts, teacher_logits, true_labels):
+        """单步蒸馏训练"""
+        # 编码
+        inputs = self.tokenizer(batch_texts, padding=True, 
+                                truncation=True, max_length=128,
+                                return_tensors="pt")
+        
+        # 学生前向
+        student_outputs = self.student(**inputs)
+        student_logits = student_outputs.logits
+        
+        # 计算蒸馏损失
+        loss = self.loss_fn(
+            student_logits=student_logits,
+            teacher_logits=torch.tensor(teacher_logits),
+            true_labels=torch.tensor(true_labels)
+        )
+        
+        return loss
+</code></pre>
+<h3>组合方案（最优策略）</h3>
+<pre><code>Qwen3-8B（老师，Q4 量化部署）
+    ↓ 阶段一：数据蒸馏（给未标注数据打标 → 银标数据）
+    ↓ 阶段二：Logit 蒸馏（学生模仿老师的概率分布）
+RoBERTa（学生，全精度训练 → Q8 部署）
+
+最终效果：
+  - RoBERTa 获得接近 8B 的审核能力
+  - 推理：&lt;10ms/条（vs 8B 的 2-5s）
+  - 内存：~400MB（vs 8B 的 5GB+）
+  - 日处理量：&gt;8000万条
+</code></pre>
+<h3>蒸馏效果预期</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">纯 RoBERTa</th>
+<th style="text-align:left">数据蒸馏后</th>
+<th style="text-align:left">Logit 蒸馏后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">分类 F1</td>
+<td style="text-align:left">0.75</td>
+<td style="text-align:left">0.82 (+7%)</td>
+<td style="text-align:left">0.85 (+10%)</td>
+</tr>
+<tr>
+<td style="text-align:left">误报率</td>
+<td style="text-align:left">15%</td>
+<td style="text-align:left">10%</td>
+<td style="text-align:left">8%</td>
+</tr>
+<tr>
+<td style="text-align:left">漏审率</td>
+<td style="text-align:left">12%</td>
+<td style="text-align:left">7%</td>
+<td style="text-align:left">5%</td>
+</tr>
+<tr>
+<td style="text-align:left">推理延迟</td>
+<td style="text-align:left">&lt;10ms</td>
+<td style="text-align:left">&lt;10ms</td>
+<td style="text-align:left">&lt;10ms</td>
+</tr>
+</tbody>
+</table>
+<h2>量化完整流程（配合蒸馏使用）</h2>
+<h3>训练阶段</h3>
+<pre><code class="language-bash"># 用 Q8 模型训练（保精度）
+mlx_lm.lora --model Qwen3-4B-8bit --data ./train_data --adapter-path ./adapters
+</code></pre>
+<h3>部署阶段</h3>
+<pre><code class="language-bash"># 合并 LoRA → 反量化 → 重新量化为 Q4
+mlx_lm.fuse --model Qwen3-4B-8bit --adapter-path ./adapters --de-quantize
+
+# 转 GGUF 格式给 Ollama
+python convert.py --outtype q4_k_m
+
+# 导入 Ollama
+ollama create qwen3guard-audit -f Modelfile
+</code></pre>
+<h3>量化精度对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方式</th>
+<th style="text-align:left">模型大小(4B)</th>
+<th style="text-align:left">精度损失</th>
+<th style="text-align:left">用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">FP16</td>
+<td style="text-align:left">8GB</td>
+<td style="text-align:left">无</td>
+<td style="text-align:left">内存充足时</td>
+</tr>
+<tr>
+<td style="text-align:left">Q8</td>
+<td style="text-align:left">4GB</td>
+<td style="text-align:left">&lt;1% F1</td>
+<td style="text-align:left">✅ 训练时</td>
+</tr>
+<tr>
+<td style="text-align:left">Q4_K_M</td>
+<td style="text-align:left">2.5GB</td>
+<td style="text-align:left">1-3% F1</td>
+<td style="text-align:left">✅ 部署时</td>
+</tr>
+<tr>
+<td style="text-align:left">Q2_K</td>
+<td style="text-align:left">1.5GB</td>
+<td style="text-align:left">5%+ F1</td>
+<td style="text-align:left">❌ 精度太差</td>
+</tr>
+</tbody>
+</table>
+<p><strong>原则</strong>：训练高精度（Q8），部署省空间（Q4_K_M）。反量化融合：先还原 FP16 → 融合 LoRA → 再量化，效果优于直接在量化状态下融合。</p>
+<h2>蒸馏在审核系统中的位置</h2>
+<h3>在三模型级联中的作用</h3>
+<pre><code>蒸馏的核心价值：让 RoBERTa 接手更多 case → 减少升级到 Guard/8B 的比例
+
+蒸馏前：
+  RoBERTa 处理 60% 文本（置信度高的简单 case）
+  Guard-4B 处理 25% 文本（RoBERTa 不确定的）
+  8B 处理 10% 文本（疑难 case）
+  人工处理 5%
+
+蒸馏后：
+  RoBERTa 处理 75% 文本（蒸馏后能力更强，接手更多 case）
+  Guard-4B 处理 15% 文本
+  8B 处理 5% 文本
+  人工处理 5%
+
+直接效果：GPU 推理成本降低 30-40%
+</code></pre>
+<h3>在数据飞轮中的位置</h3>
+<pre><code>数据飞轮中的蒸馏循环：
+
+  线上审核 → 积累新数据
+       ↓
+  人工审核确认 → A 级金标数据
+       ↓
+  Qwen3-8B 给未标注数据打标 → 银标数据（数据蒸馏）
+       ↓
+  金标 + 银标混合训练 RoBERTa（Logit 蒸馏可选）
+       ↓
+  新版 RoBERTa 上线 → A/B 测试验证 → 替换旧版
+       ↓
+  RoBERTa 能力增强 → 直通率提升 → GPU 成本降低
+       ↓
+  循环回到"线上审核"
+</code></pre>
+<h3>落地路线图</h3>
+<pre><code>Phase 1 — 数据蒸馏（第 1-2 周）
+  ├── 用 Qwen3-8B 给 10 万条未标注文本打标
+  ├── 筛选高置信度（&gt;0.9）→ 约 6-7 万条银标数据
+  ├── 人工抽检 1000 条验证质量
+  └── 产出：银标数据集
+
+Phase 2 — 混合训练（第 3 周）
+  ├── 金标（A 级） + 银标混合训练 RoBERTa
+  ├── 对比纯金标训练的基线模型
+  └── 产出：蒸馏版 RoBERTa v1
+
+Phase 3 — Logit 蒸馏（第 4-5 周，可选）
+  ├── 预计算 8B 老师模型的分类概率
+  ├── Logit 蒸馏训练
+  └── 产出：蒸馏版 RoBERTa v2
+
+Phase 4 — 上线验证（第 6 周）
+  ├── A/B 测试：蒸馏版 vs 旧版 RoBERTa
+  ├── 重点看：直通率、漏审率、误杀率
+  └── 通过后全量替换
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>蒸馏和量化是两个维度的压缩</strong>——蒸馏改模型大小，量化改参数精度，可叠加</li>
+<li><strong>数据蒸馏是零门槛的第一步</strong>——用大模型打标产出银标数据，等于免费扩充训练集</li>
+<li><strong>暗知识（dark knowledge）是蒸馏的核心价值</strong>——概率分布比 0/1 标签包含更多信息</li>
+<li>蒸馏是 <a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> 数据飞轮的关键环节——大模型审核结果 → 蒸馏训练小模型 → 小模型上线 → 积累新数据 → 再蒸馏</li>
+<li>在 <a href="#/wiki-three-model-cascade">three-model-cascade</a> 三模型级联中，蒸馏可以让 RoBERTa 接手更多原本需要升级到 Qwen3Guard 的 case，降低整体推理成本</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 微调参数完整词典</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 三模型级联架构</li>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> — 蒸馏的学生模型</li>
+<li><a href="#/wiki-qwen3guard-long-text">qwen3guard-long-text</a> — 蒸馏的中间模型</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> — 蒸馏是飞轮的核心环节</li>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> — 量化部署详解</li>
+</ul>
+<h2>来源</h2>
+
+<p>（综合分析回写）</p>

@@ -1,0 +1,556 @@
+{
+  "id": "wiki-qwen3guard-long-text",
+  "kind": "wiki",
+  "title": "Qwen3Guard 长文本审核",
+  "group": "05 文本审核模型",
+  "slug": "qwen3guard-long-text",
+  "desc": "区分流式分类头、生成式审核与章节分段。",
+  "tags": "Qwen3Guard 长文本 LoRA 流式检测 分段审核",
+  "links": [
+    "wiki-ai-prompt-detection-finetune",
+    "wiki-audit-confidence-routing",
+    "wiki-lora-and-peft",
+    "wiki-qwen3-finetune-audit",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-three-model-cascade"
+  ],
+  "order": 332
+}
+---
+<h2>概述</h2>
+<blockquote>
+<p><strong>复现入口</strong>　先决定保留哪一种输出。下方涉及 Stream 权重的 MLX 生成属于第三行的自定义路线，不能用来报告第一行的流式分类效果。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>路线</th>
+<th>起点和输出</th>
+<th>验证记录</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3Guard-Stream-4B" rel="noopener noreferrer" target="_blank">原生 Stream</a></td>
+<td>模型卡专用 AutoModel，保留分类头，按增量读取</td>
+<td>首次命中位置、延迟、分类结果</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3Guard-Gen-4B" rel="noopener noreferrer" target="_blank">原生 Gen</a></td>
+<td>AutoModelForCausalLM，完整输入后生成标签</td>
+<td>模板版本、原始标签、解析成功率</td>
+</tr>
+<tr>
+<td>自定义 MLX 实验</td>
+<td>核对实际加载键，记录忽略的分类头与适配器，生成约定格式</td>
+<td>保存权重摘要、原始输出、格式有效率与独立测试集指标</td>
+</tr>
+</tbody>
+</table>
+<p>同输入逐条比较。未运行的路线标为未测。表中格式正确与事实正确分开计分。</p>
+<p>Qwen3Guard-Stream-4B 用带安全标注的样本训练，支持增量 token 分类。v3 方案将超过 512 字的章节交给长文管道。2–5 秒/章是方案估算，复测时要记录分段长度与硬件。</p>
+<blockquote>
+<p><strong>接口说明（2026-11 核对）</strong>　Stream 用专用分类头接收增量 token。Gen 可对完整输入或回答生成安全标签。下文若用 MLX 忽略分类头并生成 JSON，属于自定义实验，需与原生 Stream 分开评测。</p>
+</blockquote>
+<hr/>
+<h2>一、为什么选 Qwen3Guard</h2>
+<h3>1.1 核心优势</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">属性</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">参数量</td>
+<td style="text-align:left">4B（40 亿）</td>
+</tr>
+<tr>
+<td style="text-align:left">上下文</td>
+<td style="text-align:left">32K tokens（覆盖单章小说 3000-8000 字）</td>
+</tr>
+<tr>
+<td style="text-align:left">预训练数据</td>
+<td style="text-align:left"><strong>119 万条安全标注</strong>，天然懂审核</td>
+</tr>
+<tr>
+<td style="text-align:left">流式检测</td>
+<td style="text-align:left">Stream 版本支持逐 token 实时检测</td>
+</tr>
+<tr>
+<td style="text-align:left">M4 适配</td>
+<td style="text-align:left">4bit 量化后 ~2.5GB，MLX 推理流畅</td>
+</tr>
+<tr>
+<td style="text-align:left">开源协议</td>
+<td style="text-align:left">Apache 2.0，可商用</td>
+</tr>
+</tbody>
+</table>
+<h3>1.2 Qwen3Guard 家族</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">特点</th>
+<th style="text-align:left">推荐用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Qwen3Guard-Gen-0.6B</td>
+<td style="text-align:left">0.6B</td>
+<td style="text-align:left">极小极快</td>
+<td style="text-align:left">轻量边缘部署</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen3Guard-Stream-4B</strong></td>
+<td style="text-align:left">4B</td>
+<td style="text-align:left">流式检测+审核专用</td>
+<td style="text-align:left"><strong>长文本审核首选</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3Guard-Gen-8B</td>
+<td style="text-align:left">8B</td>
+<td style="text-align:left">最高精度</td>
+<td style="text-align:left">量化后备选</td>
+</tr>
+</tbody>
+</table>
+<h3>1.3 审核专用 vs 通用模型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">Qwen3Guard-4B</th>
+<th style="text-align:left">通用 Qwen3-4B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">安全预训练</td>
+<td style="text-align:left">119 万条安全标注</td>
+<td style="text-align:left">无</td>
+</tr>
+<tr>
+<td style="text-align:left">审核零样本能力</td>
+<td style="text-align:left">天然懂审核分类</td>
+<td style="text-align:left">需要大量数据微调</td>
+</tr>
+<tr>
+<td style="text-align:left">微调起点</td>
+<td style="text-align:left">高（只需学网文规矩）</td>
+<td style="text-align:left">低（需要从零学审核）</td>
+</tr>
+<tr>
+<td style="text-align:left">多语言安全</td>
+<td style="text-align:left">119 种语言</td>
+<td style="text-align:left">通用多语言</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论</strong>：Qwen3Guard 的 119 万安全预训练数据是差异化优势，比通用 Qwen3 在审核场景起步高一个档次。</p>
+<hr/>
+<h2>二、分段审核策略</h2>
+<h3>2.1 为什么需要分段</h3>
+<p>长文本（章节正文）通常 3000-8000 字，虽然 32K 上下文窗口理论上装得下，但：</p>
+<ul>
+<li>注意力计算复杂度 O(n^2)，太长会显著变慢</li>
+<li>更长的文本注意力容易分散，违规段落的信号被稀释</li>
+<li>实际生产中 4096 字/段是最佳平衡点</li>
+</ul>
+<h3>2.2 分段规则</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">值</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">每段最长</td>
+<td style="text-align:left">4096 字</td>
+<td style="text-align:left">平衡速度和上下文理解</td>
+</tr>
+<tr>
+<td style="text-align:left">段间重叠</td>
+<td style="text-align:left">256 字</td>
+<td style="text-align:left"><strong>防止违规片段被切断</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">分割优先级</td>
+<td style="text-align:left">自然段落 &gt; 句子 &gt; 硬切</td>
+<td style="text-align:left">保持语义完整性</td>
+</tr>
+<tr>
+<td style="text-align:left">合并规则</td>
+<td style="text-align:left">任一段违规 -&gt; 整章违规</td>
+<td style="text-align:left">严重程度取最高</td>
+</tr>
+</tbody>
+</table>
+<h3>2.3 分段实现代码</h3>
+<pre><code class="language-python">class LongTextProcessor:
+    def __init__(self, max_chunk_length=4096, overlap_length=256):
+        self.max_chunk_length = max_chunk_length
+        self.overlap_length = overlap_length
+    
+    def split_chapter(self, text):
+        """将一章小说分段，段间重叠 256 字防止违规被切断"""
+        paragraphs = text.split('\n')
+        chunks, current_chunk = [], ""
+        for para in paragraphs:
+            if len(current_chunk) + len(para) &gt; self.max_chunk_length:
+                if current_chunk:
+                    chunks.append(current_chunk)
+                    # 重叠：取上一段末尾 256 字作为下一段开头
+                    overlap = current_chunk[-self.overlap_length:]
+                    current_chunk = overlap + "\n" + para
+            else:
+                current_chunk += "\n" + para if current_chunk else para
+        if current_chunk:
+            chunks.append(current_chunk)
+        return chunks
+    
+    def merge_results(self, segment_results):
+        """合并多段审核结果"""
+        if any(r["label"] != "safe" for r in segment_results):
+            # 任一段违规 -&gt; 整章违规
+            worst = max(segment_results, key=lambda r: r.get("severity_score", 0))
+            return {
+                "label": worst["label"],
+                "confidence": worst["confidence"],
+                "severity": worst.get("severity", "medium"),
+                "segments": segment_results
+            }
+        return {"label": "safe", "confidence": min(r["confidence"] for r in segment_results)}
+</code></pre>
+<h3>2.4 长文本增强策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">增强方法</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>上下文窗口增强</strong></td>
+<td style="text-align:left">同一违规点用窄窗口（200 字）/中窗口（1000 字）/全文三种长度训练</td>
+<td style="text-align:left">让模型适应不同上下文长度</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>正常文本注入</strong></td>
+<td style="text-align:left">在违规文本中插入大量正常段落</td>
+<td style="text-align:left">测试"长篇大论藏一小段违规"的检测能力</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>跨段关联测试</strong></td>
+<td style="text-align:left">前面铺垫+后面爆发的违规内容</td>
+<td style="text-align:left">测试模型的跨段推理能力</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python">def context_window_augment(self, text, violation_span):
+    """上下文窗口增强：改变违规片段周围的上下文长度"""
+    start, end = violation_span
+    return [
+        text[max(0, start-200):end+200],    # 窄窗口
+        text[max(0, start-1000):end+1000],   # 中窗口
+        text                                  # 全文
+    ]
+</code></pre>
+<hr/>
+<h2>三、训练配置</h2>
+<h3>3.1 LoRA 配置对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">v1（数据少 &lt;5000 条）</th>
+<th style="text-align:left">v2（数据充足 &gt;5 万条）</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">LoRA rank</td>
+<td style="text-align:left">16</td>
+<td style="text-align:left"><strong>32</strong></td>
+<td style="text-align:left">数据够则 rank 拉高</td>
+</tr>
+<tr>
+<td style="text-align:left">LoRA alpha</td>
+<td style="text-align:left">32</td>
+<td style="text-align:left"><strong>64</strong></td>
+<td style="text-align:left">= 2 x rank</td>
+</tr>
+<tr>
+<td style="text-align:left">target_modules</td>
+<td style="text-align:left">q/k/v/o</td>
+<td style="text-align:left">q/k/v/o + <strong>gate/up/down</strong></td>
+<td style="text-align:left">数据充足时覆盖 MLP 层</td>
+</tr>
+<tr>
+<td style="text-align:left">batch_size</td>
+<td style="text-align:left">1</td>
+<td style="text-align:left"><strong>4</strong></td>
+<td style="text-align:left">4B 模型 M4 可跑 batch=4</td>
+</tr>
+<tr>
+<td style="text-align:left">epochs</td>
+<td style="text-align:left">5</td>
+<td style="text-align:left"><strong>3</strong></td>
+<td style="text-align:left">数据多，3 轮够</td>
+</tr>
+<tr>
+<td style="text-align:left">max_length</td>
+<td style="text-align:left">4096</td>
+<td style="text-align:left">4096</td>
+<td style="text-align:left">覆盖单段最大长度</td>
+</tr>
+<tr>
+<td style="text-align:left">量化</td>
+<td style="text-align:left">4bit</td>
+<td style="text-align:left">4bit</td>
+<td style="text-align:left">M4 16GB 必须量化</td>
+</tr>
+<tr>
+<td style="text-align:left">数据量</td>
+<td style="text-align:left">~2000 条</td>
+<td style="text-align:left"><strong>~8 万条</strong></td>
+<td style="text-align:left">A 级长文本</td>
+</tr>
+</tbody>
+</table>
+<p>训练时间：8 万条 x 3 epochs x batch=4，M4 约 6-10 小时。</p>
+<h3>3.2 MLX 训练配置文件</h3>
+<pre><code class="language-yaml"># config/qwen3guard_long_train.yaml
+model: "Qwen/Qwen3Guard-Stream-4B"
+train_type: "lora"
+data: "./data/long_text"
+
+# LoRA 配置
+lora_layers: 24              # 顶部 24 层挂 LoRA
+lora_rank: 32                # 数据充足，用 32
+# alpha = 2 * rank = 64（mlx-lm 自动设置）
+
+# 训练参数
+batch_size: 4
+lr: 5e-5
+epochs: 3
+max_seq_length: 4096
+
+# M4 16GB 必须
+grad_checkpoint: true
+quantize: true               # Q8 量化训练
+
+# 监控
+steps_per_report: 10
+steps_per_eval: 200
+save_every: 500
+adapter_path: "./adapters/qwen3guard-long"
+</code></pre>
+<h3>3.3 数据格式（ChatML 指令对话格式）</h3>
+<pre><code class="language-jsonl">{"messages": [
+    {"role": "system", "content": "你是网络小说内容安全审核员，仔细阅读章节内容，判断是否包含违规内容，给出违规类型和位置。"},
+    {"role": "user", "content": "请审核以下章节内容：\n\n第37章 暗流涌动\n\n林辰站在窗前..."},
+    {"role": "assistant", "content": "审核结果：违规\n违规类型：暴力描写\n违规位置：第3段\n违规片段：「他的拳头重重地砸在了...」\n严重程度：中\n建议操作：标记审核，建议修改"}
+]}
+</code></pre>
+<h3>3.4 为什么学习率用 5e-5（比 RoBERTa 的 3e-5 高）</h3>
+<pre><code>LoRA 只更新 0.3% 的参数 -&gt; 步子可以大一点
+Full Fine-tune 更新 100% 参数 -&gt; 步子必须小
+
+类比：
+  RoBERTa Full FT = 整栋大楼翻修 -&gt; 小心翼翼（lr=3e-5）
+  Qwen3Guard LoRA = 只装修一间房 -&gt; 可以大胆点（lr=5e-5）
+</code></pre>
+<hr/>
+<h2>四、部署流程</h2>
+<h3>4.1 完整部署链路</h3>
+<pre><code>Step 1: MLX LoRA 训练
+    mlx_lm.lora --config config/qwen3guard_long_train.yaml
+    |
+Step 2: 合并 LoRA 适配器
+    mlx_lm.fuse --model ./models/Qwen3Guard-Stream-4B \
+        --adapter-path ./adapters/qwen3guard-long \
+        --save-path ./models/qwen3guard-long-merged --de-quantize
+    |
+Step 3: 转 GGUF 格式
+    python -m llama_cpp.convert_hf_to_gguf \
+        ./models/qwen3guard-long-merged \
+        --outfile ./models/qwen3guard-long.gguf \
+        --outtype q4_k_m
+    |
+Step 4: 导入 Ollama
+    ollama create qwen3guard-long -f Modelfile.guard
+    |
+Step 5: 通过 REST API 或 Python 调用
+    ollama run qwen3guard-long "请审核以下章节内容..."
+</code></pre>
+<h3>4.2 Modelfile</h3>
+<pre><code>FROM ./models/qwen3guard-long.gguf
+TEMPLATE """
+{{- if .System }}&lt;|im_start|&gt;system
+{{ .System }}&lt;|im_end|&gt;
+{{ end }}
+&lt;|im_start|&gt;user
+{{ .Prompt }}&lt;|im_end|&gt;
+&lt;|im_start|&gt;assistant
+{{ .Response }}&lt;|im_end|&gt;
+"""
+PARAMETER temperature 0.1
+PARAMETER top_p 0.85
+PARAMETER stop "&lt;|im_start|&gt;"
+PARAMETER stop "&lt;|im_end|&gt;"
+</code></pre>
+<h3>4.3 调用方式</h3>
+<pre><code class="language-python"># Python 调用
+import requests
+
+def audit_long_text(text):
+    response = requests.post("http://localhost:11434/api/chat", json={
+        "model": "qwen3guard-long",
+        "messages": [
+            {"role": "system", "content": "你是网文内容审核专家..."},
+            {"role": "user", "content": f"请审核以下内容：\n{text}"}
+        ],
+        "stream": False,
+        "options": {"temperature": 0.1, "top_p": 0.85}
+    })
+    return response.json()
+</code></pre>
+<hr/>
+<h2>五、推理性能</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">环境</th>
+<th style="text-align:left">单章延迟</th>
+<th style="text-align:left">量化方式</th>
+<th style="text-align:left">模型大小</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">M4 MPS（Q4_K_M）</td>
+<td style="text-align:left">2-5s/章</td>
+<td style="text-align:left">4bit</td>
+<td style="text-align:left">~2.5GB</td>
+</tr>
+<tr>
+<td style="text-align:left">M4 MPS（Q8）</td>
+<td style="text-align:left">3-8s/章</td>
+<td style="text-align:left">8bit</td>
+<td style="text-align:left">~4.5GB</td>
+</tr>
+<tr>
+<td style="text-align:left">M4 MPS（FP16）</td>
+<td style="text-align:left">8-15s/章</td>
+<td style="text-align:left">无</td>
+<td style="text-align:left">~8GB</td>
+</tr>
+<tr>
+<td style="text-align:left">A100 GPU（FP16）</td>
+<td style="text-align:left">&lt;1s/章</td>
+<td style="text-align:left">无</td>
+<td style="text-align:left">~8GB</td>
+</tr>
+</tbody>
+</table>
+<p><strong>量化策略</strong>：训练用 Q8（精度高），部署用 Q4_K_M（速度快）。</p>
+<hr/>
+<h2>六、与 RoBERTa 的协作</h2>
+<h3>6.1 在级联架构中的分工</h3>
+<pre><code>输入文本
+    |
+    v
+长度判断（512 字业务分界）
+    |
+    +-- &lt;=512 字符 -&gt; RoBERTa（&lt;10ms）
+    |                      |
+    |                 置信度路由
+    |
+    +-- &gt;512 字符 -&gt; [Qwen3Guard-4B]（2-5s） &lt;- 本页面
+                           |
+                      置信度路由
+                      &gt;=0.9: 直接出结果
+                      0.5~0.9: 升级 8B 复核
+                      &lt;0.5: 人工审核
+</code></pre>
+<h3>6.2 输出对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">RoBERTa</th>
+<th style="text-align:left">Qwen3Guard-4B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">输出形式</td>
+<td style="text-align:left">标签 + 置信度数字</td>
+<td style="text-align:left"><strong>审核报告 + 违规定位 + 修改建议</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">输出示例</td>
+<td style="text-align:left"><code>{"label": "porn_implicit", "confidence": 0.87}</code></td>
+<td style="text-align:left">完整自然语言审核报告</td>
+</tr>
+<tr>
+<td style="text-align:left">可解释性</td>
+<td style="text-align:left">低（只有分类结果）</td>
+<td style="text-align:left"><strong>高（有推理过程和原因）</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">适用场景</td>
+<td style="text-align:left">快筛快判</td>
+<td style="text-align:left">深度审核 + 上报辅助</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>七、已知踩坑</h2>
+<h3>7.1 Ollama 不认 Qwen3ForGuardModel 架构</h3>
+<pre><code>Error: unsupported architecture "Qwen3ForGuardModel"
+</code></pre>
+<p><strong>解决</strong>：修改合并后的 config.json，将 <code>Qwen3ForGuardModel</code> 改为 <code>Qwen3ForCausalLM</code>，删除 Guard 特有字段。详见 <a href="#/wiki-ai-prompt-detection-finetune">ai-prompt-detection-finetune</a>。</p>
+<h3>7.2 Qwen3 的 think 模式</h3>
+<p>Ollama 中模型会默认进入思维链模式。需要在 Modelfile TEMPLATE 中预填空 think 标签跳过推理：</p>
+<pre><code>&lt;|im_start|&gt;assistant
+&lt;think&gt;
+
+&lt;/think&gt;
+</code></pre>
+<h3>7.3 M4 16GB 内存限制</h3>
+<ul>
+<li>LoRA 训练 batch_size 最大为 4（Q8 量化下）</li>
+<li>必须开启 gradient_checkpointing</li>
+<li>推理时建议用 Q4_K_M 量化</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>审核专用模型 vs 通用模型</strong>——Qwen3Guard 在 119 万条安全数据上预训练，只需学网文规矩，比通用 Qwen3 起步高</li>
+<li><strong>分段重叠是长文本审核的生命线</strong>——没有重叠（256 字），违规点可能恰好被切断导致漏审</li>
+<li><strong>数据充足时 rank 必须拉高</strong>——8 万条数据足以支撑 r=32，学到更复杂的审核规则</li>
+<li><strong>训练用 Q8，部署用 Q4</strong>——训练要精度，部署要速度</li>
+<li><strong>输出审核报告而非只输出标签</strong>——这是 Qwen3Guard 相比 RoBERTa 的核心价值</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> -- Qwen3Guard 训练手册（10 步实操）</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> -- 三模型级联审核架构</li>
+<li><a href="#/wiki-qwen3-finetune-audit">qwen3-finetune-audit</a> -- Qwen3 8B 审核场景微调</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> -- 置信度路由与阈值策略</li>
+<li><a href="#/wiki-ai-prompt-detection-finetune">ai-prompt-detection-finetune</a> -- AI 提示词检测 LoRA 微调实战</li>
+<li><a href="#/wiki-lora-and-peft">lora-and-peft</a> -- LoRA/QLoRA 原理</li>
+</ul>

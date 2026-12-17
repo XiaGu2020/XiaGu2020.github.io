@@ -1,0 +1,312 @@
+{
+  "id": "wiki-pretraining-pipeline",
+  "kind": "wiki",
+  "title": "预训练流程与目标",
+  "group": "03 模型原理",
+  "slug": "pretraining-pipeline",
+  "desc": "MLM vs CLM、预训练→SFT→RLHF→业务微调完整链路",
+  "tags": "预训练 MLM CLM 自监督 数据 训练目标",
+  "links": [
+    "wiki-transformer-architecture",
+    "wiki-llm-fundamentals",
+    "wiki-tokenizer-and-vocab",
+    "wiki-loss-functions",
+    "wiki-model-distillation"
+  ],
+  "order": 298
+}
+---
+<h2>概述</h2>
+<p>预训练（Pre-training）是大模型训练的第一阶段——用<strong>万亿级 Token 的互联网文本</strong>训练模型学会"世界知识"和"语言规律"。这一步由大厂完成（花费数千万美元），普通开发者直接用预训练好的模型做微调即可。理解预训练是理解"为什么微调只需要少量数据就能有效"的关键。</p>
+<h2>大模型训练的完整链路</h2>
+<pre><code>阶段一：预训练（Pre-training）——大厂花几千万美元
+  数据：万亿 token 的互联网文本（Common Crawl/Wikipedia/书籍/代码）
+  目标：学会语言规律和世界知识
+  产出：基座模型（如 Qwen3-8B-Base）
+  耗时：数千 GPU × 数周
+              ↓
+阶段二：指令对齐（Instruction Tuning / SFT）——大厂
+  数据：几百万条人工编写的"指令→回答"对
+  目标：学会"如何听话执行指令"
+  产出：对话模型（如 Qwen3-8B-Instruct）← Ollama 拉的就是这个
+              ↓
+阶段三：RLHF/DPO 对齐（Alignment）——大厂
+  数据：人类偏好数据（哪个回答更好）
+  目标：学会"什么是好回答"——安全、有帮助、诚实
+  产出：对齐模型（如 Qwen3-8B-Chat）
+              ↓
+阶段四：业务微调（你要做的）
+  数据：你的审核标注数据（几万~几十万条）
+  目标：学会"你公司的审核标准"
+  产出：审核专用模型（如 Qwen3Guard-4B）
+  耗时：几小时~几天
+</code></pre>
+<p><strong>关键认知</strong>：你做的是第四步（业务微调），前三步的"世界知识"和"语言能力"是预训练阶段就学好的。微调只是在已有知识的基础上"专精"。</p>
+<h2>两种预训练目标</h2>
+<h3>1. MLM（Masked Language Modeling）— Encoder 模型</h3>
+<pre><code>BERT/RoBERTa 的预训练方式：
+
+原文：  "内容审核系统需要处理大量文本"
+掩码后："内容 [MASK] 系统需要处理 [MASK] 文本"
+目标：  预测 [MASK] 位置的原始词
+
+模型通过猜词学会了语义理解：
+  "审核" → 与 "内容""系统" 相关
+  "大量" → 形容 "文本" 的量词
+</code></pre>
+<p><strong>特点</strong>：</p>
+<ul>
+<li>双向看（前后文都看）→ 理解能力强 → 适合分类</li>
+<li>不能生成文本 → 不适合写报告/修改建议</li>
+<li>训练数据利用率 15%（只有被 mask 的 token 产生 loss）</li>
+</ul>
+<h3>2. CLM（Causal Language Modeling）— Decoder 模型</h3>
+<pre><code>GPT/Qwen/LLaMA 的预训练方式：
+
+输入："内容审核系统需要"
+目标：预测下一个词 → "处理"
+输入："内容审核系统需要处理"
+目标：预测下一个词 → "大量"
+
+模型通过预测下一个词学会了语言规律：
+  学会了语法、语义、事实知识、推理能力...
+</code></pre>
+<p><strong>特点</strong>：</p>
+<ul>
+<li>从左到右生成 → 能写报告、给修改建议</li>
+<li>只能看前面（因果掩码）→ 分类比 Encoder 弱一些</li>
+<li>训练数据利用率 100%（每个 token 都产生 loss）</li>
+</ul>
+<h3>对比总结</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">MLM（BERT/RoBERTa）</th>
+<th style="text-align:left">CLM（GPT/Qwen）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">方向</td>
+<td style="text-align:left">双向</td>
+<td style="text-align:left">左→右</td>
+</tr>
+<tr>
+<td style="text-align:left">目标</td>
+<td style="text-align:left">填空（猜 [MASK]）</td>
+<td style="text-align:left">续写（预测下一词）</td>
+</tr>
+<tr>
+<td style="text-align:left">擅长</td>
+<td style="text-align:left">理解、分类</td>
+<td style="text-align:left">生成、对话</td>
+</tr>
+<tr>
+<td style="text-align:left">审核用途</td>
+<td style="text-align:left">短文本快筛分类</td>
+<td style="text-align:left">长文本审核+修改建议</td>
+</tr>
+<tr>
+<td style="text-align:left">数据利用率</td>
+<td style="text-align:left">15%</td>
+<td style="text-align:left">100%</td>
+</tr>
+<tr>
+<td style="text-align:left">参数效率</td>
+<td style="text-align:left">高（110M 就很强）</td>
+<td style="text-align:left">低（需要 4B+ 才有用）</td>
+</tr>
+</tbody>
+</table>
+<h2>预训练数据</h2>
+<h3>规模量级</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">预训练 Token 数</th>
+<th style="text-align:left">等效中文</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">BERT-base</td>
+<td style="text-align:left">33 亿</td>
+<td style="text-align:left">~16 亿字</td>
+</tr>
+<tr>
+<td style="text-align:left">RoBERTa-base</td>
+<td style="text-align:left">330 亿</td>
+<td style="text-align:left">~160 亿字</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left">估计 3-5 万亿</td>
+<td style="text-align:left">~2 万亿字</td>
+</tr>
+<tr>
+<td style="text-align:left">LLaMA-3</td>
+<td style="text-align:left">15 万亿</td>
+<td style="text-align:left">~7 万亿字</td>
+</tr>
+</tbody>
+</table>
+<h3>数据来源</h3>
+<pre><code>Common Crawl（互联网爬取）  ~60%
+  ↓ 质量过滤
+Wikipedia + 百科            ~5%
+书籍/学术论文               ~10%
+代码（GitHub）              ~10%
+社交媒体/论坛               ~10%
+多语言数据                  ~5%
+</code></pre>
+<p><strong>Qwen3Guard 的独特优势</strong>：在通用预训练之外，额外用 <strong>119 万条安全标注数据</strong>做了安全专项预训练——这就是为什么它在审核场景起点高于通用模型。</p>
+<h2>后训练全貌图（Post-Training）</h2>
+<p>预训练之后的三种后训练方式，对最终模型能力影响巨大：</p>
+<pre><code>┌─────────────────────────────────────────────────────┐
+│            后训练（Post-Training）全貌图              │
+│                                                     │
+│  预训练模型 (Base)                                   │
+│      │                                              │
+│      ├──→ SFT（监督微调）                            │
+│      │    数据: (指令, 回答) 对                       │
+│      │    目标: 学会"按指令办事"                      │
+│      │    产出: Instruct/Chat 模型                   │
+│      │         │                                    │
+│      │         ├──→ RLHF/PPO                        │
+│      │         │    数据: RM + Prompt → PPO 循环     │
+│      │         │    目标: 对齐人类偏好                 │
+│      │         │    特点: 效果最强，工程最复杂          │
+│      │         │                                    │
+│      │         ├──→ DPO                             │
+│      │         │    数据: (chosen, rejected) 偏好对   │
+│      │         │    目标: 直接从偏好数据学             │
+│      │         │    特点: 简单有效，审核首选           │
+│      │         │                                    │
+│      │         └──→ GRPO                            │
+│      │              数据: Prompt + 打分规则           │
+│      │              目标: 自动化偏好学习              │
+│      │              特点: 无需人工标注               │
+│      │                                              │
+│      └──→ RSFT（拒绝采样微调 / Rejection Sampling FT）│
+│           数据: 多次生成 → 选最优 → 作为 SFT 数据    │
+│           目标: 不经过 RL 也能提升                    │
+│           特点: BoN → SFT 的简化版本                │
+│                                                     │
+│  你要做的:                                           │
+│    RoBERTa → SFT（全量微调，Focal Loss）              │
+│    Guard → SFT(LoRA) → DPO(LoRA)                   │
+│                                                     │
+│  详见: [[dpo-grpo-alignment]] [[rl-fundamentals]]   │
+│        [[rlhf-engineering]]                         │
+└─────────────────────────────────────────────────────┘
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方式</th>
+<th style="text-align:left">数据需求</th>
+<th style="text-align:left">工程复杂度</th>
+<th style="text-align:left">效果</th>
+<th style="text-align:left">审核推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">SFT</td>
+<td style="text-align:left">几万条标注数据</td>
+<td style="text-align:left">⭐ 简单</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">✅ 第一步必做</td>
+</tr>
+<tr>
+<td style="text-align:left">RLHF/PPO</td>
+<td style="text-align:left">RM + 大量 Prompt</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐ 极复杂</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">❌ 太重</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DPO</strong></td>
+<td style="text-align:left">≥2000 偏好对</td>
+<td style="text-align:left">⭐⭐ 简单</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left"><strong>✅ 首选进阶</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">GRPO</td>
+<td style="text-align:left">Prompt + 打分规则</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">✅ DPO 之后</td>
+</tr>
+<tr>
+<td style="text-align:left">RSFT</td>
+<td style="text-align:left">多次生成 + 选优</td>
+<td style="text-align:left">⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">⚠️ 备选</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>预训练 vs 微调的本质区别</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">预训练</th>
+<th style="text-align:left">微调</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">数据量</td>
+<td style="text-align:left">万亿 Token</td>
+<td style="text-align:left">几万~几十万条</td>
+</tr>
+<tr>
+<td style="text-align:left">计算成本</td>
+<td style="text-align:left">数千万美元</td>
+<td style="text-align:left">几百~几千元</td>
+</tr>
+<tr>
+<td style="text-align:left">学到什么</td>
+<td style="text-align:left">世界知识 + 语言能力</td>
+<td style="text-align:left">特定任务的格式和标准</td>
+</tr>
+<tr>
+<td style="text-align:left">谁做</td>
+<td style="text-align:left">大厂/研究机构</td>
+<td style="text-align:left"><strong>你（开发者）</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">更新全部参数？</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">否（LoRA 只更新 0.3%）</td>
+</tr>
+<tr>
+<td style="text-align:left">失败了怎么办</td>
+<td style="text-align:left">重训几个月</td>
+<td style="text-align:left">调参数重训几小时</td>
+</tr>
+</tbody>
+</table>
+<p><strong>类比</strong>：预训练 = 上了 12 年学的通才；微调 = 入职培训让他做审核员。</p>
+<h2>关键要点</h2>
+<ol>
+<li><strong>预训练决定能力天花板</strong>——微调无法超越预训练阶段学到的知识范围</li>
+<li><strong>你不需要做预训练</strong>——下载预训练好的 Qwen3 系列直接微调</li>
+<li><strong>MLM 做分类，CLM 做生成</strong>——审核系统两种都要</li>
+<li><strong>Qwen3Guard 的安全预训练是差异化优势</strong>——比通用 Qwen3 在审核场景起步高</li>
+<li><strong>微调只需要预训练数据量的万分之一</strong>——几万条高质量数据 &gt; 几百万条低质量数据</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-transformer-architecture">transformer-architecture</a> — 预训练的底层架构</li>
+<li><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> — 大模型基础概念总览</li>
+<li><a href="#/wiki-tokenizer-and-vocab">tokenizer-and-vocab</a> — 预训练数据的分词处理</li>
+<li><a href="#/wiki-loss-functions">loss-functions</a> — 预训练的损失函数（MLM Loss / CLM Loss）</li>
+<li><a href="#/wiki-model-distillation">model-distillation</a> — 蒸馏可以将预训练知识转移到小模型</li>
+</ul>

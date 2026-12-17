@@ -1,0 +1,640 @@
+{
+  "id": "wiki-quantization-deployment",
+  "kind": "wiki",
+  "title": "量化与部署",
+  "group": "09 推理与部署",
+  "slug": "quantization-deployment",
+  "desc": "Q8 训练/Q4 部署/反量化融合/GGUF 全流程",
+  "tags": "量化 部署 GGUF Ollama 端侧",
+  "links": [
+    "wiki-audit-deployment-guide",
+    "wiki-finetune-glossary",
+    "wiki-model-distillation",
+    "wiki-qwen3-finetune-audit",
+    "wiki-three-model-cascade",
+    "wiki-small-language-models-on-device",
+    "wiki-precision-and-quantization"
+  ],
+  "order": 388
+}
+---
+<h2>概述</h2>
+<p>量化是将模型参数从高精度（FP16，2 字节/参数）压缩到低精度（INT8/INT4，1/0.5 字节/参数）的技术。核心原则：<strong>训练用高精度（Q8），部署用低精度（Q4_K_M）</strong>。在 M4 16GB 环境下，量化是"能跑和不能跑"的区别。</p>
+<h3>为什么量化至关重要</h3>
+<p>在 AI 内容审核场景中，量化技术直接决定了以下关键因素：</p>
+<ol>
+<li><strong>部署成本</strong>：量化后模型体积减少 50-75%，显著降低内存和存储成本</li>
+<li><strong>推理延迟</strong>：低精度计算在 M4 的 Neural Engine 上可获得 2-3 倍加速</li>
+<li><strong>并发能力</strong>：节省的内存可支持更多并发审核请求处理</li>
+<li><strong>能效比</strong>：降低功耗，对边缘部署（如审核网关）尤为重要</li>
+</ol>
+<h3>量化误差的来源</h3>
+<p>量化不是无损压缩，理解误差来源有助于选择合适的量化等级：</p>
+<pre><code>量化误差 = |原始权重 - 反量化(量化(原始权重))|
+
+主要来源：
+1. 四舍五入误差（rounding error）
+2. 聚类误差（K-means 量化，如 Q4_K_M）
+3. 校准集不匹配（GPTQ/AWQ 等需要校准集的方法）
+4. 累积误差（多层网络中的误差传播）
+</code></pre>
+<p>对于内容审核任务，Q4_K_M 的精度损失通常在 1-3% 范围内，对于大多数审核场景（二分类或少数类别的分类）是可接受的。</p>
+<h2>量化原理</h2>
+<p><strong>类比</strong>：高清照片（FP16）压缩成标清照片（INT4）。照片稍糊，但文件小 2-4 倍，加载快。</p>
+<pre><code>FP16（原始）→ Q8（训练时用）→ Q4_K_M（部署时用）
+   8GB          4GB              2.5GB
+   100% 精度    ~99% 精度        ~97% 精度
+</code></pre>
+<h3>量化方法详解</h3>
+<p><strong>1. 对称量化（Symmetric Quantization）</strong></p>
+<pre><code>量化公式：Q(x) = Round(x / scale)
+反量化公式：x' = Q(x) * scale
+</code></pre>
+<ul>
+<li>优点：计算简单，推理速度快</li>
+<li>缺点：对于非对称分布（如 ReLU 激活）浪费量化位宽</li>
+<li>适用：权重量化（通常对称）</li>
+</ul>
+<p><strong>2. 非对称量化（Asymmetric Quantization）</strong></p>
+<pre><code>量化公式：Q(x) = Round((x - zero_point) / scale)
+反量化公式：x' = Q(x) * scale + zero_point
+</code></pre>
+<ul>
+<li>优点：更好地利用量化范围，精度更高</li>
+<li>缺点：需要存储 zero_point，计算稍复杂</li>
+<li>适用：激活值量化</li>
+</ul>
+<p><strong>3. K-means 量化（Q4_K_M 使用）</strong></p>
+<ul>
+<li>将权重聚类为 16 个中心点（4-bit = 2^4 = 16）</li>
+<li>每个权重用聚类中心索引表示</li>
+<li>相比均匀量化，更好地保持权重分布特征</li>
+</ul>
+<h3>各量化等级对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方式</th>
+<th style="text-align:left">大小(4B)</th>
+<th style="text-align:left">F1 损失</th>
+<th style="text-align:left">推理提速</th>
+<th style="text-align:left">用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">FP16</td>
+<td style="text-align:left">8GB</td>
+<td style="text-align:left">无</td>
+<td style="text-align:left">基准</td>
+<td style="text-align:left">内存充足/精度至上</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Q8</strong></td>
+<td style="text-align:left">4GB</td>
+<td style="text-align:left">&lt;1%</td>
+<td style="text-align:left">~30%</td>
+<td style="text-align:left">✅ 微调训练</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Q4_K_M</strong></td>
+<td style="text-align:left">2.5GB</td>
+<td style="text-align:left">1-3%</td>
+<td style="text-align:left">~50%</td>
+<td style="text-align:left">✅ 部署推理</td>
+</tr>
+<tr>
+<td style="text-align:left">Q2_K</td>
+<td style="text-align:left">1.5GB</td>
+<td style="text-align:left">5%+</td>
+<td style="text-align:left">~70%</td>
+<td style="text-align:left">❌ 精度不可接受</td>
+</tr>
+</tbody>
+</table>
+<h3>量化等级选择决策树</h3>
+<pre><code>开始选择量化等级
+    │
+    ▼
+是否需要微调？
+    ├─ 是 → 必须使用 Q8（Q4 微调会梯度爆炸）
+    │
+    └─ 否 → 仅推理部署
+            │
+            ▼
+        可用内存多少？
+            ├─ &lt; 3GB → Q4_K_M（牺牲 2-3% 精度换可用性）
+            ├─ 3-5GB → Q5_K_M（平衡选择）
+            └─ &gt; 5GB → Q8（精度优先）
+                    │
+                    ▼
+                审核精度要求？
+                    ├─ 高（F1 &gt; 95%）→ Q8
+                    └─ 中（F1 &gt; 92%）→ Q4_K_M
+</code></pre>
+<h3>M4 16GB 内存规划</h3>
+<pre><code>部署场景内存分配：
+├── RoBERTa（FP16）         400MB
+├── Qwen3Guard-4B（Q4_K_M） 2.5GB
+├── Qwen3-8B（Q4_K_M）      5GB
+├── Ollama 运行时            1GB
+├── FastAPI 服务             500MB
+└── 系统 + 余量              6.6GB
+合计：~16GB ← 刚好放下三模型级联
+</code></pre>
+<h3>审核场景的量化建议</h3>
+<p>对于内容审核任务，不同环节的量化策略：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">审核环节</th>
+<th style="text-align:left">推荐量化</th>
+<th style="text-align:left">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">文本分类（RoBERTa）</td>
+<td style="text-align:left">FP16 或 Q8</td>
+<td style="text-align:left">精度敏感，误判成本高</td>
+</tr>
+<tr>
+<td style="text-align:left">Guard 模型（Qwen3-4B）</td>
+<td style="text-align:left">Q4_K_M</td>
+<td style="text-align:left">二分类任务，容忍 2-3% 精度损失</td>
+</tr>
+<tr>
+<td style="text-align:left">主模型（Qwen3-8B）</td>
+<td style="text-align:left">Q4_K_M</td>
+<td style="text-align:left">生成任务，量化对生成质量影响小</td>
+</tr>
+<tr>
+<td style="text-align:left">边缘部署（网关级）</td>
+<td style="text-align:left">Q4_K_S</td>
+<td style="text-align:left">内存极度受限，可接受 5% 精度损失</td>
+</tr>
+</tbody>
+</table>
+<h2>完整部署流程</h2>
+<h3>Step 1: LoRA 微调（Q8 精度训练）</h3>
+<p><strong>为什么用 Q8 训练</strong>：微调时需要计算梯度，Q4 量化的低精度会导致梯度爆炸/消失。Q8 在精度和内存之间取得最佳平衡。</p>
+<pre><code class="language-bash"># 使用 MLX 框架进行 LoRA 微调（Apple Silicon 优化）
+mlx_lm.lora \
+  --model Qwen3-4B-8bit \
+  --data ./train_data \
+  --adapter-path ./adapters \
+  --train \
+  --iters 500 \
+  --learning-rate 5e-5 \
+  --lora-rank 16 \
+  --lora-alpha 32 \
+  --batch-size 4 \
+  --grad-checkpoint  # 节省显存，允许更大的 batch
+
+# 关键参数说明：
+# --lora-rank 16: LoRA 矩阵的秩，越大参数越多但效果越好
+# --lora-alpha 32: 缩放因子，通常设为 2*rank
+# --grad-checkpoint: 用计算换内存，训练速度慢 20% 但内存减半
+</code></pre>
+<p><strong>训练监控代码</strong>（Python）：</p>
+<pre><code class="language-python">import mlx.core as mx
+from mlx.utils import tree_flatten
+
+# 监控 LoRA 参数占比
+def check_lora_params(model, adapter_path):
+    """检查 LoRA 参数占模型总参数的比例"""
+    total_params = sum(v.size for _, v in tree_flatten(model.parameters()))
+    lora_params = sum(v.size for _, v in tree_flatten(mx.load(adapter_path)))
+    ratio = lora_params / total_params
+    print(f"LoRA 参数占比: {ratio:.2%}")  # 通常 0.5-2%
+    return ratio
+
+# 训练中的内存监控
+def log_memory_usage(step):
+    """每行印当前内存使用情况"""
+    allocated = mx.metal.get_active_memory() / 1e9
+    peak = mx.metal.get_peak_memory() / 1e9
+    print(f"Step {step}: 当前 {allocated:.2f}GB, 峰值 {peak:.2f}GB")
+</code></pre>
+<h3>Step 2: 合并 LoRA + 反量化</h3>
+<p><strong>为什么先反量化再融合</strong>：</p>
+<pre><code class="language-bash"># 正确的做法：先反量化，再融合
+mlx_lm.fuse \
+  --model Qwen3-4B-8bit \
+  --adapter-path ./adapters \
+  --de-quantize \  # 关键：先还原 FP16 再融合，精度更高
+  --save-path ./fused_model_fp16
+
+# 反量化为什么重要：
+# 1. 直接在 Q8 上融合 LoRA：量化误差 + 融合误差 叠加
+# 2. 先反量化为 FP16 再融合：只有融合后重新量化的误差
+# 3. 多花 10 分钟计算，F1 可能高 0.5-1%
+</code></pre>
+<p><strong>融合质量验证代码</strong>：</p>
+<pre><code class="language-python">def compare_fusion_methods(model_q8, model_fp16, adapter):
+    """对比两种融合方法的精度差异"""
+    # 方法1: 直接 Q8 融合
+    result_q8 = fuse_on_quantized(model_q8, adapter)
+    
+    # 方法2: 先反量化再融合
+    result_fp16 = fuse_on_dequantized(model_fp16, adapter)
+    
+    # 在验证集上对比
+    acc_q8 = evaluate(result_q8, val_data)
+    acc_fp16 = evaluate(result_fp16, val_data)
+    
+    print(f"Q8 直接融合精度: {acc_q8:.4f}")
+    print(f"FP16 反量化融合精度: {acc_fp16:.4f}")
+    print(f"精度提升: {acc_fp16 - acc_q8:.4f}")
+</code></pre>
+<h3>Step 3: 转 GGUF 格式（完整流程）</h3>
+<p><strong>GGUF 转换的两种场景</strong>：</p>
+<pre><code class="language-bash"># 场景1: 从 HuggingFace 格式转换（常见）
+python convert_hf_to_gguf.py \
+  ./fused_model_fp16 \
+  --outtype q4_k_m \  # 目标量化等级
+  --outfile qwen3guard-audit-q4.gguf \
+  --verbose  # 打印每层量化后的大小
+
+# 场景2: 从 MLX 格式转换（需要额外步骤）
+# 先将 MLX 转回 HF 格式
+mlx_lm.convert \
+  --hf-path ./fused_model_fp16 \
+  --mlx-path ./mlx_adapters \
+  --torchtree  # 转回 PyTorch 格式
+
+# 再转 GGUF
+python convert_hf_to_gguf.py ./pytorch_model --outtype q4_k_m
+
+# 场景3: 批量转换（多量化等级对比）
+for qtype in q4_k_m q5_k_m q8_0; do
+  python convert_hf_to_gguf.py \
+    ./fused_model_fp16 \
+    --outtype $qtype \
+    --outfile qwen3guard-audit-${qtype}.gguf
+done
+</code></pre>
+<p><strong>转换后的验证</strong>：</p>
+<pre><code class="language-bash"># 使用 llama.cpp 的量化质量评估工具
+./llama-quantize --help  # 查看支持的量化等级
+./llama-quantize model-f16.gguf model-q4_k_m.gguf q4_k_m
+
+# perplexity 评估（越低越好）
+./llama-perplexity \
+  -m model-q4_k_m.gguf \
+  -f wiki.test.raw \  # 验证集
+  -c 512 -b 512
+</code></pre>
+<h3>Step 4: 创建 Ollama Modelfile（详解）</h3>
+<p><strong>Modelfile 完整参数说明</strong>：</p>
+<pre><code class="language-dockerfile"># 基础镜像：从本地 GGUF 文件创建
+FROM ./qwen3guard-audit-q4.gguf
+
+# === 核心推理参数 ===
+PARAMETER temperature 0.1    # 0= deterministic, 1=creative, &gt;1=chaotic
+PARAMETER top_p 0.85          # nucleus sampling: 累积概率阈值
+PARAMETER top_k 40            # 仅从概率最高的 K 个 token 中采样
+PARAMETER num_ctx 8192        # 上下文窗口大小（token 数）
+PARAMETER num_predict 2048    # 最大生成长度
+PARAMETER repeat_penalty 1.1  # 重复惩罚系数（&gt;1 抑制重复）
+
+# === 性能优化参数 ===
+PARAMETER num_gpu 1           # 使用 GPU 的层数（M4 建议 1=全部）
+PARAMETER num_thread 8        # CPU 线程数（M4 为 8-10）
+PARAMETER batch_size 512      # 批处理大小（影响吞吐量）
+
+# === 系统提示词（审核专用） ===
+SYSTEM """你是网文内容审核专家。
+
+审核规则：
+1. 涉政内容：坚决拒绝
+2. 色情低俗：根据程度分级处理
+3. 暴力恐怖：重点关注
+4. 广告垃圾：标记后人工复核
+
+输出格式：严格 JSON
+{
+  "result": "pass|reject|review",
+  "confidence": 0.95,
+  "categories": ["politics", "porn"],
+  "reason": "具体原因"
+}
+"""
+
+# === 模板定义（可选，用于少样本示例） ===
+TEMPLATE """{{ if .System }}系统: {{ .System }}
+{{ end }}{{ if .Prompt }}用户: {{ .Prompt }}
+{{ end }}助手: """
+</code></pre>
+<p><strong>Modelfile 最佳实践</strong>：</p>
+<ol>
+<li><p><strong>temperature 设置</strong>：</p>
+<ul>
+<li>审核场景：0.1-0.3（确定性高）</li>
+<li>创意场景：0.7-1.0（多样性高）</li>
+<li>代码生成：0.2-0.5（平衡）</li>
+</ul>
+</li>
+<li><p><strong>num_ctx 选择</strong>：</p>
+<ul>
+<li>短文本审核（&lt; 500字）：2048</li>
+<li>中长文本（&lt; 2000字）：4096</li>
+<li>长文本（&gt; 2000字）：8192</li>
+</ul>
+</li>
+<li><p><strong>repeat_penalty 调优</strong>：</p>
+<ul>
+<li>1.0 = 无惩罚（可能重复）</li>
+<li>1.1 = 轻度惩罚（推荐）</li>
+<li>1.3+ = 重度惩罚（可能断句）</li>
+</ul>
+</li>
+</ol>
+<h3>Step 5: 导入并测试</h3>
+<pre><code class="language-bash"># 创建模型（从 Modelfile）
+ollama create qwen3guard-audit -f Modelfile
+
+# 基础测试
+ollama run qwen3guard-audit "测试文本：这是一段正常内容"
+
+# 批量测试（使用脚本）
+cat &gt; test_prompts.txt &lt;&lt; 'EOF'
+测试文本1：含有敏感词的内容
+测试文本2：正常的用户评论
+测试文本3：广告推广信息
+EOF
+
+while read prompt; do
+  echo "=== 测试: $prompt ==="
+  ollama run qwen3guard-audit "$prompt"
+done &lt; test_prompts.txt
+</code></pre>
+<h3>Step 6: 部署为 API 服务</h3>
+<pre><code class="language-python"># fastapi_server.py - 将 Ollama 模型部署为 REST API
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+import ollama
+import json
+
+app = FastAPI(title="审核 API 服务")
+
+class AuditRequest(BaseModel):
+    text: str
+    model: str = "qwen3guard-audit"
+
+class AuditResponse(BaseModel):
+    result: str
+    confidence: float
+    categories: list
+    reason: str
+
+@app.post("/audit", response_model=AuditResponse)
+async def audit_text(req: AuditRequest):
+    """审核接口"""
+    try:
+        response = ollama.generate(
+            model=req.model,
+            prompt=req.text,
+            format="json"  # 强制 JSON 输出
+        )
+        
+        # 解析 JSON 输出
+        result = json.loads(response['response'])
+        return AuditResponse(**result)
+    
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=500, detail="模型输出格式错误")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/health")
+async def health_check():
+    """健康检查"""
+    models = ollama.list()
+    return {"status": "healthy", "models": [m['name'] for m in models['models']]}
+
+# 启动服务
+# uvicorn fastapi_server:app --host 0.0.0.0 --port 8000
+</code></pre>
+<h2>GGUF 格式详细说明</h2>
+<p><strong>是什么</strong>：llama.cpp 项目定义的模型文件格式，专为高效 CPU/GPU 推理设计。</p>
+<h3>GGUF 文件结构</h3>
+<pre><code>GGUF 文件结构：
+├── Header (4 字节魔法数 + 版本)
+├── Metadata (键值对，包含模型配置)
+│   ├── general.name: 模型名称
+│   ├── general.architecture: 架构 (qwen, llama等)
+│   ├── qwen.block_count: 层数
+│   └── tokenizer.ggml.model: tokenizer 类型
+├── Tensor Data (量化后的权重)
+│   └── 按层存储的权重张量
+└── Tokenizer (词表)
+</code></pre>
+<h3>GGUF 命名规则详解</h3>
+<p><code>模型名-参数量-量化方式.gguf</code></p>
+<ul>
+<li><code>qwen3-4b-q4_k_m.gguf</code> = Qwen3 4B 参数 Q4_K_M 量化</li>
+<li><code>K_M</code> 表示 K-quant Medium，平衡精度和大小</li>
+<li><code>K_S</code> = Small (更小更快，精度略低)</li>
+<li><code>K_L</code> = Large (更大更准，速度略慢)</li>
+</ul>
+<h3>支持量化类型对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">量化类型</th>
+<th style="text-align:left">每权重比特数</th>
+<th style="text-align:left">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Q4_0</td>
+<td style="text-align:left">4.5 bits</td>
+<td style="text-align:left">最基础 Q4，精度最低</td>
+</tr>
+<tr>
+<td style="text-align:left">Q4_K_M</td>
+<td style="text-align:left">4.5-5.0 bits</td>
+<td style="text-align:left">✅ 推荐：平衡精度和大小</td>
+</tr>
+<tr>
+<td style="text-align:left">Q5_K_M</td>
+<td style="text-align:left">5.5-6.0 bits</td>
+<td style="text-align:left">精度优先时的选择</td>
+</tr>
+<tr>
+<td style="text-align:left">Q8_0</td>
+<td style="text-align:left">8.5 bits</td>
+<td style="text-align:left">接近 FP16，用于训练</td>
+</tr>
+<tr>
+<td style="text-align:left">BF16</td>
+<td style="text-align:left">16 bits</td>
+<td style="text-align:left">原始精度，仅小模型</td>
+</tr>
+</tbody>
+</table>
+<h2>MLX 部署详细步骤</h2>
+<p><strong>MLX 是 Apple Silicon 的原生框架</strong>，利用 M 系列芯片的 Unified Memory 和 Neural Engine。</p>
+<h3>部署流程</h3>
+<pre><code class="language-bash"># 1. 安装 MLX (在 M4 Mac 上)
+pip install mlx mlx-lm
+
+# 2. 加载量化模型（Q4 量化）
+mlx_lm.generate \
+  --model ./fused_model_q4 \
+  --prompt "需要审核的文本" \
+  --max-tokens 512
+
+# 3. 启动 API 服务（Python）
+from mlx_lm import load, generate
+
+model, tokenizer = load("qwen3guard-audit-q4")
+
+def audit_text(text):
+    response = generate(
+        model, tokenizer,
+        prompt=text,
+        max_tokens=512,
+        temp=0.1,
+        verbose=False
+    )
+    return response
+</code></pre>
+<h3>MLX vs Ollama 选择建议</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">MLX</th>
+<th style="text-align:left">Ollama</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>易用性</strong></td>
+<td style="text-align:left">需写 Python 代码</td>
+<td style="text-align:left">开箱即用，REST API</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>性能</strong></td>
+<td style="text-align:left">M 芯片原生优化</td>
+<td style="text-align:left">通用优化</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>并发</strong></td>
+<td style="text-align:left">需自己实现</td>
+<td style="text-align:left">内置并发管理</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>适用场景</strong></td>
+<td style="text-align:left">研究/定制需求</td>
+<td style="text-align:left">生产部署</td>
+</tr>
+</tbody>
+</table>
+<p><strong>推荐</strong>：生产环境用 Ollama，研究/实验用 MLX。</p>
+<h2>部署后性能测试</h2>
+<h3>测试脚本（Python + Ollama）</h3>
+<pre><code class="language-python">import ollama
+import time
+import statistics
+
+def benchmark_ollama(model_name, test_prompts, num_runs=10):
+    """测试 Ollama 模型的性能指标"""
+    results = {
+        "latency": [],      # 首 token 延迟
+        "throughput": [],    # token/秒
+        "memory": []         # 内存占用（需系统监控）
+    }
+    
+    for prompt in test_prompts:
+        for _ in range(num_runs):
+            start = time.time()
+            response = ollama.generate(
+                model=model_name,
+                prompt=prompt,
+                stream=False
+            )
+            end = time.time()
+            
+            # 计算指标
+            elapsed = end - start
+            num_tokens = len(response['response']) // 2  # 中文字符≈2 token
+            throughput = num_tokens / elapsed
+            
+            results["latency"].append(elapsed)
+            results["throughput"].append(throughput)
+    
+    # 汇总统计
+    print(f"平均延迟: {statistics.mean(results['latency']):.3f}s")
+    print(f"P95 延迟: {statistics.quantiles(results['latency'], n=20)[18]:.3f}s")
+    print(f"平均吞吐: {statistics.mean(results['throughput']):.1f} token/s")
+    print(f"P95 吞吐: {statistics.quantiles(results['throughput'], n=20)[18]:.1f} token/s")
+
+# 运行测试
+test_prompts = [
+    "审核这段文本：这是正常内容",
+    "判断是否有害：含有敏感词的内容",
+    "分类结果：广告推广信息"
+]
+benchmark_ollama("qwen3guard-audit", test_prompts)
+</code></pre>
+<h3>性能基准（M4 16GB）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型配置</th>
+<th style="text-align:left">平均延迟</th>
+<th style="text-align:left">吞吐量</th>
+<th style="text-align:left">内存占用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Qwen3-4B Q4_K_M</td>
+<td style="text-align:left">0.8s</td>
+<td style="text-align:left">45 token/s</td>
+<td style="text-align:left">2.5GB</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B Q4_K_M</td>
+<td style="text-align:left">1.5s</td>
+<td style="text-align:left">28 token/s</td>
+<td style="text-align:left">5.0GB</td>
+</tr>
+<tr>
+<td style="text-align:left">双模型并发</td>
+<td style="text-align:left">2.2s</td>
+<td style="text-align:left">18 token/s</td>
+<td style="text-align:left">7.5GB</td>
+</tr>
+</tbody>
+</table>
+<h3>性能优化建议</h3>
+<ol>
+<li><strong>使用 Prompt Cache</strong>：相同前缀的 prompt 可复用 KV Cache</li>
+<li><strong>调整 num_gpu</strong>：M4 建议设为 1（全部层用 GPU）</li>
+<li><strong>Batch 推理</strong>：批量处理多个请求比逐个处理快 2-3 倍</li>
+<li><strong>量化等级选择</strong>：Q4_K_M 是速度和精度的最佳平衡点</li>
+</ol>
+<h2>关键要点</h2>
+<ol>
+<li><strong>训练 Q8，部署 Q4</strong>——这是不可动摇的原则</li>
+<li><strong>反量化融合</strong>优于直接融合——多花 10 分钟，精度更高</li>
+<li>M4 16GB 下三模型级联<strong>刚好能放下</strong>——前提是全部用 Q4_K_M</li>
+<li>量化和 <a href="#/wiki-model-distillation">model-distillation</a> 蒸馏可叠加——先蒸馏得到小模型，再量化部署</li>
+<li>GGUF 是 Ollama 的原生格式——微调后必须转换</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-model-distillation">model-distillation</a> — 模型蒸馏，另一个维度的压缩</li>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 微调参数完整词典</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 三模型级联架构的部署规划</li>
+<li><a href="#/wiki-qwen3-finetune-audit">qwen3-finetune-audit</a> — 微调流程</li>
+<li><a href="#/wiki-audit-deployment-guide">audit-deployment-guide</a> — 完整部署指南</li>
+</ul>
+<h2>来源</h2>
+
+<p>（综合分析回写）</p>

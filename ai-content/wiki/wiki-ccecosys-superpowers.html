@@ -1,0 +1,263 @@
+{
+  "id": "wiki-ccecosys-superpowers",
+  "kind": "wiki",
+  "title": "superpowers (obra) 7 阶段方法论",
+  "group": "B Claude Code 工程案例",
+  "slug": "ccecosys-superpowers",
+  "desc": "brainstorming Hard-Gate，TDD Iron Law",
+  "tags": "Claude-Code superpowers 工程实践 Subagent 工程方法论",
+  "links": [
+    "wiki-ccecosys-everything-claude-code",
+    "wiki-ccecosys-oh-my-claudecode",
+    "wiki-ccecosys-claude-howto",
+    "wiki-ccecosys-overview-comparison",
+    "wiki-ccbp-overview",
+    "wiki-eval-driven-development",
+    "wiki-ccbp-orchestration-workflow",
+    "wiki-llm-as-judge-and-red-teaming",
+    "wiki-ai-agent-design-patterns",
+    "wiki-memory-system-design"
+  ],
+  "order": 449
+}
+---
+<h2>概述</h2>
+<p><strong>superpowers</strong> 由 Jesse Vincent (obra, Prime Radiant) 维护，仅 1.6 MB 代码、14 个 skill、3 个 command —— 但它是 4 个 Claude Code 生态项目里最"硬核"的方法论框架。它不堆功能，只做一件事：<strong>让 AI 编程 Agent 像资深工程师一样工作</strong>。核心是 <strong>7 阶段强制工作流 + TDD Iron Law</strong>。审核场景借鉴价值：<strong>brainstorming Hard-Gate、subagent-driven-development、two-stage review</strong> 直接可以用到"复杂修改建议生成 + 评审"。</p>
+<hr/>
+<h2>1. 4 条核心哲学</h2>
+<table>
+<thead>
+<tr>
+<th>哲学</th>
+<th>一句话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Test-Driven Development</strong></td>
+<td>永远先写测试</td>
+</tr>
+<tr>
+<td><strong>Systematic over ad-hoc</strong></td>
+<td>流程优于即兴</td>
+</tr>
+<tr>
+<td><strong>Complexity reduction</strong></td>
+<td>简洁是首要目标</td>
+</tr>
+<tr>
+<td><strong>Evidence over claims</strong></td>
+<td>验证后才能宣称完成</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 7 阶段强制工作流（核心）</h2>
+<pre><code>┌─────────────────────────────────────────────────────────────────┐
+│                                                                 │
+│  1. brainstorming             Socratic 设计精化                 │
+│       ↓ Hard-Gate：未批准设计禁止任何实现                       │
+│  2. using-git-worktrees       新分支隔离 worktree + setup       │
+│       ↓                                                         │
+│  3. writing-plans             把工作切成 2-5 分钟一个的 task    │
+│       ↓                                                         │
+│  4. subagent-driven-development                                 │
+│         每个 task 派 fresh subagent                             │
+│         two-stage review：spec 一致性 → 代码质量                │
+│       ↓                                                         │
+│  5. test-driven-development   RED → GREEN → REFACTOR            │
+│       ↓                                                         │
+│  6. requesting-code-review    task 间评审，按严重度阻塞         │
+│       ↓                                                         │
+│  7. finishing-a-development-branch                              │
+│         验证测试 / 选择 merge|PR|keep|discard / 清理            │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+</code></pre>
+<blockquote>
+<p><strong>关键机制</strong>：skills 通过<strong>上下文匹配自动激活</strong>，不靠 magic word。
+"Agent 在做任何事前都先检查相关技能。"</p>
+</blockquote>
+<hr/>
+<h2>3. brainstorming Hard-Gate（最严铁律 1）</h2>
+<blockquote>
+<p><strong>Do NOT invoke any implementation skill, write any code, scaffold any project, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity.</strong></p>
+</blockquote>
+<p>每个项目都走这个流程。"太简单了不需要设计"是反模式。</p>
+<h3>Brainstorming Checklist</h3>
+<ol>
+<li>探索项目上下文（文件、文档、最近 commits）</li>
+<li>视觉问题？提供 Visual Companion（独立消息）</li>
+<li>一次问一个澄清问题（preferentially 多选题）</li>
+<li>提 2-3 种方案 + 推荐</li>
+<li>分块呈现设计，每块都要用户批准</li>
+<li>写到 <code>docs/superpowers/specs/YYYY-MM-DD-&lt;topic&gt;-design.md</code> 并 commit</li>
+<li><strong>Spec self-review</strong>：检查 placeholders / 矛盾 / 歧义 / scope</li>
+<li>用户审稿</li>
+<li>进入 writing-plans</li>
+</ol>
+<hr/>
+<h2>4. TDD Iron Law（最严铁律 2）</h2>
+<blockquote>
+<p><strong>NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST</strong></p>
+</blockquote>
+<p>写代码前没写测试？<strong>删掉。重新开始。</strong></p>
+<ul>
+<li>不能保留作"参考"</li>
+<li>不能"边写测试边改"</li>
+<li>不能再看一眼</li>
+<li>删掉就是删掉</li>
+</ul>
+<h3>RED-GREEN-REFACTOR</h3>
+<pre><code>RED      → 写一个失败的最小测试
+verify   → 确认失败的姿势对（不能是别的原因）
+GREEN    → 写最少代码让它过
+verify   → 全绿
+REFACTOR → 清理但保持绿
+NEXT     → 下一个 RED
+</code></pre>
+<hr/>
+<h2>5. 14 个 Skills 清单</h2>
+<p><strong>Testing (1)</strong></p>
+<ul>
+<li>test-driven-development</li>
+</ul>
+<p><strong>Debugging (2)</strong></p>
+<ul>
+<li>systematic-debugging</li>
+<li>verification-before-completion</li>
+</ul>
+<p><strong>Collaboration (8)</strong></p>
+<ul>
+<li>brainstorming</li>
+<li>writing-plans</li>
+<li>executing-plans</li>
+<li>dispatching-parallel-agents</li>
+<li>requesting-code-review</li>
+<li>receiving-code-review</li>
+<li>using-git-worktrees</li>
+<li>finishing-a-development-branch</li>
+<li>subagent-driven-development</li>
+</ul>
+<p><strong>Meta (2)</strong></p>
+<ul>
+<li>writing-skills</li>
+<li>using-superpowers</li>
+</ul>
+<hr/>
+<h2>6. 3 个 Slash Commands</h2>
+<ul>
+<li><code>/superpowers:brainstorm</code></li>
+<li><code>/superpowers:write-plan</code></li>
+<li><code>/superpowers:execute-plan</code></li>
+</ul>
+<hr/>
+<h2>7. 跨 Harness 安装（覆盖最广，7 个）</h2>
+<ol>
+<li>Claude 官方 marketplace：<code>/plugin install superpowers@claude-plugins-official</code></li>
+<li>Superpowers 自有 marketplace：obra/superpowers-marketplace</li>
+<li>Codex CLI / App</li>
+<li>Cursor 插件市场</li>
+<li>OpenCode（fetch URL）</li>
+<li>GitHub Copilot CLI</li>
+<li>Gemini CLI（gemini extensions install）</li>
+</ol>
+<hr/>
+<h2>8. 适合谁</h2>
+<table>
+<thead>
+<tr>
+<th>人群</th>
+<th>评价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>个人/小团队、追求工程纪律</td>
+<td>✅ 完美匹配</td>
+</tr>
+<tr>
+<td>强 TDD 文化的团队</td>
+<td>✅ 完美匹配</td>
+</tr>
+<tr>
+<td>探索性原型开发</td>
+<td>❌ 阶段过重</td>
+</tr>
+<tr>
+<td>写脚本/PPT/报告</td>
+<td>❌ 杀鸡用牛刀</td>
+</tr>
+<tr>
+<td>长任务长会话</td>
+<td>✅ 7 阶段防漂移</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 读者审核场景的借鉴清单</h2>
+<table>
+<thead>
+<tr>
+<th>借鉴</th>
+<th>落地</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>brainstorming Hard-Gate</strong></td>
+<td>任何"修改审核流程/上线新模型"前都强制写设计</td>
+</tr>
+<tr>
+<td><strong>2-5 分钟 task 切片</strong></td>
+<td>24 周方案的每周细化到具体 4 小时颗粒</td>
+</tr>
+<tr>
+<td><strong>subagent-driven-development</strong></td>
+<td>修改建议生成 + 安全检查分两个 subagent，避免污染</td>
+</tr>
+<tr>
+<td><strong>two-stage review</strong></td>
+<td>AI 修改建议先 spec 一致性（保留语义）再代码质量（无新风险）</td>
+</tr>
+<tr>
+<td><strong>TDD 用于审核 prompt</strong></td>
+<td>改 prompt 前先写测试用例集（包含已知失败 case）</td>
+</tr>
+<tr>
+<td><strong>Iron Law 用于规则修改</strong></td>
+<td>改敏感词规则前先写"应被命中"和"不应被命中"的 case</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>10. 与其他 3 个生态项目的关系</h2>
+<ul>
+<li><strong>比 ECC 轻 100 倍</strong>：14 skills vs 130+ skills，纯方法论</li>
+<li><strong>比 OMC 单一</strong>：单 Agent + 严格流程 vs 多 Agent 自由编排</li>
+<li><strong>比 claude-howto 规定性强</strong>：claude-howto 是"你可以这样做"，superpowers 是"你必须这样做"</li>
+</ul>
+<p>详见 <a href="#/wiki-ccecosys-overview-comparison">ccecosys-overview-comparison</a>。</p>
+<hr/>
+<h2>关键要点</h2>
+<p>先对齐需求并写明验收条件，再分步实施与审查。读工作流时，可从 brainstorming 和 test-driven-development 两个技能入手。</p>
+<h2>来源</h2>
+<ul>
+
+<li><p>（198 行）</p>
+</li>
+
+<li><p>14 个 skill SKILL.md 全集</p>
+</li>
+<li><p>早期摘要：（677 行）</p>
+</li>
+<li><p>作者博客：blog.fsck.com/2025/10/09/superpowers/</p>
+</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ccecosys-overview-comparison">ccecosys-overview-comparison</a> | <a href="#/wiki-ccecosys-everything-claude-code">ccecosys-everything-claude-code</a> | <a href="#/wiki-ccecosys-oh-my-claudecode">ccecosys-oh-my-claudecode</a> | <a href="#/wiki-ccecosys-claude-howto">ccecosys-claude-howto</a></li>
+<li><a href="#/wiki-ccbp-overview">ccbp-overview</a> | <a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a></li>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> | <a href="#/wiki-llm-as-judge-and-red-teaming">llm-as-judge-and-red-teaming</a></li>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> | <a href="#/wiki-memory-system-design">memory-system-design</a></li>
+</ul>

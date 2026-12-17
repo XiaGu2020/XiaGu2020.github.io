@@ -1,0 +1,808 @@
+{
+  "id": "wiki-rl-fundamentals",
+  "kind": "wiki",
+  "title": "RL 基础理论：MDP → PPO 完整链路",
+  "group": "05 文本审核模型",
+  "slug": "rl-fundamentals",
+  "desc": "MDP/Q-Learning/DQN/Policy Gradient/Actor-Critic/GAE/PPO伪代码/GRPO原理",
+  "tags": "强化学习 PPO",
+  "links": [
+    "wiki-dpo-grpo-alignment",
+    "wiki-rlhf-engineering",
+    "wiki-rlhf-safety-alignment",
+    "wiki-reasoning-models-and-test-time-compute"
+  ],
+  "order": 338
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<p>强化学习（Reinforcement Learning, RL）是当前大模型训练的核心技术之一。PPO、GRPO、DPO 等算法全部建立在 RL 理论基础之上。本页系统梳理 <strong>MDP → Q-Learning → DQN → Policy Gradient → Actor-Critic → PPO → GRPO</strong> 的完整演进链条，帮助你在理解审核业务中 AI 模型训练的底层逻辑。</p>
+<p><strong>为什么审核工程师需要懂 RL？</strong></p>
+<ul>
+<li>你用的 Qwen3Guard 模型可能经过 <strong>RLHF/DPO</strong> 对齐训练</li>
+<li><strong>GRPO</strong> 已被 DeepSeek、Qwen 等用于模型优化，未来可能用于审核模型</li>
+<li><strong>Reward Model</strong> 的设计直接影响 AI 修改建议的质量</li>
+</ul>
+<blockquote>
+<p>📖 本页内容主要来自 <a href="https://github.com/changyeyu/LLM-RL-Visualized" rel="noopener noreferrer" target="_blank">LLM-RL-Visualized</a> 仓库（余昌叶，《大模型算法：强化学习、微调与对齐》作者），该仓库提供 100+ 专业架构图，本页精选其中最核心的概念。</p>
+</blockquote>
+<hr/>
+<h2>一、RL 是什么？三大范式定位</h2>
+<h3>1.1 三大机器学习范式</h3>
+<pre><code>┌─────────────────────────────────────────────────────┐
+│                   三大机器学习范式                     │
+│                                                     │
+│  ┌──────────┐  ┌──────────┐  ┌──────────────────┐   │
+│  │ 无监督学习 │  │ 监督学习  │  │    强化学习       │   │
+│  │          │  │          │  │                  │   │
+│  │ 输入 X   │  │ 输入 X   │  │ 状态 S           │   │
+│  │ ↓        │  │ 标签 Y   │  │ 动作 A           │   │
+│  │ 聚类/降维 │  │ 分类/回归 │  │ 奖励 R ← 核心区别 │   │
+│  │          │  │          │  │ (延迟/稀疏)      │   │
+│  └──────────┘  └──────────┘  └──────────────────┘   │
+│                                                     │
+│  关键区别：RL 没有"正确答案"标签，只有"好坏"反馈       │
+└─────────────────────────────────────────────────────┘
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">监督学习</th>
+<th style="text-align:left">强化学习</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">数据</td>
+<td style="text-align:left">(输入, 正确答案)</td>
+<td style="text-align:left">(状态, 动作, 奖励)</td>
+</tr>
+<tr>
+<td style="text-align:left">反馈</td>
+<td style="text-align:left">即时、精确</td>
+<td style="text-align:left">延迟、稀疏</td>
+</tr>
+<tr>
+<td style="text-align:left">目标</td>
+<td style="text-align:left">最小化预测误差</td>
+<td style="text-align:left">最大化累积奖励</td>
+</tr>
+<tr>
+<td style="text-align:left">审核映射</td>
+<td style="text-align:left">RoBERTa 分类训练</td>
+<td style="text-align:left">DPO 偏好对齐</td>
+</tr>
+</tbody>
+</table>
+<h3>1.2 RL 发展时间线（与 LLM 相关部分）</h3>
+<pre><code>1950s ──→ 1990s ──→ 2013 ──→ 2016 ──→ 2017 ──→ 2022 ──→ 2024 ──→ 2025
+ │         │        │        │        │        │        │        │
+Sutton   DQN     AlphaGo  A3C    PPO    ChatGPT   o1     DeepSeek-R1
+提出     爆发    围棋     异步   近端   RLHF     RL    GRPO+推理
+RL理论   (DeepMind)(DeepMind)(OpenAI)策略优化 成熟   强化   蒸馏
+</code></pre>
+<p><strong>关键节点</strong>：</p>
+<ul>
+<li><strong>2017</strong>：OpenAI 提出 PPO，成为 RLHF 的标准算法</li>
+<li><strong>2022</strong>：ChatGPT 发布，RLHF 让世界看到 RL 在 LLM 中的威力</li>
+<li><strong>2024</strong>：o1 模型，RL 用于推理能力提升</li>
+<li><strong>2025</strong>：DeepSeek-R1 用 GRPO（无需价值网络）实现更强效果</li>
+</ul>
+<hr/>
+<h2>二、RL 核心概念体系</h2>
+<h3>2.1 RL 基本架构</h3>
+<pre><code>              ┌──────────────────────┐
+              │     Environment      │
+              │    （审核环境）       │
+              │                      │
+   动作 A ──→ │  状态 S  →  奖励 R   │ ──→ 状态 S'
+（模型决策）  │  (章节内容) (审核结果) │   (下一状态)
+              │                      │
+              └──────────↑───────────┘
+                         │
+              ┌──────────┴───────────┐
+              │       Agent          │
+              │   （AI 审核模型）      │
+              │  策略 π(a|s)         │
+              └──────────────────────┘
+</code></pre>
+<p><strong>在审核场景中的映射</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">RL 概念</th>
+<th style="text-align:left">审核含义</th>
+<th style="text-align:left">示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>状态 State</strong></td>
+<td style="text-align:left">当前待审章节的内容 + 上下文</td>
+<td style="text-align:left">"第3章：主角进入神秘山洞..."</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>动作 Action</strong></td>
+<td style="text-align:left">模型的输出决定</td>
+<td style="text-align:left">放出 / 上报 / 屏蔽 / 修改建议</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>奖励 Reward</strong></td>
+<td style="text-align:left">审核结果的反馈信号</td>
+<td style="text-align:left">修改被人工采纳 = +1；漏审 = -10</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>策略 Policy</strong></td>
+<td style="text-align:left">模型的审核决策逻辑</td>
+<td style="text-align:left">Qwen3Guard 的生成策略 π</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>回合 Episode</strong></td>
+<td style="text-align:left">一个章节的完整审核流程</td>
+<td style="text-align:left">从机审 → 人审 → 终审</td>
+</tr>
+</tbody>
+</table>
+<h3>2.2 马尔可夫决策过程（MDP）</h3>
+<p>MDP 是 RL 的数学框架，由五元组 <strong>(S, A, P, R, γ)</strong> 定义：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">符号</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">审核类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>S</strong></td>
+<td style="text-align:left">状态空间</td>
+<td style="text-align:left">所有可能的章节内容</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>A</strong></td>
+<td style="text-align:left">动作空间</td>
+<td style="text-align:left">{放出, 上报, 屏蔽, 修改}</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>P(s'|s,a)</strong></td>
+<td style="text-align:left">状态转移概率</td>
+<td style="text-align:left">执行动作后，章节进入下一状态的概率</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>R(s,a)</strong></td>
+<td style="text-align:left">奖励函数</td>
+<td style="text-align:left">动作的即时反馈分数</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>γ</strong></td>
+<td style="text-align:left">折扣因子</td>
+<td style="text-align:left">未来奖励的衰减系数（通常 0.99）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>马尔可夫性</strong>：下一个状态只依赖于当前状态和动作，与历史无关。</p>
+<blockquote>
+<p>类比：你审核第 100 个章节时，只需要看这个章节的内容，不需要回忆前 99 个章节的具体细节。</p>
+</blockquote>
+<h3>2.3 Return（回报）、Value（价值）、Q值 — 三角关系</h3>
+<p>这是 RL 最容易混淆的三个概念：</p>
+<pre><code>                    时间轴 →
+                    
+t=0       t=1       t=2       t=3       t=4
+ │         │         │         │         │
+ ▼         ▼         ▼         ▼         ▼
+[状态S₀] → [状态S₁] → [状态S₂] → [状态S₃] → [结束]
+  │         │         │         │
+  ▼         ▼         ▼         ▼
+ 奖励r₀    奖励r₁     奖励r₂     奖励r₃
+
+┌─────────────────────────────────────────────┐
+│  Reward（奖励）：即时的                       │
+│  r₂ = +1（这一步得到的反馈）                  │
+│                                             │
+│  Return（回报 G）：未来的累积奖励             │
+│  G₀ = r₀ + γ·r₁ + γ²·r₂ + γ³·r₃            │
+│      = 未来所有奖励的加权和                   │
+│                                             │
+│  Value（价值 V）：Return 的期望               │
+│  V(s) = E[Gₜ | Sₜ = s]                     │
+│      = 平均情况下从这个状态能获得多少总奖励   │
+│                                             │
+│  Q值（动作价值）：                           │
+│  Q(s,a) = E[Gₜ | Sₜ=s, Aₜ=a]              │
+│      = 在状态s采取动作a后，预期获得的回报     │
+└─────────────────────────────────────────────┘
+</code></pre>
+<p><strong>一句话记忆</strong>：</p>
+<ul>
+<li><strong>Reward</strong> = 这一步赚了多少</li>
+<li><strong>Return</strong> = 从这步到结束总共赚多少</li>
+<li><strong>Value</strong> = 平均能赚多少（期望）</li>
+<li><strong>Q值</strong> = 采取某个特定动作后平均能赚多少</li>
+</ul>
+<hr/>
+<h2>三、两大算法家族：基于价值 vs 基于策略</h2>
+<h3>3.1 家族对比</h3>
+<pre><code>┌────────────────────────────────────────────────────────┐
+│                    RL 算法分类                          │
+│                                                        │
+│    ┌─────────────────┐    ┌─────────────────┐         │
+│    │  基于 Value      │    │  基于 Policy     │         │
+│    │                 │    │                 │         │
+│    │ 学习 V(s) 或 Q  │    │ 直接学习策略 π   │         │
+│    │ 间接推导策略     │    │ 参数化策略函数   │         │
+│    │                 │    │                 │         │
+│    │ · Q-Learning    │    │ · Policy Gradient│         │
+│    │ · DQN           │    │ · REINFORCE     │         │
+│    │ · SARSA         │    │ · TRPO          │         │
+│    └────────┬────────┘    └────────┬────────┘         │
+│             │                       │                   │
+│             └───────────┬───────────┘                   │
+│                         ▼                               │
+│              ┌─────────────────────┐                   │
+│              │   Actor-Critic      │                   │
+│              │   （演员-评委）      │                   │
+│              │   结合两者优势       │                   │
+│              │                     │                   │
+│              │ · A2C/A3C          │                   │
+│              │ · PPO ⭐            │                   │
+│              │ · DDPG/TD3         │                   │
+│              │ · GRPO ⭐            │                   │
+│              └─────────────────────┘                   │
+└────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>3.2 为什么 LLM 训练选择了 Policy-Based？</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">特性</th>
+<th style="text-align:left">Value-Based (DQN)</th>
+<th style="text-align:left">Policy-Based (PG/PPO)</th>
+<th style="text-align:left">审核场景适用性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">动作空间</td>
+<td style="text-align:left">适合离散且小的</td>
+<td style="text-align:left">任意（连续/离散/高维）</td>
+<td style="text-align:left">✅ LLM 词表 10万级</td>
+</tr>
+<tr>
+<td style="text-align:left">输出</td>
+<td style="text-align:left">选择最优动作</td>
+<td style="text-align:left">输出概率分布</td>
+<td style="text-align:left">✅ 需要采样多样性</td>
+</tr>
+<tr>
+<td style="text-align:left">稳定性</td>
+<td style="text-align:left">高方差问题少</td>
+<td style="text-align:left">高方差需处理</td>
+<td style="text-align:left">⚠️ 但有 PPO 解决</td>
+</tr>
+<tr>
+<td style="text-align:left">内存</td>
+<td style="text-align:left">需要 Replay Buffer</td>
+<td style="text-align:left">可 On-Policy</td>
+<td style="text-align:left">✅ 不需要存大量历史</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论</strong>：LLM 的动作空间是词表（~10万 Token），高维离散空间 → 必须用 Policy-Based 方法。这就是为什么 ChatGPT 用 PPO 而不是 DQN。</p>
+<hr/>
+<h2>四、Q-Learning 与 DQN（理解 RL 的入门）</h2>
+<h3>4.1 Q-Learning 核心思想</h3>
+<p>Q-Learning 通过不断更新 Q 值表来学习最优策略：</p>
+<pre><code>Q-Learning 更新公式（Bellman Equation）：
+
+Q(s,a) ← Q(s,a) + α [r + γ·max_a' Q(s',a') - Q(s,a)]
+                │                │
+                ▼                ▼
+             即时奖励      下一状态的最大Q值（折扣后）
+             
+             ════════════════
+                 TD 目标
+</code></pre>
+<p><strong>直觉</strong>：用"下一状态的最好情况"来修正"当前估计"。</p>
+<h3>4.2 DQN（Deep Q-Network——用神经网络代替表格）</h3>
+<p>当状态空间太大时，Q 表存不下 → 用神经网络近似 Q 函数：</p>
+<pre><code>┌─────────────────────────────────────────┐
+│              DQN 两种结构               │
+│                                         │
+│  结构一：                    结构二：    │
+│  ┌──────┐                  ┌──────┐    │
+│  │State │                  │State │    │
+│  │+Action│                  │      │    │
+│  └──┬───┘                  └──┬───┘    │
+│     ▼                         ▼        │
+│  ┌──────┐                  ┌──────┐    │
+│  │ Q-Network │              │ Q-Network│  │
+│  └──┬───┘                  └──┬───┘    │
+│     ▼                         ▼        │
+│  ┌──────┐                  ┌──────────┐│
+│  │ Q值   │                  │ 所有Q值   ││
+│  │(单个) │                  │(整个动作空间)│
+│  └──────┘                  └──────────┘│
+└─────────────────────────────────────────┘
+</code></pre>
+<h3>4.3 DQN 的两个经典问题</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">描述</th>
+<th style="text-align:left">解决方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>高估问题</strong></td>
+<td style="text-align:left">max 操作会系统性高估 Q 值</td>
+<td style="text-align:left">Double DQN（分离选择和评估）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>狗追尾巴</strong></td>
+<td style="text-align:left">回归目标依赖自身参数，目标总在变</td>
+<td style="text-align:left">Target Network（固定目标网络）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>审核无关但有助于理解</strong>：DQN 主要用于游戏 AI（Atari），LLM 训练不用它。</p>
+</blockquote>
+<hr/>
+<h2>五、Policy Gradient（策略梯度）—— PPO/GRPO 的根基</h2>
+<h3>5.1 为什么叫"策略梯度"？</h3>
+<pre><code>传统方法（Value-Based）：
+  学 Q(s,a) → 根据 Q 选动作 → 间接得到策略
+
+Policy Gradient：
+  直接学策略 π_θ(a|s) → 参数 θ 决定策略 → 梯度上升优化 θ
+</code></pre>
+<p><strong>核心公式</strong>（策略梯度定理）：</p>
+<pre><code>∇J(θ) = E[∇log π_θ(a|s) · Q^π(s,a)]
+           ↑__________________↑   ↑_______↑
+              策略的梯度方向        这个动作有多好
+            
+           二者相乘 = 好动作增加概率，坏动作降低概率
+</code></pre>
+<h3>5.2 直觉解释</h3>
+<pre><code>假设智能体执行了一个轨迹：
+  状态s₁ → 动作a₁(+ reward) → 状态s₂ → 动a₂(- reward) → 结束
+  
+Policy Gradient 做的事：
+  
+  a₁ 得到了正奖励 → 增加 π(a₁|s₁) 的概率（多做）
+  a₂ 得到了负奖励 → 降低 π(a₂|s₂) 的概率（少做）
+  
+  就像训练小狗：
+    做对了给骨头 → 多做
+    做错了批评    → 少做
+</code></pre>
+<h3>5.3 REINFORCE（最基础的策略梯度算法）</h3>
+<pre><code>算法流程：
+1. 用当前策略 π_θ 采集一条完整轨迹 (s₁,a₁,r₁,s₂,a₂,r₂,...)
+2. 从终点反向计算每步的回报 G_t = r_t + γ·r_{t+1} + ...
+3. 对每一步计算梯度：∇log π_θ(a_t|s_t) · G_t
+4. 累积梯度，更新 θ
+5. 重复
+
+问题：方差极大（一条轨迹的随机性太大）
+解决 → 引入 Baseline（Critic/价值网络）
+</code></pre>
+<hr/>
+<h2>六、Actor-Critic 架构 —— 结合两种方法的优势</h2>
+<h3>6.1 核心思想</h3>
+<pre><code>┌─────────────────────────────────────────┐
+│           Actor-Critic 架构             │
+│                                         │
+│   ┌──────────┐      ┌──────────┐       │
+│   │  Actor   │      │  Critic  │       │
+│   │  (演员)  │      │  (评委)  │       │
+│   │          │      │          │       │
+│   │ 输入：s  │      │ 输入：s  │       │
+│   │ 输出：π  │      │ 输出：V/Q│       │
+│   │ (策略)   │      │ (价值估计)│       │
+│   └────┬─────┘      └────┬─────┘       │
+│        │  动作 a          │ 价值 V      │
+│        │                 │              │
+│        ▼                 ▼              │
+│   ┌─────────────────────────┐          │
+│   │  Advantage = V_actual - V_baseline │
+│   │  (优势 = 实际表现 - 平均水平)      │
+│   └─────────────────────────┘          │
+│              │                          │
+│              ▼                          │
+│     Actor 根据 Advantage 更新策略        │
+│     好于平均 → 加强                     │
+│     差于平均 → 减弱                     │
+└─────────────────────────────────────────┘
+</code></pre>
+<h3>6.2 优势函数（Advantage Function）</h3>
+<p>引入 Baseline（基线）后，用 <strong>A(s,a)</strong> 替代 Q(s,a)：</p>
+<pre><code>A(s,a) = Q(s,a) - V(s)
+
+含义：这个动作比"平均水平"好多少？
+  A &gt; 0 : 动作优于平均 → 增加概率
+  A &lt; 0 : 动作差于平均 → 降低概率
+  A ≈ 0 : 动作一般    → 保持不变
+</code></pre>
+<h3>6.3 GAE（广义优势估计）—— PPO 的核心组件</h3>
+<p>GAE 在偏差-方差之间取得平衡：</p>
+<pre><code class="language-python">def compute_gae(rewards, values, gamma=0.99, lambda_=0.95):
+    """
+    GAE 算法：计算每个时间步的优势估计
+    
+    参数:
+        rewards: 每步奖励 r_t
+        values:  每步状态价值 V(s_t)，形状 (T+1,) 含终态
+        gamma:  折扣因子 γ（未来奖励衰减）
+        lambda_: GAE 平衡参数 λ
+    """
+    T = len(rewards)
+    advantages = np.zeros(T)
+    gae = 0
+    
+    # 反向迭代：从最后一步往前算
+    for t in reversed(range(T)):
+        # TD 残差 δ_t = r_t + γV(s_{t+1}) - V(s_t)
+        delta = rewards[t] + gamma * values[t + 1] - values[t]
+        # GAE 递推: A_t = δ_t + γλA_{t+1}
+        gae = delta + gamma * lambda_ * gae
+        advantages[t] = gae
+    
+    return advantages
+</code></pre>
+<p><strong>λ 参数的作用</strong>：</p>
+<ul>
+<li>λ = 0 → 只用当前 TD 残差（低偏差、高方差）</li>
+<li>λ = 1 → 变成 Monte Carlo（高偏差、低方差）</li>
+<li>λ = 0.95 → 平衡（<strong>PPO 默认值</strong>）</li>
+</ul>
+<hr/>
+<h2>七、PPO（Proximal Policy Optimization）—— RLHF 的标准算法</h2>
+<h3>7.1 PPO 在 RL 算法族中的位置</h3>
+<pre><code>Policy Gradient (REINFORCE)
+    ↓ 加上 Value Baseline
+Actor-Critic (A2C)
+    ↓ 加上置信域约束
+TRPO (Trust Region) — KL 约束太复杂
+    ↓ 简化约束为 clip
+PPO-Clip ⭐ — 简单、稳定、效果好
+    ↓ 去掉 Value 网络
+GRPO ⭐ — DeepSeek 提出，更低资源消耗
+</code></pre>
+<h3>7.2 PPO-Clip 的核心创新</h3>
+<p>PPO 的关键是限制策略更新幅度，防止更新过大导致崩溃：</p>
+<pre><code>L^CLIP(θ) = E[ min( ratio(θ) · A , clip(ratio, 1-ε, 1+ε) · A ) ]
+
+其中:
+  ratio(θ) = π_θ(a|s) / π_θ_old(a|s)   ← 新旧策略概率比
+  ε = 0.2                                  ← 裁剪范围（典型值）
+  A                                        ← 优势函数
+
+图示:
+
+ratio · A │
+         │     ╭──╮
+         │    ╱    ╲
+         │   ╱      ╲________  min 操作取下沿
+         │  ╱  未裁剪区域    ╲
+         │ ╱                  ╲
+  ───────┼─╪──────────────────╪──────→ ratio
+    1-ε  │ │    裁剪区域       │  1+ε
+         │ │   (不鼓励大幅变化)  │
+</code></pre>
+<p><strong>效果</strong>：当新旧策略差异过大时，clip 截断梯度 → 防止破坏性更新。</p>
+<h3>7.3 PPO 训练的完整伪代码</h3>
+<p>以下是在 RLHF 场景下的 PPO 完整训练循环（4 模型协作）：</p>
+<pre><code class="language-python"># ========== PPO 伪代码（RLHF 版）==========
+# 简写: R=rewards, V=values, Adv=advantages, J=objective, P=probability
+
+for iteration in range(num_iterations):
+    
+    # ======== 阶段 1：收集样本 ========
+    prompt_batch, response_old_batch = [], []
+    logP_old_batch, Adv_batch, V_target_batch = [], [], []
+    
+    for _ in range(num_examples):
+        # 策略模型生成回答
+        logP_old, response_old = actor_model(prompt)
+        # 价值模型估计当前价值
+        V_old = critic_model(prompt, response_old)
+        # 奖励模型评分（只取最后一个 token 的奖励）
+        R = reward_model(prompt, response_old)[-1]
+        # 参考模型计算 KL 散度（防止策略偏离太远）
+        logP_ref = ref_model(prompt, response_old)
+        KL = logP_old - logP_ref
+        R_with_KL = R - scale_factor * KL
+        
+        # GAE 计算优势
+        Adv = compute_gae(R_with_KL, V_old, gamma=0.99, lambda_=0.95)
+        V_target = Adv + V_old
+        
+        # 收集样本
+        prompt_batch.append(prompt)
+        response_old_batch.append(response_old)
+        logP_old_batch.append(logP_old)
+        Adv_batch.append(Adv)
+        V_target_batch.append(V_target)
+    
+    # ======== 阶段 2：多轮 PPO 训练 ========
+    for _ in range(ppo_epochs):  # 通常 2-4 轮
+        mini_batches = shuffle_split(
+            (prompt_batch, response_old_batch, 
+             logP_old_batch, Adv_batch, V_target_batch), 
+            mini_batch_size 
+        )
+        
+        for batch in mini_batches:
+            # 新策略前向传播
+            logits, logP_new = actor_model(prompt, response_old)
+            V_new = critic_model(prompt, response_old)
+            
+            # 策略概率比
+            ratios = exp(logP_new - logP_old)
+            
+            # PPO-Clip Loss
+            L_clip = -mean(min(
+                ratios * Adv,
+                clip(ratios, 1 - eps, 1 + eps) * Adv
+            ))
+            
+            # 熵奖励（鼓励探索）
+            S_entropy = mean(compute_entropy(logits))
+            
+            # 价值模型 Loss
+            Loss_V = mean((V_new - V_target) ** 2)
+            
+            # 总 Loss
+            Loss = L_clip + c1 * Loss_V - c2 * S_entropy
+            
+            # 反向传播 + 参数更新
+            backward_update(Loss)
+</code></pre>
+<h3>7.4 PPO 中四种模型的分工</h3>
+<pre><code>┌─────────────────────────────────────────────────────┐
+│              PPO 训练的四模型协作                     │
+│                                                     │
+│  Prompt q                                          │
+│    │                                                │
+│    ▼                                                │
+│  ┌──────────┐                                      │
+│  │ 策略模型   │ ◄─── 训练核心（持续更新参数）          │
+│  │ (Actor)  │     生成回答，接受梯度更新              │
+│  └────┬─────┘                                      │
+│       │ 回答 o                                       │
+│       ├──────────────┬──────────────┐               │
+│       ▼              ▼              ▼               │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐          │
+│  │ 参考模型  │  │ 奖励模型  │  │ 价值模型  │          │
+│  │ (Ref)    │  │ (RM)     │  │ (Critic) │          │
+│  │          │  │          │  │          │          │
+│  │ 冻结     │  │ 冻结     │  │ 持续更新  │          │
+│  │ KL 约束  │  │ 给奖励 R  │  │ 估计 V   │          │
+│  └──────────┘  └──────────┘  └──────────┘          │
+│                                                     │
+│  数据流: o → RM→r + Ref→KL → R' → GAE → A → 更新Actor+Critic │
+└─────────────────────────────────────────────────────┘
+</code></pre>
+<hr/>
+<h2>八、GRPO（Group Relative Policy Optimization）—— DeepSeek 的创新</h2>
+<h3>8.1 GRPO vs PPO：关键差异</h3>
+<pre><code>┌─ PPO ──────────────────────────────────────────────┐
+│                                                     │
+│  问题q → 策略模型 → 回答o                           │
+│                        │                            │
+│           ┌────────────┼────────────┐              │
+│           ▼            ▼            ▼              │
+│       ┌────────┐  ┌────────┐  ┌────────┐          │
+│       │参考模型 │  │奖励模型 │  │价值模型 │          │
+│       │(KL约束) │  │(给奖励) │  │(估价值) │          │
+│       └────────┘  └────────┘  └────────┘          │
+│                                         │           │
+│                                    GAE → A          │
+│                                                     │
+│  缺点：需要额外维护一个价值模型（参数量大）            │
+└─────────────────────────────────────────────────────┘
+
+┌─ GRPO ──────────────────────────────────────────────┐
+│                                                     │
+│  问题q → 策略模型 → 采样G个回答 {o₁,o₂,...,o_G}      │
+│                        │                            │
+│           ┌────────────┼────────────┐              │
+│           ▼            ▼            ▼              │
+│       ┌────────┐  ┌────────┐  ┌────────┐          │
+│       │参考模型 │  │奖励模型 │  │(无!)   │          │
+│       │(KL约束) │  │(给奖励) │  │不要了!  │          │
+│       └────────┘  └────────┘  └────────┘          │
+│                                         │           │
+│                              奖奖相对优势计算 → A    │
+│                              (组内均值作为基线)     │
+│                                                     │
+│  优点：省掉价值模型！显存-30%~50%                    │
+└─────────────────────────────────────────────────────┘
+</code></pre>
+<h3>8.2 GRPO 的核心思想</h3>
+<pre><code>传统 PPO:  A(s,a) = Q(s,a) - V(s)     ← 需要价值模型估计 V
+
+GRPO（原始结果监督）：A_i = (r_i − 组均值) / 组标准差
+
+步骤:
+1. 对于一个问题 q，用策略模型采样 G 个回答 {o₁, ..., o_G}
+2. 奖励模型对每个回答打分 {r₁, ..., r_G}
+3. 计算组内均值: baseline = mean(r₁, ..., r_G)
+4. 用组标准差归一化偏差；教学实现设零标准差时优势为零，也可使用 ε 保护。
+5. 在带裁剪的策略目标中按优势更新，另计与参考策略的 KL 项。只减均值是中心化对照。
+
+直觉: "比同组平均水平好的回答，多生成；差的，少生成"
+</code></pre>
+<h3>8.3 GRPO 对审核业务的潜在意义</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方面</th>
+<th style="text-align:left">影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">资源需求</td>
+<td style="text-align:left">低 30-50% 显存 → 可以用更小的 GPU 微调</td>
+</tr>
+<tr>
+<td style="text-align:left">适用场景</td>
+<td style="text-align:left">有现成的奖励模型时（如审核安全打分模型）</td>
+</tr>
+<tr>
+<td style="text-align:left">与审核关联</td>
+<td style="text-align:left">AI 修改建议可以用 GRPO 优化：采样多个修改版本 → 人工选优 → GRPO 学习偏好</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>九、On-policy vs Off-policy vs Online vs Offline</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">定义</th>
+<th style="text-align:left">代表算法</th>
+<th style="text-align:left">审核应用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>On-policy</strong></td>
+<td style="text-align:left">用当前策略采集的数据训练当前策略</td>
+<td style="text-align:left">REINFORCE, PPO, GRPO</td>
+<td style="text-align:left">✅ RLHF 主流</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Off-policy</strong></td>
+<td style="text-align:left">用旧策略的数据训练新策略</td>
+<td style="text-align:left">Q-Learning, DQN</td>
+<td style="text-align:left">❌ 不适用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Online RL</strong></td>
+<td style="text-align:left">训练时与环境实时交互</td>
+<td style="text-align:left">大部分 RL</td>
+<td style="text-align:left">⚠️ LLM 很少在线交互</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Offline RL</strong></td>
+<td style="text-align:left">只用预收集数据训练，不与环境交互</td>
+<td style="text-align:left">CRR, decision Transformer</td>
+<td style="text-align:left">✅ DPO 本质是 offline</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>DPO 可以理解为 Offline RL</strong>：用预先收集的偏好数据（离线），直接优化策略，不需要在线交互。</p>
+</blockquote>
+<hr/>
+<h2>十、模仿学习（Imitation Learning）与审核</h2>
+<p>虽然 IL 不是主流 LLM 训练方式，但其中的 <strong>行为克隆 (BC)</strong> 思路与审核高度相关：</p>
+<pre><code>行为克隆 (BC):
+  
+  专家数据 (s, a)* → 监督学习 → 策略 π(a|s)
+  
+  审核映射:
+  人工审核记录 (章节, 审核操作) → 训练模型 → 自动审核策略
+  
+  这正是 RoBERTa 审核分类器做的事！
+  
+  区别:
+  BC 通常用于序列决策（如自动驾驶）
+  审核分类是单步决策（一个章节 → 一个标签）
+  所以审核用普通监督学习就够了，不需要完整的 BC 框架
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<h3>从零到 PPO 的学习路径</h3>
+<pre><code>Step 1: 理解 RL 基本元素
+  Agent ↔ Environment, State, Action, Reward, Episode
+  
+Step 2: 掌握 MDP 框架
+  (S, A, P, R, γ), 马尔可夫性, Return/Value/Q 的三角关系
+
+Step 3: 理解 Value-Based 方法
+  Q-Learning Bellman 方程, DQN (了解即可)
+
+Step 4: 掌握 Policy Gradient
+  策略梯度定理, REINFORCE, 高方差问题
+
+Step 5: 理解 Actor-Critic
+  优势函数 A, GAE 算法, bias-variance tradeoff
+
+Step 6: 掌握 PPO
+  PPO-Clip, 四模型协作, 完整训练循环
+
+Step 7: 了解 GRPO
+  群体相对优势, 省掉价值模型
+
+Step 8: 映射到审核业务
+  RLHF → 审核对齐, DPO → 修改建议优化
+</code></pre>
+<h3>各算法在知识库中的位置</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">算法</th>
+<th style="text-align:left">KB 页面</th>
+<th style="text-align:left">审核用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Q-Learning / DQN</td>
+<td style="text-align:left">本页</td>
+<td style="text-align:left">了解即可，不直接使用</td>
+</tr>
+<tr>
+<td style="text-align:left">Policy Gradient</td>
+<td style="text-align:left">本页</td>
+<td style="text-align:left">PPO/GRPO 的理论基础</td>
+</tr>
+<tr>
+<td style="text-align:left">Actor-Critic / GAE</td>
+<td style="text-align:left">本页</td>
+<td style="text-align:left">PPO 的核心组件</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>PPO</strong></td>
+<td style="text-align:left">本页 + <a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a></td>
+<td style="text-align:left">RLHF 标准训练算法</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>GRPO</strong></td>
+<td style="text-align:left">本页 + <a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a></td>
+<td style="text-align:left">DeepSeek 用，低资源替代</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DPO</strong></td>
+<td style="text-align:left"><a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a></td>
+<td style="text-align:left">你最可能用的偏好优化方法</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>来源</h2>
+<ul>
+
+<li><p>来源：<code>raw/LLM-RL-Visualized</code>（GitHub: changyeyu/LLM-RL-Visualized）</p>
+</li>
+<li><p>配套书籍：《大模型算法：强化学习、微调与对齐》（豆瓣 9.4 分）</p>
+</li>
+<li><p>图片引用：仓库 Part 6（RL 基础）+ Part 7（策略优化）+ Part 8（RLHF）</p>
+</li>
+<li><p>详细文字解说见仓库 <code>src/references.md</code></p>
+</li>
+</ul>
+<h2>相关概念</h2>
+<p><a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a> · <a href="#/wiki-rlhf-engineering">rlhf-engineering</a> · <a href="#/wiki-rlhf-safety-alignment">rlhf-safety-alignment</a> · <a href="#/wiki-reasoning-models-and-test-time-compute">reasoning-models-and-test-time-compute</a></p>

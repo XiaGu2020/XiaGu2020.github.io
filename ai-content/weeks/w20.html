@@ -1,0 +1,25 @@
+{
+  "id": "w20",
+  "kind": "week",
+  "title": "平均分提高后的一次暂停",
+  "group": "系统与答辩",
+  "num": "W20",
+  "desc": "05.14 – 05.20　评测、灰度与故障复盘",
+  "links": [
+    "b3-55",
+    "b3-56",
+    "wiki-audit-ab-testing",
+    "wiki-audit-monitoring-alerting",
+    "lab-a05",
+    "b1-01"
+  ],
+  "order": 259
+}
+---
+<div class="eyebrow">评测、灰度与故障复盘</div><div class="story"><p>新馆一百对试题答对了九十五对，旧馆只答对九十三对。庆功的旗已经做好，小满却把它卷了起来。新馆多答对的那两对，从来就没有让人担心过。</p><p>她从账上分出一摞专门检验新规的信。新馆在这摞信上退步了。大家第一次发现，决定要不要换新馆的那条线，应该在揭榜前画好。</p></div><div class="concept"><h3><i>01</i>怎样冻结评测集？</h3><p>冻结输入快照、标签、规则版本、抽样层和计分脚本。开发时用于改提示的样本另放。建立黄金集时保留裁决依据与分歧；遇到变更先判断应当重标哪些样本，再做新旧比较。</p></div><div class="concept"><h3><i>02</i>模型判分可以替谁工作？</h3><p>先用人工双评样本校准评分标准。交换答案顺序、隐藏模型名、单列长短答案差异。自动判分适合扩大覆盖，关键分歧回到证据和人工复核。评分器版本也写入记录。</p></div><div class="concept"><h3><i>03</i>影子评测与灰度的证据怎样区分？</h3><p>同一请求只让旧版真正执行，新版旁路记录，适合比较建议差异。真实灰度需要事先定义分流单位、时间窗和失败条件。不要用不同日期的自然流量直接冒充随机对照。</p></div><div class="concept"><h3><i>04</i>如何回放事故？</h3><p>用请求 ID 串起输入摘要、有效规则、召回片段、模型版本、动作与人工终态。先寻找最早分歧，再有控制地恢复某一个环节。保存失败用例并加入回归，不能只留下事故截图。</p></div><div class="calc" id="calc20"><div class="eyebrow">跟着算一遍</div><h4>旧版应变 8/10、保持 85/90，总体 93/100。新版应变 6/10、保持 89/90，总体 95/100</h4><p>总体提高 2 个百分点，应变组却下降 20 个百分点。若事先约定应变组不能退化，则暂停。这个示例没有证明统计显著性，也没有说明线上真实收益。</p></div><details class="qa"><summary><small>反例</small><span>新旧各有一百对，只有总数，能重建每对是从对变错还是从错变对吗？</span></summary><p>不能。需要按同一配对标识连接逐条结果。做不确定性分析时，还要考虑同一本书的章节相关性。</p></details><div class="labbox" id="lab20"><div class="eyebrow">动手练习　/　W20</div><h4>分组报告、发布条件和复盘单</h4><p>把发布条件写在第一页，复用第 10 周评测报告。输出总体、应变、应保持、未完成和人工工作量五栏，再作出一项有依据的决定。</p><p><b>选做</b>　按作品重采样比较配对差值。若样本不足，列出需要新增的样本类型和依据，避免写下虚假的精确结论。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W20.py　/　标准库 · 离线</b><pre><code>old = (8, 85)
+new = (6, 89)
+print("总体变化", sum(new)-sum(old), "个百分点")
+print("应变变化", (new[0]-old[0])*100/10, "个百分点")
+print("暂停" if new[0] &lt; old[0] else "继续核对其他条件")</code></pre><div class="result"><b>样例输出</b><pre>总体变化 2 个百分点
+应变变化 -20.0 个百分点
+暂停</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol5-ch4"><summary><small>评测流水线</small><span>怎样检查黄金集本身是否已经失效？</span></summary><p>抽取规则变化涉及的样本再裁决，保留原标签和新标签。单独记录条件变化导致的标签漂移，避免把它全算作模型退化。</p></details><details class="qa sideq" id="vol5-ch5"><summary><small>灰度回退</small><span>为什么同一部作品最好稳定分到同一试验组？</span></summary><p>相邻章节会共享作者、读者、记忆或人工处理经验。跨组会互相影响。按作品分流时也要按相应单位估计误差，并核对每组实际样本量。</p></details><details class="qa sideq" id="vol5-ch6"><summary><small>故障复盘</small><span>回放结果与事故现场不同，下一步该做什么？</span></summary><p>比对现场与回放的输入摘要、分词、提示、检索快照、模型版本和采样设置。若关键依赖已经丢失，明确写下未能复现，不能根据当前成功推断当时无故障。</p></details><details class="qa sideq" id="vol5-sup-judge"><summary><small>评测偏差</small><span>对调两个回答的位置后，评分器换了选择，怎么记？</span></summary><p>先把位置还原到回答身份，分开统计稳定偏好、翻转和平局。抽查分歧样本，核对长度、格式和参考依据的影响，再决定该自动指标能否用于筛选。</p></details><div class="heading" id="test20"><h3>周四验收</h3></div><p style="padding-bottom:13px">固定数据、窗口和分母，发现应变组退化时能给出暂停依据。</p><details class="qa defense"><summary><small>答辩 1</small><span>旧系统已经把工单真正发出，新系统影子运行该如何核对？</span></summary><p>新系统仅记录意图和模拟终态，禁止重复发单。实单数看旧系统回执，模型建议差异另报。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>上线后只监控平均正确率有什么风险？</span></summary><p>输入结构可能变化，小组退化被大流量稳定组掩盖。配套看分组样本量、缺失率、人工积压和尾延迟。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-55">55 综合评测</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-56">56 评测泄漏</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-audit-ab-testing">审核 A/B 实验 ↗</a>　·　<a href="#/wiki-audit-monitoring-alerting">审核系统监控与告警 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-a05">A05 抽样与统计推断 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2306.05685" rel="noopener noreferrer" target="_blank">MT-Bench · 模型判分 ↗</a>　·　<a href="https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall" rel="noopener noreferrer" target="_blank">Google · 分类指标与分母 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W20</div><h4 style="margin:.6em 0">发布与暂停条件</h4><details class="qa"><summary>总体改善而关键组下降，应该先报哪一项？</summary><p>同时给出两组分子与分母。关键组若命中预定暂停条件，先暂停，再讨论不确定性和下一轮实验。</p></details><p>第 21 周把恢复条件交给未参加实验的人。</p><p class="read"><a href="#/b1-01/read-01">第一季 01　雨夜里，谁在回信 ↗</a>　<a href="#/b3-55">译馆 55　知识、真实性和综合评测 ↗</a></p></div>

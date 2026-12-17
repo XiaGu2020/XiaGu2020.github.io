@@ -1,0 +1,223 @@
+{
+  "id": "wiki-embedding-and-encoding",
+  "kind": "wiki",
+  "title": "词嵌入与位置编码",
+  "group": "03 模型原理",
+  "slug": "embedding-and-encoding",
+  "desc": "Token→向量映射、RoPE 旋转位置编码、语义空间",
+  "tags": "Embedding 位置编码 Word2Vec RoPE 向量 语义空间",
+  "links": [
+    "wiki-attention-mechanism",
+    "wiki-llm-fundamentals",
+    "wiki-tokenizer-and-vocab",
+    "wiki-transformer-architecture",
+    "wiki-ann-algorithms"
+  ],
+  "order": 290
+}
+---
+<h2>概述</h2>
+<p>词嵌入（Embedding）把离散的文字变成连续的数字向量，让模型能做数学运算。位置编码（Position Encoding）给向量附加顺序信息，让模型知道"谁在前谁在后"。两者合在一起构成 Transformer 的输入层——<strong>模型看到的不是文字，而是一堆高维数字向量</strong>。</p>
+<h2>词嵌入：把文字变成数字</h2>
+<h3>为什么需要嵌入</h3>
+<pre><code>模型只会做数学运算，不认识"审核"两个字。
+需要把每个 token 映射到一个数字向量：
+
+"审核" → [0.23, -0.45, 0.12, ..., 0.78]   (768 维向量)
+"安全" → [0.21, -0.42, 0.15, ..., 0.75]   ← 语义相近，向量也接近
+"暴力" → [-0.56, 0.78, -0.33, ..., 0.12]  ← 语义不同，向量距离远
+</code></pre>
+<h3>嵌入的维度</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">嵌入维度(d_model)</th>
+<th style="text-align:left">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Word2Vec</td>
+<td style="text-align:left">100-300</td>
+<td style="text-align:left">每个词用 100-300 个数字表示</td>
+</tr>
+<tr>
+<td style="text-align:left">BERT-base / RoBERTa</td>
+<td style="text-align:left"><strong>768</strong></td>
+<td style="text-align:left">审核短文本快筛</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-4B</td>
+<td style="text-align:left"><strong>2560</strong></td>
+<td style="text-align:left">更高维 = 更丰富的语义表达</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left"><strong>4096</strong></td>
+<td style="text-align:left">维度越高，模型理解力越强</td>
+</tr>
+</tbody>
+</table>
+<h3>Embedding 层的本质</h3>
+<pre><code class="language-python">import torch.nn as nn
+
+# Embedding 就是一个查找表（lookup table）
+vocab_size = 150000   # 词表大小（Qwen3 约 15 万 token）
+d_model = 768         # 嵌入维度
+
+embedding = nn.Embedding(vocab_size, d_model)
+# 内部存储：一个 [150000 × 768] 的权重矩阵
+# 每行对应一个 token 的向量表示
+
+# 查找过程
+token_id = 42         # "审核"对应的 ID
+vector = embedding(torch.tensor([token_id]))
+# vector.shape = [1, 768]  ← "审核"的 768 维向量
+</code></pre>
+<p><strong>关键理解</strong>：Embedding 层的权重在预训练时学习到——语义相近的词自动聚集在向量空间的相近位置。这就是为什么预训练模型"懂语义"。</p>
+<h3>语义空间的直觉</h3>
+<pre><code>向量空间中的语义关系：
+
+           暴力 ●
+          /
+    色情 ●        
+                    ● 安全
+                   /
+             审核 ●───● 合规
+                    \
+                     ● 正常
+
+向量运算也有语义：
+  "国王" - "男" + "女" ≈ "女王"
+  "审核" + "自动" ≈ "机审"
+
+余弦相似度：
+  cos("审核", "合规") ≈ 0.85  ← 相关
+  cos("审核", "美食") ≈ 0.12  ← 不相关
+</code></pre>
+<h2>位置编码：告诉模型顺序</h2>
+<h3>为什么需要位置编码</h3>
+<p>Attention 机制本身<strong>不感知顺序</strong>：</p>
+<pre><code>"猫 吃 鱼" → Attention 看到 {猫, 吃, 鱼}（集合，无顺序）
+"鱼 吃 猫" → Attention 看到 {鱼, 吃, 猫}（同一个集合！）
+
+没有位置编码，模型认为这两句话一样 → 灾难性错误
+</code></pre>
+<h3>位置编码方式对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方式</th>
+<th style="text-align:left">代表模型</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">优缺点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>正弦/余弦</strong></td>
+<td style="text-align:left">原版 Transformer</td>
+<td style="text-align:left">sin/cos 函数生成固定位置信号</td>
+<td style="text-align:left">✅ 不用训练；❌ 外推能力有限</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>可学习位置</strong></td>
+<td style="text-align:left">BERT, GPT-2</td>
+<td style="text-align:left">每个位置学一个向量</td>
+<td style="text-align:left">✅ 效果好；❌ 有最大长度限制(512)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>RoPE</strong></td>
+<td style="text-align:left"><strong>Qwen3, LLaMA</strong></td>
+<td style="text-align:left">旋转位置编码</td>
+<td style="text-align:left">✅ <strong>2026 主流</strong>，支持长文本外推</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ALiBi</strong></td>
+<td style="text-align:left">BLOOM</td>
+<td style="text-align:left">线性偏置</td>
+<td style="text-align:left">✅ 简单高效；❌ 不如 RoPE 通用</td>
+</tr>
+</tbody>
+</table>
+<h3>RoPE 直觉理解</h3>
+<pre><code>RoPE = Rotary Position Embedding（旋转位置编码）
+
+核心思想：不直接加位置信号，而是用旋转角度编码位置
+
+位置 1 的向量：旋转 θ 度
+位置 2 的向量：旋转 2θ 度
+位置 n 的向量：旋转 nθ 度
+
+好处：
+1. 相对位置天然体现在旋转角度差中
+2. 可以外推到训练时没见过的长度（32K → 128K）
+3. 不增加额外参数
+</code></pre>
+<h2>完整输入流程</h2>
+<pre><code>原始文本："内容审核很重要"
+    │
+    ▼ Tokenizer 分词
+Token IDs: [2345, 8901, 4567, 3210, 7654]
+    │
+    ▼ Token Embedding（查找表）
+Token 向量: [[0.23, ...], [0.45, ...], [0.12, ...], [0.67, ...], [0.89, ...]]
+    │         每个 token 一行 768 维向量
+    ▼ + Position Encoding（RoPE 旋转）
+Input 向量: [[0.31, ...], [0.52, ...], [0.18, ...], [0.73, ...], [0.95, ...]]
+    │         融合了语义 + 位置信息
+    ▼ 送入 Transformer 的第一层 Attention
+</code></pre>
+<h2>审核场景的嵌入应用</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">应用</th>
+<th style="text-align:left">技术</th>
+<th style="text-align:left">作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">RoBERTa 输入层</td>
+<td style="text-align:left">可学习位置 + Token Embedding</td>
+<td style="text-align:left">把审核文本变成模型可处理的向量</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3 输入层</td>
+<td style="text-align:left">RoPE + Token Embedding</td>
+<td style="text-align:left">支持 32K 长上下文审核</td>
+</tr>
+<tr>
+<td style="text-align:left">相似文本检索</td>
+<td style="text-align:left">Embedding 向量余弦相似度</td>
+<td style="text-align:left">找历史相似案例辅助审核</td>
+</tr>
+<tr>
+<td style="text-align:left">文本聚类</td>
+<td style="text-align:left">Embedding 向量 K-Means</td>
+<td style="text-align:left">把相似违规内容归类批量处理</td>
+</tr>
+<tr>
+<td style="text-align:left">缓存去重</td>
+<td style="text-align:left">Embedding 向量哈希</td>
+<td style="text-align:left">避免对相似文本重复调用 AI</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Embedding 是模型的"眼睛"</strong>——把文字翻译成模型能理解的数字</li>
+<li><strong>维度越高表达力越强</strong>——768(BERT) &lt; 2560(4B) &lt; 4096(8B)，但计算成本也越高</li>
+<li><strong>RoPE 是 2026 年位置编码标准</strong>——支持长文本外推，Qwen3/LLaMA 都用</li>
+<li><strong>语义相近的词，向量也相近</strong>——这是预训练学到的核心能力</li>
+<li><strong>Embedding 层不需要你训练</strong>——它在预训练阶段就学好了，微调时通常冻结</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-transformer-architecture">transformer-architecture</a> — Embedding 是 Transformer 的输入层</li>
+<li><a href="#/wiki-tokenizer-and-vocab">tokenizer-and-vocab</a> — 文字先分词再查 Embedding</li>
+<li><a href="#/wiki-attention-mechanism">attention-mechanism</a> — Embedding 后的向量送入 Attention 计算</li>
+<li><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> — Embedding 在大模型中的整体定位</li>
+</ul>

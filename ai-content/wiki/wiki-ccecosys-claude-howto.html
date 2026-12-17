@@ -1,0 +1,424 @@
+{
+  "id": "wiki-ccecosys-claude-howto",
+  "kind": "wiki",
+  "title": "claude-howto 视觉化学习地图",
+  "group": "B Claude Code 工程案例",
+  "slug": "ccecosys-claude-howto",
+  "desc": "10 模块 ~13 小时学完、1 小时快速设置、特性×用例组合表",
+  "tags": "Claude-Code 教程 学习路径 claude-howto 入门",
+  "links": [
+    "wiki-ccecosys-everything-claude-code",
+    "wiki-ccecosys-superpowers",
+    "wiki-ccecosys-oh-my-claudecode",
+    "wiki-ccecosys-overview-comparison",
+    "wiki-ai-learning-roadmap",
+    "wiki-claude-code-overview",
+    "wiki-claude-code-best-practices",
+    "wiki-memory-system-design",
+    "wiki-ccbp-overview"
+  ],
+  "order": 451
+}
+---
+<h2>概述</h2>
+<p><strong>claude-howto</strong> 由 JaipuriaAI 维护，25K+ stars，定位是"由浅入深的 Claude Code 视觉化教程"。<strong>10 个数字编号目录、~13 小时学完</strong>，每个模块含 Mermaid 图 + 可复制粘贴模板 + 真实场景示例。它填的是官方文档"碎片化、缺学习路径"的坑。在 4 个 Claude Code 生态项目中，它是<strong>唯一的纯教学项目</strong>，是入门门户；其他 3 个（ECC / superpowers / OMC）是已会用之后的进阶选择。</p>
+<hr/>
+<h2>1. 与官方文档的差异</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>官方文档</th>
+<th>claude-howto</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>形式</td>
+<td>参考文档</td>
+<td>视觉化教程 + Mermaid 图</td>
+</tr>
+<tr>
+<td>深度</td>
+<td>功能描述</td>
+<td>底层原理</td>
+</tr>
+<tr>
+<td>示例</td>
+<td>基础片段</td>
+<td>生产级模板</td>
+</tr>
+<tr>
+<td>结构</td>
+<td>按功能</td>
+<td>由浅入深的学习路径</td>
+</tr>
+<tr>
+<td>引导</td>
+<td>自学</td>
+<td>含时间预估的路线图</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 10 模块路线图</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:center">顺序</th>
+<th>模块</th>
+<th style="text-align:center">难度</th>
+<th style="text-align:center">时间</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:center">1</td>
+<td><strong>slash-commands</strong></td>
+<td style="text-align:center">⭐ 入门</td>
+<td style="text-align:center">30 min</td>
+<td>用户触发的快捷指令</td>
+</tr>
+<tr>
+<td style="text-align:center">2</td>
+<td><strong>memory</strong></td>
+<td style="text-align:center">⭐⭐ 入门+</td>
+<td style="text-align:center">45 min</td>
+<td>跨会话持久化上下文</td>
+</tr>
+<tr>
+<td style="text-align:center">3</td>
+<td><strong>skills</strong></td>
+<td style="text-align:center">⭐⭐ 中级</td>
+<td style="text-align:center">1 hr</td>
+<td>自动调用的可复用能力</td>
+</tr>
+<tr>
+<td style="text-align:center">4</td>
+<td><strong>subagents</strong></td>
+<td style="text-align:center">⭐⭐⭐ 中级+</td>
+<td style="text-align:center">1.5 hr</td>
+<td>任务委派/隔离上下文</td>
+</tr>
+<tr>
+<td style="text-align:center">5</td>
+<td><strong>mcp</strong></td>
+<td style="text-align:center">⭐⭐⭐ 中级+</td>
+<td style="text-align:center">1 hr</td>
+<td>外部工具/实时数据</td>
+</tr>
+<tr>
+<td style="text-align:center">6</td>
+<td><strong>hooks</strong></td>
+<td style="text-align:center">⭐⭐ 中级</td>
+<td style="text-align:center">1 hr</td>
+<td>事件触发的自动化</td>
+</tr>
+<tr>
+<td style="text-align:center">7</td>
+<td><strong>plugins</strong></td>
+<td style="text-align:center">⭐⭐⭐⭐ 高级</td>
+<td style="text-align:center">2 hr</td>
+<td>一键打包多种特性</td>
+</tr>
+<tr>
+<td style="text-align:center">8</td>
+<td><strong>checkpoints</strong></td>
+<td style="text-align:center">⭐⭐ 中级</td>
+<td style="text-align:center">45 min</td>
+<td>会话快照 + 回滚</td>
+</tr>
+<tr>
+<td style="text-align:center">9</td>
+<td><strong>advanced</strong></td>
+<td style="text-align:center">⭐⭐⭐⭐⭐ 高级</td>
+<td style="text-align:center">2-3 hr</td>
+<td>Plan/Thinking/Background</td>
+</tr>
+<tr>
+<td style="text-align:center">10</td>
+<td><strong>cli</strong></td>
+<td style="text-align:center">⭐⭐ 入门+</td>
+<td style="text-align:center">1 hr</td>
+<td>命令行参考</td>
+</tr>
+</tbody>
+</table>
+<p><strong>总时长</strong>：~11-13 小时</p>
+<hr/>
+<h2>3. 1 小时快速设置法</h2>
+<pre><code class="language-bash"># 1) Slash commands (15 min)
+cp 01-slash-commands/*.md .claude/commands/
+
+# 2) Project memory (15 min)
+cp 02-memory/project-CLAUDE.md ./CLAUDE.md
+
+# 3) 安装一个 Skill (15 min)
+cp -r 03-skills/code-review ~/.claude/skills/
+
+# 4) 组合使用看协同效应 (15 min)
+</code></pre>
+<hr/>
+<h2>4. 周末完整学法</h2>
+<ul>
+<li><strong>Day 1</strong>：Slash Commands + Memory + Skills + Hooks</li>
+<li><strong>Day 2</strong>：Subagents + MCP + Plugins</li>
+<li><strong>结果</strong>：Claude Code Power User</li>
+</ul>
+<hr/>
+<h2>5. 特性对比矩阵（最高价值的一张表）</h2>
+<table>
+<thead>
+<tr>
+<th>特性</th>
+<th>触发</th>
+<th>持久</th>
+<th>最佳用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Slash Commands</strong></td>
+<td>手动 (/cmd)</td>
+<td>仅会话</td>
+<td>快捷指令</td>
+</tr>
+<tr>
+<td><strong>Memory</strong></td>
+<td>自动加载</td>
+<td>跨会话</td>
+<td>长期学习</td>
+</tr>
+<tr>
+<td><strong>Skills</strong></td>
+<td>自动触发</td>
+<td>文件系统</td>
+<td>自动化工作流</td>
+</tr>
+<tr>
+<td><strong>Subagents</strong></td>
+<td>自动委派</td>
+<td>隔离上下文</td>
+<td>任务分发</td>
+</tr>
+<tr>
+<td><strong>MCP</strong></td>
+<td>自动查询</td>
+<td>实时</td>
+<td>实时数据</td>
+</tr>
+<tr>
+<td><strong>Hooks</strong></td>
+<td>事件触发</td>
+<td>配置</td>
+<td>自动化/校验</td>
+</tr>
+<tr>
+<td><strong>Plugins</strong></td>
+<td>一条命令</td>
+<td>全特性</td>
+<td>完整方案</td>
+</tr>
+<tr>
+<td><strong>Checkpoints</strong></td>
+<td>手动/自动</td>
+<td>会话级</td>
+<td>安全试验</td>
+</tr>
+<tr>
+<td><strong>Planning</strong></td>
+<td>手动/自动</td>
+<td>计划阶段</td>
+<td>复杂实现</td>
+</tr>
+<tr>
+<td><strong>Background</strong></td>
+<td>手动</td>
+<td>任务时长</td>
+<td>长任务</td>
+</tr>
+<tr>
+<td><strong>CLI</strong></td>
+<td>终端</td>
+<td>会话/脚本</td>
+<td>自动化脚本</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>6. 用例 → 特性组合表</h2>
+<table>
+<thead>
+<tr>
+<th>用例</th>
+<th>推荐组合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>团队上手</td>
+<td>Memory + Slash + Plugins</td>
+</tr>
+<tr>
+<td><strong>代码质量</strong></td>
+<td><strong>Subagents + Skills + Memory + Hooks</strong></td>
+</tr>
+<tr>
+<td>文档生成</td>
+<td>Skills + Subagents + Plugins</td>
+</tr>
+<tr>
+<td>DevOps</td>
+<td>Plugins + MCP + Hooks + Background</td>
+</tr>
+<tr>
+<td><strong>安全评审</strong></td>
+<td><strong>Subagents + Skills + Hooks（read-only）</strong></td>
+</tr>
+<tr>
+<td>API 集成</td>
+<td>MCP + Memory</td>
+</tr>
+<tr>
+<td>快速任务</td>
+<td>Slash Commands</td>
+</tr>
+<tr>
+<td>复杂项目</td>
+<td>All + Planning</td>
+</tr>
+<tr>
+<td><strong>重构</strong></td>
+<td><strong>Checkpoints + Planning + Hooks</strong></td>
+</tr>
+<tr>
+<td>学习/试验</td>
+<td>Checkpoints + Extended Thinking + Permission</td>
+</tr>
+<tr>
+<td><strong>CI/CD</strong></td>
+<td><strong>CLI + Hooks + Background</strong></td>
+</tr>
+<tr>
+<td>性能优化</td>
+<td>Planning + Checkpoints + Background</td>
+</tr>
+<tr>
+<td>脚本自动化</td>
+<td>CLI + Hooks + MCP</td>
+</tr>
+<tr>
+<td>批处理</td>
+<td>CLI + Background</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. 自评机制（值得抄）</h2>
+<ul>
+<li><code>/self-assessment</code> — 在 Claude Code 内运行，根据已掌握程度生成个性化路线</li>
+<li><code>/lesson-quiz</code> — 单模块自测</li>
+</ul>
+<blockquote>
+<p>审核业务可借鉴：新审核员入职时跑个 <code>/audit-self-assessment</code>，自动出"应该重点学敏感词体系/AI 路由/RAG 哪一块"的个性化路径。</p>
+</blockquote>
+<hr/>
+<h2>8. 重要附加文件</h2>
+<ul>
+<li>INDEX.md（732 行，全索引）</li>
+<li>LEARNING-ROADMAP.md（详细里程碑 + 练习）</li>
+<li>QUICK_REFERENCE.md（快速参考）</li>
+<li>claude_concepts_guide.md（概念指南）</li>
+<li>clean-code-rules.md（规则示例）</li>
+<li>slides/（演示稿）</li>
+</ul>
+<hr/>
+<h2>9. 适合谁</h2>
+<table>
+<thead>
+<tr>
+<th>人群</th>
+<th>评价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 基础刚装 Claude Code</td>
+<td>✅ 必读</td>
+</tr>
+<tr>
+<td>用了一段时间但散乱</td>
+<td>✅ 重新梳理</td>
+</tr>
+<tr>
+<td>团队培训</td>
+<td>✅ 直接发链接</td>
+</tr>
+<tr>
+<td>已经熟练用户</td>
+<td>❌ 看 ECC/OMC/superpowers</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>10. 读者审核场景的借鉴清单</h2>
+<table>
+<thead>
+<tr>
+<th>借鉴</th>
+<th>落地</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>10 模块学习地图思路</strong></td>
+<td>给新审核工程师做"审核能力 10 模块路线"</td>
+</tr>
+<tr>
+<td><strong>特性 × 用例组合表</strong></td>
+<td>给审核业务也做"模型 × 场景"组合表</td>
+</tr>
+<tr>
+<td><strong><code>/self-assessment</code></strong></td>
+<td>内部审核工具加自评，推荐个性化学习路径</td>
+</tr>
+<tr>
+<td><strong>15 分钟最小化</strong></td>
+<td>入门级审核工程师 1 小时 = 词库 + 简单分类 + RoBERTa 部署</td>
+</tr>
+<tr>
+<td><strong>Mermaid 可视化</strong></td>
+<td>审核流程图、状态机文档全部 Mermaid 化</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>11. 与其他 3 个生态项目的关系</h2>
+<ul>
+<li><strong>claude-howto 是入口</strong>，其他三个是后续选择</li>
+<li>学完 claude-howto 之后：<ul>
+<li>想要工程纪律 → 上 <a href="#/wiki-ccecosys-superpowers">ccecosys-superpowers</a></li>
+<li>想要多 Agent 编排 → 上 <a href="#/wiki-ccecosys-oh-my-claudecode">ccecosys-oh-my-claudecode</a></li>
+<li>想要工业级全家桶 → 上 <a href="#/wiki-ccecosys-everything-claude-code">ccecosys-everything-claude-code</a></li>
+</ul>
+</li>
+</ul>
+<p>详见 <a href="#/wiki-ccecosys-overview-comparison">ccecosys-overview-comparison</a>。</p>
+<hr/>
+<h2>关键要点</h2>
+<p>这套教程按任务组织。先选一个用例，再用对应的配置示例验证该特性。</p>
+<h2>来源</h2>
+<ul>
+
+<li>（901 行）</li>
+<li>（732 行）</li>
+<li>raw/claude-howto-jaipuria/LEARNING-ROADMAP.md</li>
+<li>10 个模块目录的全部模板</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ccecosys-overview-comparison">ccecosys-overview-comparison</a> | <a href="#/wiki-ccecosys-everything-claude-code">ccecosys-everything-claude-code</a> | <a href="#/wiki-ccecosys-superpowers">ccecosys-superpowers</a> | <a href="#/wiki-ccecosys-oh-my-claudecode">ccecosys-oh-my-claudecode</a></li>
+<li><a href="#/wiki-ai-learning-roadmap">ai-learning-roadmap</a> | <a href="#/wiki-claude-code-overview">claude-code-overview</a> | <a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a></li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> | <a href="#/wiki-ccbp-overview">ccbp-overview</a></li>
+</ul>

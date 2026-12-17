@@ -1,0 +1,38 @@
+{
+  "id": "w05",
+  "kind": "week",
+  "title": "只会背答案的学徒",
+  "group": "模型与训练",
+  "num": "W05",
+  "desc": "01.29 – 02.04　反向传播、训练目标与泛化",
+  "links": [
+    "b3-16",
+    "b3-17",
+    "b3-18",
+    "b3-21",
+    "wiki-backpropagation-and-gradient",
+    "wiki-transformer-architecture",
+    "lab-a04",
+    "lab-c01",
+    "lab-c04",
+    "lab-e01",
+    "lab-e02",
+    "b1-02",
+    "b3-05"
+  ],
+  "order": 244
+}
+---
+<div class="eyebrow">反向传播、训练目标与泛化</div><div class="story"><p>学徒把一页带红笔批注的卷子背到一字不差。小满把店名换掉，错误全回来了。师父问他：“你学会了哪一笔该改，还是只记得这张纸？”</p><p>他们从一串复杂的账里挑出一根可调的刻度。先往左拨一点，再往右拨一点。如果损失的变化与纸上推导相反，先校秤，再谈多读几本书。</p></div><div class="concept"><h3><i>01</i>误差怎样传回参数？</h3><p>一个线性层计算 z＝wx＋b，非线性产生隐藏表示。损失对某个参数的导数等于所有依赖路径贡献之和。计算图里重复使用同一参数时，要把各路径的梯度相加。漏掉一条路径，程序仍可能运行。</p></div><div class="concept"><h3><i>02</i>Transformer 层怎样串起来？</h3><p>以一种常见的前置归一化写法为例，先令 U＝X＋Attention(Norm(X))，再令 Y＝U＋FFN(Norm(U))。注意力混合位置，前馈网络逐位置变换特征，残差提供直达路径。原始论文采用另一种归一化顺序，复现要注明版本。</p></div><div class="concept"><h3><i>03</i>训练目标决定模型看什么吗？</h3><p>BERT 类掩码预测可利用左右信息，因果语言模型预测下一词。多轮指令微调还要明确哪些角色位置计损失。把标准答案拼进可见输入会制造虚假的好成绩，切分正确也救不了这种泄漏。</p></div><div class="concept"><h3><i>04</i>过拟合一小批的意义是什么？</h3><p>先在极小样本上检查模型和优化器能否学动，再恢复独立验证。训练损失下降而验证损失上升时，核对数据分布、重复样本和模型容量。比较两个改动时固定初始化、学习率、数据顺序和更新步数。</p></div><div class="calc" id="calc5"><div class="eyebrow">跟着算一遍</div><h4>L＝(wx−y)²/2，令 x＝2、y＝3、w＝1。梯度为 −2，步长 0.1 后 w＝1.2</h4><p>原损失为 0.5，更新后为 0.18。若步长改到 0.6，新 w＝2.2，损失反而升至 0.98。方向正确也可能因为一步跨得太远而变差。</p></div><details class="qa"><summary><small>反例</small><span>数值梯度与手算不一致，是否一定是反向传播代码错了？</span></summary><p>先确认两次计算用同一批数据、同一随机状态和同一损失归约。差分步长太小会有消减误差，不可导点也要单列。</p></details><div class="labbox" id="lab5"><div class="eyebrow">动手练习　/　W05</div><h4>一页梯度核对和训练诊断</h4><p>用三个差分步长检查一个标量梯度，保存各自的绝对误差，再用两个学习率更新一次。</p><p><b>选做</b>　选做小网络的梯度检查。只要训练输入或随机条件不同，就不要把两次曲线的差异直接归因于网络结构。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W05.py　/　标准库 · 离线</b><pre><code>def loss(w):
+    return (2*w - 3)**2 / 2
+w = 1.0
+grad = 2 * (2*w - 3)
+for h in (0.1, 0.001, 0.00001):
+    numeric = (loss(w+h) - loss(w-h)) / (2*h)
+    print(f"{h:g}  {numeric:.5f}  误差 {abs(grad-numeric):.8f}")
+for rate in (0.1, 0.6):
+    print(rate, round(loss(w-rate*grad), 3))</code></pre><div class="result"><b>样例输出</b><pre>0.1  -2.00000  误差 0.00000000
+0.001  -2.00000  误差 0.00000000
+1e-05  -2.00000  误差 0.00000000
+0.1 0.18
+0.6 0.98</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol1-ch6"><summary><small>Transformer 计算图</small><span>原始编码器和解码器之间如何交换信息？</span></summary><p>编码器先给出源序列表示。解码器在交叉注意力中用目标侧生成的查询去读源侧的键与值。目标自注意力还要管住未来位置。只有解码器的架构则常把任务材料与待生成内容放在同一序列。</p></details><details class="qa sideq" id="vol1-ch7"><summary><small>旋转位置编码</small><span>同时平移两个位置时，为什么点积在理想旋转下不变？</span></summary><p>二维旋转满足 R(i)ᵀR(j)＝R(j−i)。两个位置都加同一偏移，差值不变。只移动其中一个位置会改变差值。这条代数关系不能单独保证超长输入下的任务成绩。</p></details><details class="qa sideq" id="vol1-ch8"><summary><small>归一化与残差</small><span>两个模型的层数相同，迁移参数前还要查什么？</span></summary><p>逐层核对归一化位于残差之前还是之后、是否减均值、缩放参数、激活函数和偏置。用同一输入比对第一处中间表示差异，从最早分歧定位。</p></details><details class="qa sideq" id="vol1-ch9"><summary><small>编码器与解码器</small><span>短文本分类为何值得保留编码器基线？</span></summary><p>完整文本已到达，双向读取能利用两端信息，分类头直接输出类别分数。用相同作品切分和目标召回，与生成标签的模型比较延迟、格式失败与错误类型。</p></details><details class="qa sideq" id="vol1-ch10"><summary><small>训练与适配</small><span>训练批次里，哪些位置应该计入损失？</span></summary><p>取决于学习目标。做回答微调时可保留用户问题作上下文，只对回答位置计损失。检查填充位置和标签移位，按目标词数量而非总填充长度求平均。</p></details><details class="qa sideq" id="vol1-ch11"><summary><small>上下文窗口</small><span>输入标称能放 4,096 个位置，为什么 4,000 个位置的稿件也可能放不下？</span></summary><p>模板、角色标记、检索证据与生成预留都要占空间。按实际分词结果做预算，先保留不能删的规则与当前问题，再决定是否分段读取长稿。</p></details><details class="qa sideq" id="vol1-ch11moe"><summary><small>混合专家</small><span>每个位置只选两名专家，为什么整机仍需要容纳更多参数？</span></summary><p>不同位置可能选择不同专家。总参数决定权重驻留与分片，激活参数只描述部分计算。还要看某个专家是否长期过载、跨设备传输是否拖慢整批。</p></details><details class="qa sideq" id="vol1-sup-attention"><summary><small>共享键值头</small><span>查询有 16 个头，键值只有 4 个头，怎样组织？</span></summary><p>在均匀分组的例子里，每 4 个查询头使用同一组键和值。查询输出仍可各不相同。按未展开的实际缓存形状计算空间，第 15 周再对照服务端实测。</p></details><div class="heading" id="test5"><h3>周四验收</h3></div><p style="padding-bottom:13px">能独立复算一次更新，区分训练误差、验证误差和数据泄漏。</p><details class="qa defense"><summary><small>答辩 1</small><span>为什么连续两层线性变换无法单独解决异或问题？</span></summary><p>两层仿射变换仍能合成一层仿射变换。异或的两类点不能用单条直线分离，需要额外的非线性或特征变换。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>怎样判断是模型没有学会，还是部署时换了输入？</span></summary><p>先固定一个样本，比对训练与部署的分词编号、角色模板、截断位置和权重版本，再比较第一处输出分歧。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-16">16 现代模型架构</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-17">17 LoRA 与 QLoRA</a>　·　<a href="#/b3-18">18 指令微调</a>　·　<a href="#/b3-21">21 多轮对话</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-backpropagation-and-gradient">反向传播与梯度下降 ↗</a>　·　<a href="#/wiki-transformer-architecture">Transformer 架构详解 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-a04">A04 微积分与优化 ↗</a>　·　<a href="#/lab-c01">C01 多层感知机 ↗</a>　·　<a href="#/lab-c04">C04 从编码器到自注意力 ↗</a>　·　<a href="#/lab-e01">E01 手写神经网络 ↗</a>　·　<a href="#/lab-e02">E02 梯度检查 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/1810.04805" rel="noopener noreferrer" target="_blank">BERT · 双向预训练 ↗</a>　·　<a href="https://arxiv.org/abs/1706.03762" rel="noopener noreferrer" target="_blank">Transformer 原文 ↗</a>　·　<a href="https://arxiv.org/abs/2106.09685" rel="noopener noreferrer" target="_blank">LoRA · 低秩适配 ↗</a>　·　<a href="https://arxiv.org/abs/2101.03961" rel="noopener noreferrer" target="_blank">Switch Transformer · 稀疏专家 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W05</div><h4 style="margin:.6em 0">梯度检查单</h4><details class="qa"><summary>数值梯度和解析梯度一致，能否证明验证集也会变好？</summary><p>它只支持局部导数写对了。另存训练与验证误差、数据切分和步长，区分优化与泛化。</p></details><p>在第 17 周模型适配实验里复用同一份验证数据。</p><p class="read"><a href="#/b1-02/read-02">第一季 02　一间只收纸条的工场 ↗</a>　<a href="#/b3-05">译馆 05　反向传播与链式法则 ↗</a></p></div>

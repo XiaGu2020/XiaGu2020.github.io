@@ -1,0 +1,276 @@
+{
+  "id": "wiki-chapter-data-quality-analysis",
+  "kind": "wiki",
+  "title": "章节数据质量分析工具",
+  "group": "04 数据与评测",
+  "slug": "chapter-data-quality-analysis",
+  "desc": "Python 脚本 4 类检测：重复/空标题/缺章/乱序、中文数字解析",
+  "tags": "数据质量 章节分析 Python 数据工程 重复检测 缺章检测",
+  "links": [
+    "wiki-audit-data-usage-plan",
+    "wiki-data-preprocessing",
+    "wiki-audit-data-labeling",
+    "wiki-audit-data-strategy"
+  ],
+  "order": 307
+}
+---
+<h2>概述</h2>
+<p>章节数据质量分析 Python 脚本，针对网络小说大量章节数据进行 4 类质量检测：重复章节、空标题、缺章、乱序。支持从审核数据库导出 CSV 批量分析，生成结构化质量报告。</p>
+
+<hr/>
+<h2>一、4 类质量检测</h2>
+<table>
+<thead>
+<tr>
+<th>检测项</th>
+<th>描述</th>
+<th>检测方法</th>
+<th>影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>重复章节</strong></td>
+<td>同一本书下有完全相同的章节内容</td>
+<td>content_md5 分组，同 cbid 下重复的 md5</td>
+<td>训练数据重复 -&gt; 模型偏差</td>
+</tr>
+<tr>
+<td><strong>空标题章节</strong></td>
+<td>original_title 为空或 NULL</td>
+<td>直接判空</td>
+<td>特征缺失，影响序列标注</td>
+</tr>
+<tr>
+<td><strong>缺章检测</strong></td>
+<td>章节序号不连续（如 1,2,4 缺了 3）</td>
+<td>从标题提取序号，检查连续性</td>
+<td>上下文断裂</td>
+</tr>
+<tr>
+<td><strong>乱序检测</strong></td>
+<td>chaptersort 和标题序号不一致</td>
+<td>按 chaptersort 排序后检查序号递增</td>
+<td>训练数据污染</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>二、核心代码实现</h2>
+<h3>2.1 数据加载与合并</h3>
+<pre><code class="language-python">import pandas as pd
+import re
+from collections import defaultdict
+
+# 从审核数据库导出两个表
+# data1: cbid, ccid, original_title（章节基础信息）
+# query: cbid, ccid, chaptersort, content_md5（章节排序和内容哈希）
+df_data1 = pd.read_csv("data1.csv")
+df_query = pd.read_csv("query-impala.csv")
+
+# 以 cbid + ccid 为 key 合并
+df_merged = pd.merge(df_data1, df_query, on=['cbid', 'ccid'], how='inner')
+df_merged = df_merged.sort_values(['cbid', 'chaptersort'])
+</code></pre>
+<h3>2.2 章节序号提取（支持中文数字）</h3>
+<pre><code class="language-python">def extract_chapter_number(title):
+    """从章节标题中提取序号，支持多种格式"""
+    if pd.isna(title) or not title:
+        return None
+    
+    patterns = [
+        r'第(\d+)章',                           # 第123章
+        r'第([一二三四五六七八九十百千万零]+)章', # 第一章
+        r'^(\d+)[、\.\s]',                      # 123、开头
+        r'Chapter\s*(\d+)',                      # Chapter 123
+    ]
+    
+    for pattern in patterns:
+        match = re.search(pattern, str(title))
+        if match:
+            num_str = match.group(1)
+            if num_str.isdigit():
+                return int(num_str)
+            return chinese_to_arabic(num_str)
+    return None
+
+def chinese_to_arabic(cn_str):
+    """中文数字转阿拉伯数字（支持到万级）"""
+    cn_num = {
+        '零': 0, '一': 1, '二': 2, '三': 3, '四': 4,
+        '五': 5, '六': 6, '七': 7, '八': 8, '九': 9,
+        '十': 10, '百': 100, '千': 1000, '万': 10000
+    }
+    result = 0
+    temp = 0
+    for char in cn_str:
+        if char not in cn_num:
+            return None
+        num = cn_num[char]
+        if num &gt;= 10:
+            if temp == 0:
+                temp = 1
+            result += temp * num
+            temp = 0
+        else:
+            temp = num
+    result += temp
+    return result
+</code></pre>
+<h3>2.3 四项检测逻辑</h3>
+<pre><code class="language-python">def analyze_quality(df):
+    """对每本书执行 4 项质量检测"""
+    results = {}
+    
+    for cbid, group in df.groupby('cbid'):
+        book_result = {
+            'total_chapters': len(group),
+            'duplicates': [],
+            'empty_titles': [],
+            'missing_chapters': [],
+            'out_of_order': []
+        }
+        
+        # 1. 重复章节检测
+        md5_counts = group['content_md5'].value_counts()
+        duplicates = md5_counts[md5_counts &gt; 1]
+        for md5, count in duplicates.items():
+            dup_chapters = group[group['content_md5'] == md5]
+            book_result['duplicates'].append({
+                'md5': md5,
+                'count': count,
+                'chapters': dup_chapters['ccid'].tolist()
+            })
+        
+        # 2. 空标题检测
+        empty = group[group['original_title'].isna() | (group['original_title'] == '')]
+        book_result['empty_titles'] = empty['ccid'].tolist()
+        
+        # 3. 缺章检测
+        numbers = sorted([n for n in group['original_title'].apply(extract_chapter_number) if n])
+        if numbers:
+            expected = set(range(min(numbers), max(numbers) + 1))
+            actual = set(numbers)
+            book_result['missing_chapters'] = sorted(expected - actual)
+        
+        # 4. 乱序检测
+        sorted_group = group.sort_values('chaptersort')
+        chapter_nums = [extract_chapter_number(t) for t in sorted_group['original_title']]
+        chapter_nums = [n for n in chapter_nums if n is not None]
+        for i in range(1, len(chapter_nums)):
+            if chapter_nums[i] &lt; chapter_nums[i-1]:
+                book_result['out_of_order'].append({
+                    'position': i,
+                    'prev': chapter_nums[i-1],
+                    'curr': chapter_nums[i]
+                })
+        
+        results[cbid] = book_result
+    
+    return results
+</code></pre>
+<h3>2.4 输出报告</h3>
+<pre><code class="language-python">def generate_report(results):
+    """生成结构化质量报告"""
+    summary = {
+        'total_books': len(results),
+        'books_with_duplicates': 0,
+        'books_with_empty_titles': 0,
+        'books_with_missing': 0,
+        'books_with_disorder': 0,
+    }
+    
+    for cbid, r in results.items():
+        if r['duplicates']:
+            summary['books_with_duplicates'] += 1
+        if r['empty_titles']:
+            summary['books_with_empty_titles'] += 1
+        if r['missing_chapters']:
+            summary['books_with_missing'] += 1
+        if r['out_of_order']:
+            summary['books_with_disorder'] += 1
+    
+    # 输出到 4 个 CSV 文件
+    # 表1_重复章节内容.csv
+    # 表2_章节名为空.csv
+    # 表3_章节缺章.csv
+    # 表4_章节乱序.csv
+</code></pre>
+<hr/>
+<h2>三、实际运行产出</h2>
+<table>
+<thead>
+<tr>
+<th>输出文件</th>
+<th>内容</th>
+<th>字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>表1_重复章节内容.csv</code></td>
+<td>同书下 MD5 重复的章节</td>
+<td>cbid, ccid, content_md5, count</td>
+</tr>
+<tr>
+<td><code>表2_章节名为空.csv</code></td>
+<td>标题为空的章节</td>
+<td>cbid, ccid, chaptersort</td>
+</tr>
+<tr>
+<td><code>表3_章节缺章.csv</code></td>
+<td>序号不连续的书</td>
+<td>cbid, missing_numbers, total_chapters</td>
+</tr>
+<tr>
+<td><code>表4_章节乱序.csv</code></td>
+<td>排序与序号不一致</td>
+<td>cbid, position, prev_num, curr_num</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>四、与审核数据工程的关系</h2>
+<pre><code>数据质量检测是数据工程的第一步：
+
+章节数据（大量）
+    |
+    v
+质量检测（本脚本）
+    |-- 去重 -&gt; 清洗后数据
+    |-- 补全空标题 -&gt; 特征完整
+    |-- 标记缺章 -&gt; 上下文完整
+    |-- 修复乱序 -&gt; 训练顺序正确
+    |
+    v
+数据预处理（data-preprocessing.md）
+    |
+    v
+数据增强（data-augmentation-techniques.md）
+    |
+    v
+数据分割 -&gt; 模型训练
+</code></pre>
+<p><strong>为什么质量检测重要</strong>：</p>
+<ul>
+<li>重复数据会让模型对某些模式过拟合</li>
+<li>空标题导致 RoBERTa 的特征工程缺失（标题是重要特征）</li>
+<li>缺章和乱序导致 Qwen3Guard 长文本审核时上下文断裂</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>4 类检测覆盖章节数据核心质量问题</strong>：重复、空标题、缺章、乱序</li>
+<li><strong>支持中文数字解析</strong>：第一章~第万章，涵盖网文常见格式</li>
+<li><strong>批量处理大量数据</strong>：pandas groupby + vectorized 操作</li>
+<li><strong>产出 4 个 CSV 报告</strong>：直接可导入 Excel 给业务方查看</li>
+<li><strong>是数据工程流水线的第一环</strong>：质量检测 -&gt; 清洗 -&gt; 增强 -&gt; 训练</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-data-preprocessing">data-preprocessing</a> -- 数据预处理流程（质量检测之后的下一步）</li>
+<li><a href="#/wiki-audit-data-labeling">audit-data-labeling</a> -- 审核数据标注规范</li>
+<li><a href="#/wiki-audit-data-strategy">audit-data-strategy</a> -- 审核数据资产与分配策略</li>
+<li><a href="#/wiki-audit-data-usage-plan">audit-data-usage-plan</a> -- 审核数据资产使用方案</li>
+</ul>

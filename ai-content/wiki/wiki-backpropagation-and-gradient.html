@@ -1,0 +1,244 @@
+{
+  "id": "wiki-backpropagation-and-gradient",
+  "kind": "wiki",
+  "title": "反向传播与梯度下降",
+  "group": "03 模型原理",
+  "slug": "backpropagation-and-gradient",
+  "desc": "前向/反向传播、梯度下降直觉、AdamW、混合精度",
+  "tags": "反向传播 梯度下降 优化器 Adam 学习率 训练原理",
+  "links": [
+    "wiki-finetune-glossary",
+    "wiki-lora-and-peft",
+    "wiki-loss-functions",
+    "wiki-precision-and-quantization",
+    "wiki-transformer-architecture"
+  ],
+  "order": 296
+}
+---
+<h2>概述</h2>
+<p>反向传播（Backpropagation）是模型"学习"的核心机制——计算每个参数对 Loss 的贡献（梯度），然后沿着"减小 Loss"的方向调整参数（梯度下降）。<strong>如果说 Loss 是考试分数，反向传播就是"分析哪道题错了、错多少"，梯度下降就是"针对性纠正"</strong>。</p>
+<h2>训练的三步循环</h2>
+<pre><code>输入数据 ──→ 前向传播 ──→ 计算 Loss ──→ 反向传播 ──→ 更新参数 ──→ 重复
+            (Forward)     (得分)      (Backward)    (优化)
+
+一轮循环 = 一次参数更新 = 一个 training step
+
+类比：
+  前向传播 = 学生答题
+  计算 Loss = 老师打分（答错了多少）
+  反向传播 = 老师标注哪里错了（每个答案贡献多少扣分）
+  更新参数 = 学生针对性修改知识点
+</code></pre>
+<h3>前向传播（Forward Pass）</h3>
+<pre><code class="language-python"># 输入文本 → 模型 → 预测结果
+inputs = tokenizer("审核测试文本", return_tensors="pt")
+outputs = model(**inputs)         # 前向传播
+logits = outputs.logits           # [batch, num_classes] 预测分数
+# logits 示例: [0.1, 2.3, -0.5, 0.8, ...]
+# softmax 后:  [0.05, 0.70, 0.03, 0.12, ...]  ← 模型认为 70% 是第 2 类
+</code></pre>
+<h3>计算 Loss</h3>
+<pre><code class="language-python">loss = criterion(logits, labels)  # 对比预测与真实标签
+# 如果真实标签是第 2 类，模型预测 70%：Loss 小（预测对了）
+# 如果真实标签是第 5 类，模型预测 3%：Loss 大（预测错了）
+</code></pre>
+<h3>反向传播（Backward Pass）</h3>
+<pre><code class="language-python">loss.backward()   # 这一行做了所有反向传播
+
+# PyTorch 自动计算每个参数的梯度：
+# model.layer1.weight.grad = 这个权重对 Loss 的贡献
+# model.layer2.bias.grad = 这个偏置对 Loss 的贡献
+# ...
+
+# 梯度的含义：
+# grad = 0.5 → 这个参数增大时 Loss 也增大，应该减小这个参数
+# grad = -0.3 → 这个参数增大时 Loss 减小，应该增大这个参数
+# grad ≈ 0 → 这个参数对 Loss 影响不大
+</code></pre>
+<h3>更新参数</h3>
+<pre><code class="language-python">optimizer.step()  # 沿梯度反方向调整参数
+optimizer.zero_grad()  # 清空梯度，准备下一轮
+
+# 底层在做什么：
+# new_weight = old_weight - learning_rate × gradient
+# 如果 lr=3e-5, grad=0.5:
+#   new_weight = old_weight - 0.00003 × 0.5 = old_weight - 0.000015
+#   每一步只调整十万分之一级别——这就是为什么需要训练很多步
+</code></pre>
+<h2>梯度下降的直觉</h2>
+<pre><code>想象 Loss 是一片山地的海拔：
+
+       ^
+  Loss |    ●                      ← 随机初始化，在山腰
+       |   / \
+       |  /   ●                    ← 第 1 步，沿梯度往下走
+       | /     \
+       |/       ●                  ← 第 N 步，接近谷底
+       |         \___●___          ← 收敛到最优解
+       +------------------→
+                 参数值
+
+梯度 = 山坡的斜率
+学习率 = 每步走多远
+目标 = 走到最低点（Loss 最小）
+</code></pre>
+<h3>学习率的影响</h3>
+<pre><code>学习率太大（lr=1e-2）：
+  ●──→──→──→──→  在谷底左右横跳，永远找不到最低点
+
+学习率太小（lr=1e-8）：
+  ●→→→→→→→→→→→  蜗牛速度，训一万年到不了
+
+学习率刚好（lr=3e-5）：
+  ●──→──→──→──→──●  稳步下降，收敛到最优
+
+审核场景推荐：
+  RoBERTa 全量微调：3e-5（生产）/ 2e-5（快速验证）
+  Qwen3 LoRA 微调：5e-5
+  DPO 偏好对齐：5e-7 ~ 1e-6（比 SFT 低一个数量级）
+</code></pre>
+<h2>优化器（Optimizer）</h2>
+<p>优化器决定"如何利用梯度来更新参数"——不是简单的 <code>w -= lr × grad</code>，而是更聪明的策略。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">优化器</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">适用</th>
+<th style="text-align:left">审核场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>SGD</strong></td>
+<td style="text-align:left">最基础：直接沿梯度走</td>
+<td style="text-align:left">简单任务</td>
+<td style="text-align:left">❌ 不推荐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Adam</strong></td>
+<td style="text-align:left">自适应学习率 + 动量</td>
+<td style="text-align:left">通用</td>
+<td style="text-align:left">⚠️ 可用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AdamW</strong></td>
+<td style="text-align:left">Adam + 权重衰减解耦</td>
+<td style="text-align:left"><strong>主流</strong></td>
+<td style="text-align:left">✅ <strong>RoBERTa/Qwen3 推荐</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>8bit Adam</strong></td>
+<td style="text-align:left">Adam 的量化版本</td>
+<td style="text-align:left">省显存</td>
+<td style="text-align:left">✅ QLoRA 时使用</td>
+</tr>
+</tbody>
+</table>
+<h3>AdamW 为什么是标准</h3>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># AdamW 做了两件额外的事：
+
+# 1. 动量（Momentum）：记住过去的梯度方向，避免来回震荡
+m_t = β₁ × m_{t-1} + (1-β₁) × grad    # 一阶矩（均值）
+v_t = β₂ × v_{t-1} + (1-β₂) × grad²   # 二阶矩（方差）
+
+# 2. 自适应学习率：每个参数有自己的学习率
+update = lr × m_t / (√v_t + ε)
+# 梯度波动大的参数 → 学习率自动变小（小心走）
+# 梯度稳定的参数 → 学习率保持正常（大步走）
+
+# 3. 权重衰减（Weight Decay）：防止参数过大→过拟合
+w = w - lr × update - lr × weight_decay × w
+# weight_decay=0.01：每步将权重缩小 1%
+</code></pre>
+<h2>混合精度训练中的梯度</h2>
+<pre><code>问题：BF16 精度不够表示 learning_rate=3e-5 的微小更新
+
+解决方案（混合精度训练）：
+  参数存储：BF16（省内存）
+  梯度计算：FP32（保精度）
+  权重更新：FP32（微小更新不被截断）
+
+FP16/BF16 的 loss.backward() 过程中使用"梯度缩放"：
+  1. loss × scale（放大 1024 倍，防止梯度太小变成 0）
+  2. backward()
+  3. grad ÷ scale（缩回来）
+  4. 用 FP32 更新权重
+</code></pre>
+<p>详见 <a href="#/wiki-precision-and-quantization">precision-and-quantization</a> 的混合精度部分。</p>
+<h2>训练常见问题速查</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">现象</th>
+<th style="text-align:left">诊断</th>
+<th style="text-align:left">解决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Loss 不下降</td>
+<td style="text-align:left">学习率太小/数据有问题</td>
+<td style="text-align:left">提高 lr 10x / 检查数据标签</td>
+</tr>
+<tr>
+<td style="text-align:left">Loss 剧烈震荡</td>
+<td style="text-align:left">学习率太大</td>
+<td style="text-align:left">降低 lr / 增大 batch</td>
+</tr>
+<tr>
+<td style="text-align:left">Train Loss 降但 Val Loss 升</td>
+<td style="text-align:left"><strong>过拟合</strong></td>
+<td style="text-align:left">加 dropout / 减少 epochs / 加数据增强</td>
+</tr>
+<tr>
+<td style="text-align:left">Loss 突然变 NaN</td>
+<td style="text-align:left">梯度爆炸</td>
+<td style="text-align:left">加 gradient clipping(max_norm=1.0) / 降低 lr</td>
+</tr>
+<tr>
+<td style="text-align:left">Loss 卡在一个值不动</td>
+<td style="text-align:left">陷入局部最优</td>
+<td style="text-align:left">warmup + cosine decay / 换优化器</td>
+</tr>
+</tbody>
+</table>
+<h3>梯度裁剪（Gradient Clipping）</h3>
+<pre><code class="language-python"># 防止梯度爆炸——LLM 微调几乎必须加
+torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+
+# 原理：如果梯度的 L2 范数 &gt; max_norm，等比例缩小
+# 效果：参数更新幅度被限制在安全范围内
+</code></pre>
+<h2>LoRA 中的梯度</h2>
+<pre><code>LoRA 的关键：只有 A 和 B 矩阵有梯度
+
+W_old.requires_grad = False   ← 冻结，不参与反向传播
+A.requires_grad = True        ← 只训练这个
+B.requires_grad = True        ← 只训练这个
+
+好处：
+  40 亿参数中只有 ~0.3% 需要计算梯度
+  显存从 32GB 降到 6GB
+  训练速度快 5-10 倍
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>反向传播 = 计算每个参数对 Loss 的贡献</strong>——PyTorch 的 <code>loss.backward()</code> 自动完成</li>
+<li><strong>学习率是最重要的单个超参数</strong>——太大震荡，太小不收敛，审核场景用 3e-5</li>
+<li><strong>AdamW 是 2026 年的标准优化器</strong>——自适应学习率 + 动量 + 权重衰减</li>
+<li><strong>LoRA 只对 0.3% 的参数计算梯度</strong>——这就是为什么能在 6GB 显存上微调 4B 模型</li>
+<li><strong>Train Loss 降但 Val Loss 升 = 过拟合</strong>——这是最常见的训练问题</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-loss-functions">loss-functions</a> — Loss 是反向传播的起点</li>
+<li><a href="#/wiki-transformer-architecture">transformer-architecture</a> — 梯度在 Transformer 各层中的传播</li>
+<li><a href="#/wiki-lora-and-peft">lora-and-peft</a> — LoRA 如何减少需要计算梯度的参数量</li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> — 混合精度训练中的梯度处理</li>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — learning_rate/weight_decay 等训练参数</li>
+</ul>

@@ -1,0 +1,618 @@
+{
+  "id": "wiki-ai-2026-21week-textbooks",
+  "kind": "wiki",
+  "title": "21 周 AI 转型教材总览、2027 春季",
+  "group": "01 学习路线",
+  "slug": "ai-2026-21week-textbooks",
+  "desc": "1 月 1 日至 5 月 27 日，六册教材、逐周验收与个人记录。",
+  "tags": "学习路径 AI工程 论文精读 内容审核 2027",
+  "links": [
+    "wiki-ai-model-60-guide",
+    "wiki-ai-study-backlog",
+    "wiki-ai-2026-interview-roadmap",
+    "wiki-interview-p8-p9-strategy",
+    "wiki-interview-core-questions-ml-llm",
+    "wiki-interview-moderation-system-design",
+    "wiki-interview-star-case-bank",
+    "wiki-interview-java-to-ai-story",
+    "wiki-audit-metric-denominators",
+    "wiki-policy-conditioned-moderation",
+    "wiki-attention-variants",
+    "wiki-ai-self-study",
+    "w01",
+    "w02",
+    "w03",
+    "w04",
+    "w05",
+    "w06",
+    "w07",
+    "w08",
+    "w09",
+    "w10",
+    "w11",
+    "w12",
+    "w13",
+    "w14",
+    "w15",
+    "w16",
+    "w17",
+    "w18",
+    "w19",
+    "w20",
+    "w21",
+    "b1-02",
+    "b3-53",
+    "b3-01",
+    "wiki-python-for-java-devs",
+    "wiki-data-preprocessing",
+    "b1-01",
+    "b3-55",
+    "b3-05",
+    "wiki-ml-basics-learning-doc",
+    "b1-03",
+    "b3-49",
+    "b3-07",
+    "wiki-llm-app-design-patterns",
+    "wiki-springboot-integration",
+    "b3-00",
+    "wiki-tokenizer-and-vocab",
+    "wiki-attention-mechanism",
+    "b3-16",
+    "wiki-backpropagation-and-gradient",
+    "wiki-transformer-architecture",
+    "b1-06",
+    "b3-38",
+    "wiki-rl-fundamentals",
+    "wiki-rlhf-engineering",
+    "b3-28",
+    "b3-23",
+    "wiki-rag-engineering",
+    "wiki-embedding-models-comparison",
+    "b1-04",
+    "b3-22",
+    "wiki-ann-algorithms",
+    "wiki-vector-databases",
+    "b3-26",
+    "wiki-qwen3guard-long-text",
+    "b1-05",
+    "wiki-evaluation-metrics",
+    "wiki-function-calling-tool-use",
+    "wiki-agent-engineering-practice",
+    "wiki-audit-agent-framework",
+    "wiki-audit-human-review",
+    "wiki-ms-aafb-13-agent-memory",
+    "wiki-ms-aafb-12-context-engineering",
+    "b3-57",
+    "wiki-multi-agent-coordination",
+    "wiki-ms-aafb-06-trustworthy",
+    "b3-42",
+    "wiki-observability-llm-systems",
+    "b3-44",
+    "wiki-llm-inference-engines",
+    "wiki-gpu-and-distributed-training",
+    "b3-17",
+    "wiki-lora-and-peft",
+    "wiki-qwen3guard-lora-demo-practice",
+    "b3-48",
+    "b3-41",
+    "wiki-mlops-engineering",
+    "b3-52",
+    "b3-14",
+    "wiki-three-model-cascade",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-ab-testing",
+    "wiki-audit-monitoring-alerting",
+    "b3-60",
+    "wiki-multimodal-content-audit",
+    "wiki-video-audit-techniques"
+  ],
+  "order": 268
+}
+---
+<h2>概述</h2>
+<p><a href="#/wiki-ai-self-study">四册自学总目录</a></p>
+<p><strong>2027 年 1 月 1 日（周五）至 5 月 27 日（周四）</strong>，连续 21 周。围绕同一份网文预约文案，先核对样本与模型，再查证据、追踪工单、估算容量，最后交付一份可复核的系统设计。</p>
+<p><a href="#/w01">从第一周开始</a> · <a href="#/weeks">整本连读</a> · <a href="#/home">学习中心</a> · <a href="#/weeks">逐周日历</a> · <a href="#/wiki-ai-2026-21week-textbooks/%E6%88%91%E7%9A%84%E5%91%A8%E8%AE%B0%E5%BD%95">写周记录</a> · <a href="#/wiki">返回首页</a></p>
+<p><a href="files/AI-21-Weeks-2027.zip">下载离线练习包</a> · <a href="files/AI-21-Weeks-2027.ics">21 个周五的开课日历</a> · <a href="#/weeks">三次答辩安排</a></p>
+<h2>学习安排</h2>
+<ul>
+<li>每周五开始，次周四验收。普通周按 10 小时主线、0–5 小时选修安排。W06、W18 各留 4 小时回补。基础安排合计 210 小时，含 8 小时机动。</li>
+<li>周五至周六读案例、写预判，周日手算，周一至周二改输入、跑算例，周三整理证据，周四合书答辩。复盘周做手算和复核，超出 6 小时的部分可用来补前一周。</li>
+<li>每周先完成一份交付物。<a href="#/wiki-ai-model-60-guide/%E5%B7%B2%E5%9C%A8%E6%8C%89%2021%20%E5%91%A8%E6%95%99%E6%9D%90%E5%AD%A6%E4%B9%A0">六十讲</a> 供回查概念，<a href="#/wiki-ai-study-backlog">30 项补充练习</a> 自选。下面的勾选只表示当周主线已通过。扩展任务的完成状态只在原目录维护。</li>
+</ul>
+<h2>六份教材清单</h2>
+<table>
+<thead>
+<tr>
+<th>分册与原编号</th>
+<th>周次</th>
+<th>日期（2027）</th>
+<th>阶段交付</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#/weeks">1 · 数据与模型接口</a>（Phase 0）</td>
+<td>W01–03</td>
+<td>01.01 – 01.21</td>
+<td>能重复回放的输入、基线与响应契约</td>
+</tr>
+<tr>
+<td><a href="#/weeks">2 · Transformer 与对齐</a>（Phase 1）</td>
+<td>W04–06</td>
+<td>01.22 – 02.11</td>
+<td>从注意力到奖励的三张手算表</td>
+</tr>
+<tr>
+<td><a href="#/weeks">3 · 检索与证据</a>（Phase 2）</td>
+<td>W07–10</td>
+<td>02.12 – 03.11</td>
+<td>项目一 · 规则检索与配对评测</td>
+</tr>
+<tr>
+<td><a href="#/weeks">4 · 智能体与复核</a>（Phase 3）</td>
+<td>W11–14</td>
+<td>03.12 – 04.08</td>
+<td>项目二 · 可恢复的复核助手</td>
+</tr>
+<tr>
+<td><a href="#/weeks">5 · 推理与部署</a>（Phase 4）</td>
+<td>W15–18</td>
+<td>04.09 – 05.06</td>
+<td>容量预算、适配对照和回退演练</td>
+</tr>
+<tr>
+<td><a href="#/weeks">6 · 系统与交付</a>（Phase 5）</td>
+<td>W19–21</td>
+<td>05.07 – 05.27</td>
+<td>项目三 · 审核系统交付答辩</td>
+</tr>
+</tbody>
+</table>
+<h2>详细内容</h2>
+<h3>21 周快查</h3>
+<p>点周号直达本页记录，点主题打开对应教材。每周的技术追问、代码输出和答辩参考可以单独展开。</p>
+<table>
+<thead>
+<tr>
+<th>周记录</th>
+<th>周五至周四</th>
+<th>主题</th>
+<th>本周交付</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W01%20%E5%90%8C%E4%B8%80%E4%BB%BD%E7%A8%BF%E4%BB%B6%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%9B%E4%BA%86%E4%B8%A4%E6%AC%A1%E9%98%9F%E5%88%97">W01</a></td>
+<td>01.01 – 01.07</td>
+<td><a href="#/w01">Python、数据契约与样本身份</a></td>
+<td>一份可回放的事件清单</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W02%20%E4%B8%80%E5%BC%A0%E7%9C%8B%E8%B5%B7%E6%9D%A5%E5%BE%88%E6%BC%82%E4%BA%AE%E7%9A%84%E6%88%90%E7%BB%A9%E5%8D%95">W02</a></td>
+<td>01.08 – 01.14</td>
+<td><a href="#/w02">条件概率、数据切分与分类基线</a></td>
+<td>一张四格表和一份按作品划分的清单</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W03%20%E9%82%A3%E5%B0%81%E5%8F%AA%E6%94%B6%E5%88%B0%E4%B8%80%E5%8D%8A%E7%9A%84%E5%9B%9E%E4%BF%A1">W03</a></td>
+<td>01.15 – 01.21</td>
+<td><a href="#/w03">模型调用、流式接收与结构化输出</a></td>
+<td>一份接口约定和失败样本集</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W04%20%E7%A6%BB%E2%80%9C%E4%BE%8B%E5%A4%96%E2%80%9D%E6%9C%80%E8%BF%91%E7%9A%84%E9%82%A3%E4%B8%AA%E8%AF%8D">W04</a></td>
+<td>01.22 – 01.28</td>
+<td><a href="#/w04">分词、嵌入与因果注意力</a></td>
+<td>一张可手算的权重表</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W05%20%E5%8F%AA%E4%BC%9A%E8%83%8C%E7%AD%94%E6%A1%88%E7%9A%84%E5%AD%A6%E5%BE%92">W05</a></td>
+<td>01.29 – 02.04</td>
+<td><a href="#/w05">反向传播、训练目标与泛化</a></td>
+<td>一页梯度核对和训练诊断</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W06%20%E5%9B%9B%E4%BB%BD%E7%AD%94%E5%8D%B7%E4%B8%BA%E4%BD%95%E6%B2%A1%E6%9C%89%E7%AC%AC%E4%B8%80%E5%90%8D">W06</a></td>
+<td>02.05 – 02.11</td>
+<td><a href="#/w06">轻量复盘 · 奖励、偏好与推理</a></td>
+<td>一张对齐方法选择表</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W07%20%E8%A2%AB%E8%A3%81%E5%9C%A8%E4%B8%8B%E4%B8%80%E9%A1%B5%E7%9A%84%E5%8D%8A%E6%9D%A1%E8%A7%84%E5%AE%9A">W07</a></td>
+<td>02.12 – 02.18</td>
+<td><a href="#/w07">版本管理、切块与检索单元</a></td>
+<td>带来源和有效期的最小条款库</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W08%20%E4%B8%A4%E4%BD%8D%E7%B4%A2%E5%BC%95%E5%91%98%E4%BA%A4%E6%9D%A5%E4%B8%8D%E5%90%8C%E5%90%8D%E5%8D%95">W08</a></td>
+<td>02.19 – 02.25</td>
+<td><a href="#/w08">向量索引、混合检索与重排</a></td>
+<td>一张分阶段召回对照表</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W09%20%E6%98%8E%E6%98%8E%E6%94%BE%E5%9C%A8%E5%8D%B7%E5%AE%97%E9%87%8C%EF%BC%8C%E6%80%8E%E4%B9%88%E8%BF%98%E4%BC%9A%E6%BC%8F%E8%AF%BB">W09</a></td>
+<td>02.26 – 03.04</td>
+<td><a href="#/w09">长上下文、引用与证据充分性</a></td>
+<td>首中尾对照和逐条引用表</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W10%20%E6%98%A8%E5%A4%A9%E8%BD%AC%E5%AE%A1%EF%BC%8C%E4%BB%8A%E5%A4%A9%E4%B8%BA%E4%BD%95%E6%94%BE%E8%A1%8C">W10</a></td>
+<td>03.05 – 03.11</td>
+<td><a href="#/w10">规则切换与配对评测</a></td>
+<td>项目一 · 条款检索评测报告</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W11%20%E5%86%99%E5%9C%A8%E7%BA%B8%E4%B8%8A%E7%9A%84%E5%9B%9E%E6%89%A7">W11</a></td>
+<td>03.12 – 03.18</td>
+<td><a href="#/w11">工具协议与可核验的动作</a></td>
+<td>一条从请求到回执的执行记录</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W12%20%E5%80%BC%E7%8F%AD%E5%AE%A4%E9%87%8C%E5%A4%9A%E5%87%BA%E7%9A%84%E4%B8%80%E5%BC%A0%E5%B7%A5%E5%8D%95">W12</a></td>
+<td>03.19 – 03.25</td>
+<td><a href="#/w12">幂等、超时与状态恢复</a></td>
+<td>可重复回放的复核工单</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W13%20%E8%BF%87%E6%9C%9F%E7%9A%84%E6%89%B9%E6%B3%A8%E4%B8%BA%E4%BD%95%E5%83%8F%E6%96%B0%E8%A7%84">W13</a></td>
+<td>03.26 – 04.01</td>
+<td><a href="#/w13">记忆、上下文与多步检索</a></td>
+<td>一份有时效和出处的记忆清单</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W14%20%E4%B8%89%E4%B8%AA%E4%BA%BA%E7%AD%BE%E5%AD%97%EF%BC%8C%E8%B0%81%E6%9C%89%E6%9D%83%E9%80%81%E5%87%BA">W14</a></td>
+<td>04.02 – 04.08</td>
+<td><a href="#/w14">协作、授权与独立验收</a></td>
+<td>项目二 · 可恢复的复核助手</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W15%20%E7%AC%AC%E4%B8%80%E8%A1%8C%E8%BF%9F%E8%BF%9F%E6%B2%A1%E6%9C%89%E5%87%BA%E7%8E%B0">W15</a></td>
+<td>04.09 – 04.15</td>
+<td><a href="#/w15">首字延迟、生成速度与 KV 缓存</a></td>
+<td>一份延迟分解和显存预算</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W16%20%E7%A9%BA%E4%BA%86%E5%8D%8A%E9%97%B4%E5%BA%93%E6%88%BF%EF%BC%8C%E9%95%BF%E5%8D%B7%E8%BF%98%E6%98%AF%E6%94%BE%E4%B8%8D%E4%B8%8B">W16</a></td>
+<td>04.16 – 04.22</td>
+<td><a href="#/w16">分页、批处理与显存读写</a></td>
+<td>并发预算和排队对照表</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W17%20%E5%8F%AA%E6%94%B9%E4%B8%A4%E5%BC%A0%E8%96%84%E7%BA%B8%EF%BC%8C%E5%A4%9F%E4%B8%8D%E5%A4%9F">W17</a></td>
+<td>04.23 – 04.29</td>
+<td><a href="#/w17">低秩适配、量化与推测解码</a></td>
+<td>两档秩的适配方案与选型记录</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W18%20%E6%8D%A2%E4%BA%86%E5%BC%95%E6%93%8E%EF%BC%8C%E8%B0%81%E8%BF%98%E5%9C%A8%E6%8E%92%E9%98%9F">W18</a></td>
+<td>04.30 – 05.06</td>
+<td><a href="#/w18">轻量复盘 · 容量、部署与切换</a></td>
+<td>一次版本回退桌面演练</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W19%20%E4%B8%80%E4%BB%BD%E6%97%A7%E7%AD%94%E6%A1%88%E8%B6%8A%E8%BF%87%E4%BA%86%E4%B8%A4%E9%81%93%E9%97%A8">W19</a></td>
+<td>05.07 – 05.13</td>
+<td><a href="#/w19">多级路由、缓存与人工容量</a></td>
+<td>系统图与人审队列预算</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W20%20%E5%B9%B3%E5%9D%87%E5%88%86%E6%8F%90%E9%AB%98%E5%90%8E%E7%9A%84%E4%B8%80%E6%AC%A1%E6%9A%82%E5%81%9C">W20</a></td>
+<td>05.14 – 05.20</td>
+<td><a href="#/w20">评测、灰度与故障复盘</a></td>
+<td>分组报告、发布条件和复盘单</td>
+</tr>
+<tr>
+<td><a href="#/wiki-ai-2026-21week-textbooks/W21%20%E6%8A%8A%E6%9C%80%E5%90%8E%E4%B8%80%E4%BB%BD%E5%8D%B7%E5%AE%97%E4%BA%A4%E7%BB%99%E4%B8%8B%E4%B8%80%E7%8F%AD">W21</a></td>
+<td>05.21 – 05.27</td>
+<td><a href="#/w21">多模态复核、成本与交付答辩</a></td>
+<td>项目三 · 可交接的审核系统设计</td>
+</tr>
+</tbody>
+</table>
+<h2>我的周记录</h2>
+<p>填入自己的结果或笔记链接，再勾选。手算、离线演练、模型实测与业务验收要分开标明。</p>
+<h3>W01 同一份稿件为什么进了两次队列</h3>
+<blockquote>
+<p>交接检查 · 事件重复了，样本一定重复吗？
+同一事件原样重发只计一次。同一作品的新修订仍要单列。保留原始投递、去重事件和样本三个数量，别把“007”变成“7”。</p>
+<p>留下<strong>事件清单</strong>。以后所有实验沿用同一批标识符和修订。</p>
+<p><a href="#/b1-02">第一季 02 · 一间只收纸条的工场</a>　·　<a href="#/b3-53">译馆 53 · 代码生成与仓库级修复</a></p>
+</blockquote>
+<p>补充练习　对同一个事件、同一修订再投递一条不同正文，验证隔离两份输入。</p>
+<p><strong>01.01 – 01.07</strong>　<a href="#/w01">W01 · Python、数据契约与样本身份</a> · <a href="#/b3-01">01 分词与 BPE</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一份可回放的事件清单　原始 4 行只产生 3 个事件、2 部作品，前导零和两次修订都保留。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-python-for-java-devs">Java 与 Python 对照</a> · <a href="#/wiki-data-preprocessing">数据预处理</a></li>
+<li>选做　B01 从符号规则到表示学习</li>
+</ul>
+<h3>W02 一张看起来很漂亮的成绩单</h3>
+<blockquote>
+<p>交接检查 · 系统少漏掉 20 条，和漏转率下降 20 个百分点含义相同吗？
+要知道真实应转总数，以及两次评测是否使用同一批真值。先交四格表，再分别标上应转总数和实际放行总数。</p>
+<p>留下<strong>作品切分与四格表</strong>。冻结一份按作品隔离的测试清单，第 10 周再拿出来。</p>
+<p><a href="#/b1-01">第一季 01 · 雨夜里，谁在回信</a>　·　<a href="#/b3-55">译馆 55 · 知识、真实性和综合评测</a></p>
+</blockquote>
+<p><strong>01.08 – 01.14</strong>　<a href="#/w02">W02 · 条件概率、数据切分与分类基线</a> · <a href="#/b3-05">05 反向传播</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一张四格表和一份按作品划分的清单　区分漏审率与放行池风险，能证明测试作品没有出现在训练集。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-audit-metric-denominators">审核指标的分母</a> · <a href="#/wiki-ml-basics-learning-doc">机器学习基础</a></li>
+<li>选做　A02 条件概率与分母 · B02 样本切分与数据泄漏 · B03 线性模型与正则化</li>
+</ul>
+<h3>W03 那封只收到一半的回信</h3>
+<blockquote>
+<p>交接检查 · 格式合格、版本正确、只有规则编号，就能执行例外吗？
+还缺当前对象的核验依据。保留解析结果和业务核验两列。前者成功、后者未通过时不能自动放行。</p>
+<p>留下<strong>输入与输出约定</strong>。把未结束、错版本、缺依据分别留一条，供项目回放。</p>
+<p><a href="#/b1-03">第一季 03 · 没有盖章的那一页</a>　·　<a href="#/b3-49">译馆 49 · 工具调用与 ReAct</a></p>
+</blockquote>
+<p><strong>01.15 – 01.21</strong>　<a href="#/w03">W03 · 模型调用、流式接收与结构化输出</a> · <a href="#/b3-07">07 训练与验证</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一份接口约定和失败样本集　合法结果可通过，截断、错版本和未知动作都进入复核，重试不重复计单。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-llm-app-design-patterns">大模型应用模式</a> · <a href="#/wiki-springboot-integration">Spring Boot 集成</a></li>
+<li>选做　A03 对数、熵与交叉熵</li>
+</ul>
+<h3>W04 离“例外”最近的那个词</h3>
+<blockquote>
+<p>交接检查 · 先后两次都算出 5，如何排除函数根本没有读取输入？
+去掉遮罩后改未来值，第二个位置应随之变化。再检查开启遮罩时末位置也会改变，说明修改确实进入计算。</p>
+<p>留下<strong>带负对照的权重表</strong>。留作因果注意力实验的第一条回归用例。</p>
+<p><a href="#/b1-02">第一季 02 · 一间只收纸条的工场</a>　·　<a href="#/b3-00">译馆 00 · Transformer 序章</a></p>
+</blockquote>
+<p>补充练习　遮罩开启和关闭各跑一次，改变未来词，确认负对照能检出差异。</p>
+<p><strong>01.22 – 01.28</strong>　<a href="#/w04">W04 · 分词、嵌入与因果注意力</a> · <a href="#/b3-00">序章 注意力机制</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一张可手算的权重表　能列出 Q、K、V 的形状，修改未来词后早先位置的结果不变。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-tokenizer-and-vocab">分词器与词表</a> · <a href="#/wiki-attention-mechanism">注意力机制详解</a></li>
+<li>选做　A01 矩阵与投影 · E03 训练一份 BPE 词表 · E04 实现因果自注意力</li>
+</ul>
+<h3>W05 只会背答案的学徒</h3>
+<blockquote>
+<p>交接检查 · 数值梯度和解析梯度一致，能否证明验证集也会变好？
+它只支持局部导数写对了。另存训练与验证误差、数据切分和步长，区分优化与泛化。</p>
+<p>留下<strong>梯度检查单</strong>。在第 17 周模型适配实验里复用同一份验证数据。</p>
+<p><a href="#/b1-02">第一季 02 · 一间只收纸条的工场</a>　·　<a href="#/b3-05">译馆 05 · 反向传播与链式法则</a></p>
+</blockquote>
+<p><strong>01.29 – 02.04</strong>　<a href="#/w05">W05 · 反向传播、训练目标与泛化</a> · <a href="#/b3-16">16 现代模型架构</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一页梯度核对和训练诊断　能独立复算一次更新，区分训练误差、验证误差和数据泄漏。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-backpropagation-and-gradient">反向传播与梯度下降</a> · <a href="#/wiki-transformer-architecture">Transformer 架构详解</a></li>
+<li>选做　A04 微积分与优化 · C01 多层感知机 · C04 从编码器到自注意力 · E01 手写神经网络 · E02 梯度检查</li>
+</ul>
+<h3>W06 四份答卷为何没有第一名</h3>
+<blockquote>
+<p>交接检查 · 整组优势为零，能说明这些回答都错了吗？
+可能全对，也可能全错。另列原始奖励、验证器判定和去重后候选数，不能只存标准化结果。</p>
+<p>留下<strong>对齐方法选择表</strong>。把全同分组留作验证器边界题。</p>
+<p><a href="#/b1-06">第一季 06 · 师傅没写完的口诀</a>　·　<a href="#/b3-38">译馆 38 · 组相对策略优化 GRPO</a></p>
+</blockquote>
+<p><strong>02.05 – 02.11</strong>　<a href="#/w06">W06 · 轻量复盘 · 奖励、偏好与推理</a> · <a href="#/b3-38">38 组相对策略优化</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一张对齐方法选择表　能分清示范、偏好对和按组奖励，单独处理全组同分。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-rl-fundamentals">强化学习基础</a> · <a href="#/wiki-rlhf-engineering">人类反馈训练</a></li>
+<li>选做　D01 决策过程与长期回报 · D02 价值函数与策略梯度 · D03 奖励模型与 PPO · D04 偏好对与 DPO · D05 组相对奖励与验证器 · E08 简化的对齐实验</li>
+</ul>
+<h3>W07 被裁在下一页的半条规定</h3>
+<blockquote>
+<p>交接检查 · 刚收到一份写着下月生效的新规，今天的请求按哪版判断？
+分别记录接收、生效与业务发生时间，按适用时点匹配。再查撤销和替代关系。</p>
+<p>留下<strong>可追溯的条款库</strong>。第 8 周用条款编号做召回金标准。</p>
+<p><a href="#/b1-03">第一季 03 · 没有盖章的那一页</a>　·　<a href="#/b3-28">译馆 28 · 外部记忆与时间更新</a></p>
+</blockquote>
+<p><strong>02.12 – 02.18</strong>　<a href="#/w07">W07 · 版本管理、切块与检索单元</a> · <a href="#/b3-23">23 检索增强生成</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>带来源和有效期的最小条款库　生效边界前后只返回当时有效的版本；主句、例外和同一出处一起出现。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-rag-engineering">RAG 检索增强生成工程实战</a> · <a href="#/wiki-embedding-models-comparison">Embedding 模型选型与对比</a></li>
+<li>选做　B05 降维与聚类</li>
+</ul>
+<h3>W08 两位索引员交来不同名单</h3>
+<blockquote>
+<p>交接检查 · 两路检索都命中同一条旧规，融合排名第一，有何问题？
+相关不等于有效。先查版本过滤，再看有效条款在候选与重排列表中的位置。</p>
+<p>留下<strong>分阶段召回表</strong>。第 9 周只移动已确认有效的证据。</p>
+<p><a href="#/b1-04">第一季 04 · 五条路和一只走慢的钟</a>　·　<a href="#/b3-23">译馆 23 · 检索增强生成 RAG</a></p>
+</blockquote>
+<p><strong>02.19 – 02.25</strong>　<a href="#/w08">W08 · 向量索引、混合检索与重排</a> · <a href="#/b3-22">22 幻觉与核实</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一张分阶段召回对照表　同一查询能重算融合排名，判断正确条款究竟在哪一步消失。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-ann-algorithms">ANN 近似最近邻算法</a> · <a href="#/wiki-vector-databases">向量数据库选型与工程实践</a></li>
+<li>选做　B04 分类边界与集成</li>
+</ul>
+<h3>W09 明明放在卷宗里，怎么还会漏读</h3>
+<blockquote>
+<p>交接检查 · 中间位置答错，怎样排除它根本没进模型？
+保留取回、进入上下文、被引用和判对四列。先核对真实输入，再比较同一证据放首中尾后的差异。</p>
+<p>留下<strong>位置对照表</strong>。把证据流失和读错的记录交给第 10 周。</p>
+<p><a href="#/b1-01">第一季 01 · 雨夜里，谁在回信</a>　·　<a href="#/b3-26">译馆 26 · 长上下文与证据位置</a></p>
+</blockquote>
+<p><strong>02.26 – 03.04</strong>　<a href="#/w09">W09 · 长上下文、引用与证据充分性</a> · <a href="#/b3-26">26 长文证据位置</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>首中尾对照和逐条引用表　证据内容与长度固定，只移动位置；能分别报告找到、引用和判对。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-qwen3guard-long-text">长文本审核</a> · <a href="#/wiki-rag-engineering">RAG 检索增强生成工程实战</a></li>
+<li>选做　C03 循环网络与门控</li>
+</ul>
+<h3>W10 昨天转审，今天为何放行</h3>
+<blockquote>
+<p>交接检查 · 乙和戊都错了，下一步查同一处吗？
+乙换成提供正确条款后恢复，查版本过滤。戊在该条件下仍错，查核验缺失的处理过程。保留三组逐条记录。</p>
+<p>留下<strong>项目一 · 规则评测</strong>。封存错误清单，作为第 20 周回归题。</p>
+<p><a href="#/b1-05">第一季 05 · 两位老师傅都没说谎</a>　·　<a href="#/b3-23">译馆 23 · 检索增强生成 RAG</a></p>
+</blockquote>
+<p>补充练习　用离线包 projects/W10-三条件逐项.csv 核对 36 条记录，先查条款是否送达，再查判断。</p>
+<p><strong>03.05 – 03.11</strong>　<a href="#/w10">W10 · 规则切换与配对评测</a> · <a href="#/b3-23">23 检索增强生成</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>项目一 · 条款检索评测报告　分别报告应变与应保持的成对正确率，并用直接给证据的对照定位错误。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-policy-conditioned-moderation">规则配对实验</a> · <a href="#/wiki-evaluation-metrics">评估指标体系</a></li>
+<li>选做　E07 规则变更与 RAG</li>
+</ul>
+<h3>W11 写在纸上的回执</h3>
+<blockquote>
+<p>交接检查 · 拿到工单号，哪一项证据仍可能缺失？
+工单号能证明受理，却不能保证业务已完成。继续取最终状态与对应修订，未知状态不得写成成功。</p>
+<p>留下<strong>工具回执</strong>。第 12 周用原请求号演练超时重试。</p>
+<p><a href="#/b1-04">第一季 04 · 五条路和一只走慢的钟</a>　·　<a href="#/b3-49">译馆 49 · 工具调用与 ReAct</a></p>
+</blockquote>
+<p><strong>03.12 – 03.18</strong>　<a href="#/w11">W11 · 工具协议与可核验的动作</a> · <a href="#/b3-49">49 工具与环境反馈</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一条从请求到回执的执行记录　区分模型提议、工具受理和最终状态，模拟失败时不能宣布完成。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-function-calling-tool-use">工具调用</a> · <a href="#/wiki-agent-engineering-practice">智能体工程</a></li>
+</ul>
+<h3>W12 值班室里多出的一张工单</h3>
+<blockquote>
+<p>交接检查 · 修订 2 被重投两次，随后出现修订 3，正确工单数是多少？
+同一操作的修订 2 只记一单，修订 3 在另行获准后另建一单。最终是两单，重试次数另计。</p>
+<p>留下<strong>幂等回放记录</strong>。第 14 周加入回执丢失和审批过期。</p>
+<p><a href="#/b1-03">第一季 03 · 没有盖章的那一页</a>　·　<a href="#/b3-53">译馆 53 · 代码生成与仓库级修复</a></p>
+</blockquote>
+<p><strong>03.19 – 03.25</strong>　<a href="#/w12">W12 · 幂等、超时与状态恢复</a> · <a href="#/b3-49">49 工具与环境反馈</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>可重复回放的复核工单　同一请求重投只生效一次，新修订仍能创建新单；未知结果先核对。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-audit-agent-framework">审核助手架构</a> · <a href="#/wiki-audit-human-review">人工复核</a></li>
+</ul>
+<h3>W13 过期的批注为何像新规</h3>
+<blockquote>
+<p>交接检查 · 同一本书的旧核验记录相关度更高，能否优先送入决策？
+先用作品、修订、权限和生效范围筛掉不适用证据，再谈语义相关度与预算。</p>
+<p>留下<strong>记忆与证据清单</strong>。第 14 周用过期记录验证审批范围。</p>
+<p><a href="#/b1-03">第一季 03 · 没有盖章的那一页</a>　·　<a href="#/b3-28">译馆 28 · 外部记忆与时间更新</a></p>
+</blockquote>
+<p><strong>03.26 – 04.01</strong>　<a href="#/w13">W13 · 记忆、上下文与多步检索</a> · <a href="#/b3-28">28 长期记忆</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一份有时效和出处的记忆清单　旧版批注不能覆盖新版决策，跨作品和过期记录都要排除。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-ms-aafb-13-agent-memory">智能体记忆</a> · <a href="#/wiki-ms-aafb-12-context-engineering">上下文工程</a></li>
+</ul>
+<h3>W14 三个人签字，谁有权送出</h3>
+<blockquote>
+<p>交接检查 · 回执丢了，为什么不能把第一次请求记作失败？
+可能已执行。按原事务键查业务状态，分列系统真实单数与调用方已知状态。六步回放最终应只有两张有效工单。</p>
+<p>留下<strong>项目二 · 复核助手</strong>。第 21 周交接时说明每次判断的授权与终态。</p>
+<p><a href="#/b1-05">第一季 05 · 两位老师傅都没说谎</a>　·　<a href="#/b3-57">译馆 57 · 授权边界与重复可靠性</a></p>
+</blockquote>
+<p><strong>04.02 – 04.08</strong>　<a href="#/w14">W14 · 协作、授权与独立验收</a> · <a href="#/b3-57">57 权限与可靠性</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>项目二 · 可恢复的复核助手　在无授权、过期、重复和正常四种条件下核对最终副作用。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-multi-agent-coordination">多智能体协作</a> · <a href="#/wiki-ms-aafb-06-trustworthy">可信智能体</a></li>
+<li>选做　E10 代码智能体与隐藏测试</li>
+</ul>
+<h3>W15 第一行迟迟没有出现</h3>
+<blockquote>
+<p>交接检查 · 两个模型的参数量不同，理论 KV 缓存一定不同吗？
+还取决于层数、位置、KV 头数、头维和精度。按相同单位重算，并把权重与临时张量分项记录。</p>
+<p>留下<strong>时延和 KV 预算</strong>。作为第 16 周分页估算的连续存储基线。</p>
+<p><a href="#/b1-02">第一季 02 · 一间只收纸条的工场</a>　·　<a href="#/b3-42">译馆 42 · 因果解码、KV Cache 与 GQA</a></p>
+</blockquote>
+<p><strong>04.09 – 04.15</strong>　<a href="#/w15">W15 · 首字延迟、生成速度与 KV 缓存</a> · <a href="#/b3-42">42 KV Cache</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一份延迟分解和显存预算　从时间戳计算 TTFT、TPOT，按 KV 头数和元素字节数复算显存。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-attention-variants">注意力效率优化</a> · <a href="#/wiki-observability-llm-systems">模型服务观测</a></li>
+</ul>
+<h3>W16 空了半间库房，长卷还是放不下</h3>
+<blockquote>
+<p>交接检查 · 尾部空格减少就一定能让短请求更早开始吗？
+还要看调度与释放时点。用同一到达序列比较入队、开始服务、首字可见与完成时间。</p>
+<p>留下<strong>分页与排队表</strong>。第 18 周用相同请求序列做回退演练。</p>
+<p><a href="#/b1-04">第一季 04 · 五条路和一只走慢的钟</a>　·　<a href="#/b3-44">译馆 44 · PagedAttention 与并发服务</a></p>
+</blockquote>
+<p><strong>04.16 – 04.22</strong>　<a href="#/w16">W16 · 分页、批处理与显存读写</a> · <a href="#/b3-44">44 分页管理</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>并发预算和排队对照表　区分缓存容量、分配碎片与读写流量，同时报告短请求的等待。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-llm-inference-engines">推理引擎</a> · <a href="#/wiki-gpu-and-distributed-training">GPU 与分布式训练</a></li>
+<li>选做　E09 缓存与推理延迟</li>
+</ul>
+<h3>W17 只改两张薄纸，够不够</h3>
+<blockquote>
+<p>交接检查 · 秩翻倍，新增参数、峰值内存和任务收益都翻倍吗？
+同一矩阵的新增参数随秩成正比。底座、激活、优化器状态和质量收益要另外核对，不能按同一倍数估算。</p>
+<p>留下<strong>适配对照表</strong>。第 18 周先核对权重、分词器与模板版本。</p>
+<p><a href="#/b1-06">第一季 06 · 师傅没写完的口诀</a>　·　<a href="#/b3-17">译馆 17 · 低秩适配与量化微调</a></p>
+</blockquote>
+<p><strong>04.23 – 04.29</strong>　<a href="#/w17">W17 · 低秩适配、量化与推测解码</a> · <a href="#/b3-17">17 LoRA 与 QLoRA</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>两档秩的适配方案与选型记录　能算清可训练参数与额外开销，按同一留出集比较代价和退化。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-lora-and-peft">LoRA/QLoRA 与参数高效微调</a> · <a href="#/wiki-qwen3guard-lora-demo-practice">LoRA 本地演示</a></li>
+<li>选做　E06 LoRA 微调复现</li>
+</ul>
+<h3>W18 换了引擎，谁还在排队</h3>
+<blockquote>
+<p>交接检查 · 完成量从 90 到 110，达标量从 80 到 75，是否切换？
+若目标是每分钟达标量且其他约束不变，先不切换。核对超时定义、负载和回退后的达标吞吐。</p>
+<p>留下<strong>回退演练单</strong>。给第 19 周提供可用处理能力。</p>
+<p><a href="#/b1-01">第一季 01 · 雨夜里，谁在回信</a>　·　<a href="#/b3-48">译馆 48 · 推理服务、连续批处理与分块预填充</a></p>
+</blockquote>
+<p><strong>04.30 – 05.06</strong>　<a href="#/w18">W18 · 轻量复盘 · 容量、部署与切换</a> · <a href="#/b3-41">41 分布式训练</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>一次版本回退桌面演练　用同一请求集重算达标吞吐，能定位超时并说明回退后要恢复的版本。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-llm-inference-engines">推理引擎</a> · <a href="#/wiki-mlops-engineering">MLOps 工程实践</a></li>
+<li>选做　C05 残差、归一化与训练稳定性 · E05 训练一个小型 GPT</li>
+</ul>
+<h3>W19 一份旧答案越过了两道门</h3>
+<blockquote>
+<p>交接检查 · 100 件中，直接转 8 件，其余再转 10%，能否报 18 件？
+后一路只取剩下 92 件的 10%，合计每分钟 17.2 件。处理能力为每分钟 16 件时，持续一小时净增 72 件。</p>
+<p>留下<strong>人审队列预算</strong>。让第 21 周用相同分母复算成本与积压。</p>
+<p><a href="#/b1-05">第一季 05 · 两位老师傅都没说谎</a>　·　<a href="#/b3-52">译馆 52 · 并行协作与关键路径</a></p>
+</blockquote>
+<p><strong>05.07 – 05.13</strong>　<a href="#/w19">W19 · 多级路由、缓存与人工容量</a> · <a href="#/b3-14">14 语料去重</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>系统图与人审队列预算　跨版本、跨租户请求不复用旧结论，算清积压和一线人力缺口。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-three-model-cascade">三模型级联</a> · <a href="#/wiki-audit-confidence-routing">置信度路由与阈值策略</a></li>
+</ul>
+<h3>W20 平均分提高后的一次暂停</h3>
+<blockquote>
+<p>交接检查 · 总体改善而关键组下降，应该先报哪一项？
+同时给出两组分子与分母。关键组若命中预定暂停条件，先暂停，再讨论不确定性和下一轮实验。</p>
+<p>留下<strong>发布与暂停条件</strong>。第 21 周把恢复条件交给未参加实验的人。</p>
+<p><a href="#/b1-01">第一季 01 · 雨夜里，谁在回信</a>　·　<a href="#/b3-55">译馆 55 · 知识、真实性和综合评测</a></p>
+</blockquote>
+<p><strong>05.14 – 05.20</strong>　<a href="#/w20">W20 · 评测、灰度与故障复盘</a> · <a href="#/b3-55">55 综合评测</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>分组报告、发布条件和复盘单　固定数据、窗口和分母，发现应变组退化时能给出暂停依据。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-audit-ab-testing">审核 A/B 实验</a> · <a href="#/wiki-audit-monitoring-alerting">审核系统监控与告警</a></li>
+<li>选做　A05 抽样与统计推断</li>
+</ul>
+<h3>W21 把最后一份卷宗交给下一班</h3>
+<blockquote>
+<p>交接检查 · 只拿到成本汇总表的同学，能指出首次出现错误的时刻吗？
+不能。需取误判时间表。11000 毫秒仍缺回执，11200 毫秒把出现卡片写成核验成功。复原错误后，再用旧回执和错帧两条反例复查。</p>
+<p>留下<strong>项目三 · 交接卷宗</strong>。交给另一位读者，要求其独立复算一次指标、重放一次失败并解释恢复依据。</p>
+<p><a href="#/b1-05">第一季 05 · 两位老师傅都没说谎</a>　·　<a href="#/b3-60">译馆 60 · 隐藏测试与真实交付</a></p>
+</blockquote>
+<p>补充练习　用 projects/W21-误判回放.csv 找出第一个错误字段，重放旧回执、时间错位和当前有效回执。</p>
+<p><strong>05.21 – 05.27</strong>　<a href="#/w21">W21 · 多模态复核、成本与交付答辩</a> · <a href="#/b3-60">60 隐藏测试与交付</a> · <a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">回周表</a></p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>项目三 · 可交接的审核系统设计　陌生读者能重算成本、复现一个误判并在证据不足时正确转交。</li>
+<li>记录　证据或笔记链接待填。</li>
+<li>回看　<a href="#/wiki-multimodal-content-audit">多模态内容审核</a> · <a href="#/wiki-video-audit-techniques">视频审核技术全解</a></li>
+<li>选做　C02 卷积与视觉表示</li>
+</ul>
+<h2>关键要点</h2>
+<ul>
+<li><strong>3 月 11 日</strong>，<a href="#/w10/exam10">交检索评测</a>，能区分检索、上下文和判定错误。</li>
+<li><strong>4 月 8 日</strong>，<a href="#/w14/exam14">交复核助手回放</a>，能查明工单是否真正生效以及是否重复。</li>
+<li><strong>5 月 27 日</strong>，<a href="#/w21/exam21">交系统答辩</a>，能从原始记录复算一项指标、解释一次退化并说明怎样恢复。</li>
+</ul>
+<h2>相关概念</h2>
+<p><a href="#/wiki-ai-2026-interview-roadmap">课程大纲与项目答辩</a> · <a href="#/wiki-interview-core-questions-ml-llm">原理自测</a> · <a href="#/wiki-interview-moderation-system-design">系统设计练习</a> · <a href="#/wiki-interview-star-case-bank">案例整理</a> · <a href="#/wiki-ai-study-backlog/%E8%A1%A5%E5%85%85%E8%AE%B0%E5%BD%95%E6%A8%A1%E6%9D%BF">补充记录模板</a></p>
+<p><a href="#/weeks">2027 学习计划</a></p>
+<h2>来源</h2>
+<p>学习目标与先修方向沿用原始资料。周次与任务是课程安排。技术原文按书目逐项回查，教学数据不能用作个人业绩。</p>

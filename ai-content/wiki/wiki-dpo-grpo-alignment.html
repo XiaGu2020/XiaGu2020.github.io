@@ -1,0 +1,486 @@
+{
+  "id": "wiki-dpo-grpo-alignment",
+  "kind": "wiki",
+  "title": "DPO/GRPO 偏好对齐技术",
+  "group": "05 文本审核模型",
+  "slug": "dpo-grpo-alignment",
+  "desc": "直接偏好优化，组内排序",
+  "tags": "强化学习 PPO 偏好对齐 审核优化",
+  "links": [
+    "wiki-audit-ai-optimization-plan",
+    "wiki-finetune-glossary",
+    "wiki-lora-and-peft",
+    "wiki-loss-functions",
+    "wiki-rlhf-safety-alignment",
+    "wiki-rl-fundamentals",
+    "wiki-rlhf-engineering",
+    "b3-38",
+    "w06"
+  ],
+  "order": 340
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>DPO（Direct Preference Optimization）和 GRPO（Group Relative Policy Optimization）是 2024-2026 年最热门的大模型对齐技术。核心问题：SFT 教会模型"输出什么格式"，但教不会"什么是好回答"。偏好对齐让模型从"人类觉得好 vs 觉得差"的对比中学习。<strong>在审核场景中，DPO 是提升 AI 修改建议采纳率（35% → 70%）的关键技术</strong>。</p>
+<h2>为什么需要偏好对齐</h2>
+<pre><code>SFT（监督微调）能做到：
+  ✅ 输出正确的 JSON 格式
+  ✅ 正确分类违规类型
+  ❌ 修改建议总是"删除整段"（审核员不喜欢）
+  ❌ 不知道哪种修改风格更容易被采纳
+
+偏好对齐能补上：
+  ✅ 学会"具体改几个词"比"删除整段"更好
+  ✅ 学会"保留创作意图的修改"比"破坏性改写"更好
+  ✅ 学会审核员真正的偏好标准
+</code></pre>
+<p><strong>类比</strong>：SFT = 教新员工公司的规章制度；偏好对齐 = 让老员工带几天，学会"潜规则"和"分寸感"。</p>
+<h2>技术演进路线</h2>
+<pre><code>RLHF/PPO（2022-2023）
+  ↓ 太复杂：需要训练奖励模型 + PPO 循环
+DPO（2023-2024）
+  ↓ 简化：直接从偏好数据学，不需要奖励模型
+GRPO（2024-2025）
+  ↓ 进化：不需要人工标注，模型自己生成+排序
+SimPO/KTO/IPO...（2025-2026）
+  ↓ 各种变体，针对特定场景优化
+</code></pre>
+<h2>DPO：直接偏好优化</h2>
+<h3>核心原理</h3>
+<pre><code>DPO 训练数据格式：
+{
+  "prompt": "请审核以下内容：{违规文本}",
+  "chosen": "好的修改建议（被审核员采纳的）",
+  "rejected": "差的修改建议（被审核员拒绝的）"
+}
+
+DPO 学到的是：
+  P(chosen | prompt) &gt; P(rejected | prompt)
+  → 以后遇到类似文本，生成更像 chosen 的回答
+
+数学形式（简化）：
+  Loss = -log σ(β × [log π(chosen) - log π(rejected) 
+                     - log π_ref(chosen) + log π_ref(rejected)])
+  
+  π = 当前模型策略
+  π_ref = 参考模型（SFT 后的初始状态）
+  β = 偏好强度（0.1-0.3）
+  σ = sigmoid 函数
+</code></pre>
+<h3>DPO vs PPO</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">PPO (RLHF)</th>
+<th style="text-align:left"><strong>DPO</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">需要奖励模型？</td>
+<td style="text-align:left">✅ 需要（额外训练+部署）</td>
+<td style="text-align:left">❌ <strong>不需要</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">训练稳定性</td>
+<td style="text-align:left">⭐⭐（易崩溃）</td>
+<td style="text-align:left">⭐⭐⭐⭐（稳定）</td>
+</tr>
+<tr>
+<td style="text-align:left">工程复杂度</td>
+<td style="text-align:left">极高（4 个模型同时运行）</td>
+<td style="text-align:left"><strong>低</strong>（标准微调流程）</td>
+</tr>
+<tr>
+<td style="text-align:left">效果</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐⭐（接近 PPO）</td>
+</tr>
+<tr>
+<td style="text-align:left">显存需求</td>
+<td style="text-align:left">极高（需加载 4 个模型）</td>
+<td style="text-align:left"><strong>中</strong>（2 个模型）</td>
+</tr>
+<tr>
+<td style="text-align:left">数据需求</td>
+<td style="text-align:left">奖励模型需大量偏好数据</td>
+<td style="text-align:left"><strong>≥ 2000 对即可启动</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>审核推荐</strong></td>
+<td style="text-align:left">❌ 工程太重</td>
+<td style="text-align:left">✅ <strong>首选</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>审核场景 DPO 数据构建</h3>
+<pre><code>数据来源 1：历史审核记录（最高质量）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SQL 导出 "AI 建议被采纳" vs "AI 建议被拒绝" 的记录
+
+chosen = AI 建议 + 审核员点了"采纳"
+rejected = AI 建议 + 审核员点了"拒绝"后自己重写
+
+预估量：从几千万审核记录中可提取 5-10 万对
+
+数据来源 2：终审修正（高质量）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━
+终审修正了一审的判断 → 天然的偏好对
+
+chosen = 终审给出的最终判定
+rejected = 一审给出的原始判定
+
+数据来源 3：LLM 合成（冷启动）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+如果系统没有"采纳/拒绝"字段，先合成数据冷启动：
+
+给 Qwen3-8B 同一段违规文本，生成 4 个修改方案
+→ 人工排序好坏 → 构建偏好对
+
+每小时可合成 100+ 对，2 周可得 2000+ 对
+</code></pre>
+<h3>DPO 训练配置</h3>
+<pre><code class="language-python"># 使用 TRL 库（HuggingFace 官方）
+from trl import DPOTrainer, DPOConfig
+
+config = DPOConfig(
+    beta=0.1,                    # 偏好强度（审核场景偏低，区分更明确）
+    learning_rate=5e-7,          # 比 SFT 低一个数量级
+    per_device_train_batch_size=4,
+    num_train_epochs=2,          # DPO 容易过拟合，少训几轮
+    max_length=2048,
+    max_prompt_length=1024,
+    gradient_accumulation_steps=4,
+    warmup_ratio=0.1,
+    bf16=True,
+    logging_steps=10,
+)
+
+trainer = DPOTrainer(
+    model=model,                 # SFT 后的模型
+    ref_model=ref_model,         # SFT 模型的副本（冻结）
+    args=config,
+    train_dataset=dpo_dataset,   # chosen/rejected 对
+    tokenizer=tokenizer,
+)
+
+trainer.train()
+</code></pre>
+<h2>GRPO：组相对策略优化</h2>
+<h3>核心原理</h3>
+<pre><code>原论文结果监督版可使用可验证奖励，不要求每道题都有人工偏好对。
+
+Step 1：给同一个 prompt，让模型生成 N 个回答（N=8）
+Step 2：用规则打分器给每个回答打分
+Step 3：各奖励减组均值，再除以组标准差，得到有符号的优势。
+Step 4：用优势加权裁剪后的策略比值项，另计偏离参考策略的代价。
+
+       Prompt: "审核以下内容：..."
+          │
+    ┌─────┼─────┐─────┐─────┐─────┐─────┐─────┐─────┐
+    ▼     ▼     ▼     ▼     ▼     ▼     ▼     ▼     ▼
+   R1    R2    R3    R4    R5    R6    R7    R8
+  85分  72分  91分  45分  88分  60分  78分  83分
+    │     │     │     │     │     │     │     │
+   正    负    正    负    正    负    正    正
+</code></pre>
+<p>均值 75.25，总体标准差约 14.712。78 分对应优势 +0.187。分数加常数不变，乘正常数时忽略极小 ε 也不变。若同分，教学实现令该组任务优势为零，其他项仍可能更新。<a href="https://arxiv.org/pdf/2402.03300#page=14" rel="noopener noreferrer" target="_blank">原文 §4.1</a> · <a href="#/b3-38">译馆 38</a> · <a href="#/w06">W06</a></p>
+<h3>GRPO 打分器设计（审核场景）</h3>
+<pre><code class="language-python">def audit_reward_scorer(prompt: str, response: str) -&gt; float:
+    """规则打分器 — 不需要 AI，纯规则"""
+    score = 0.0
+    
+    # 1. JSON 格式正确性（30 分）
+    try:
+        result = json.loads(response)
+        score += 30
+    except:
+        return 0  # 格式都不对，直接 0 分
+    
+    # 2. 必填字段完整性（20 分）
+    required = ["category", "risk_level", "decision", "violations"]
+    for field in required:
+        if field in result:
+            score += 5
+    
+    # 3. 修改精准度（30 分）
+    if "violations" in result:
+        for v in result["violations"]:
+            if "text" in v and "suggestion" in v:
+                # 修改建议长度合理（不是整段删除）
+                if 0.3 &lt; len(v["suggestion"]) / max(len(v["text"]), 1) &lt; 3.0:
+                    score += 10
+                # 修改建议不为空
+                if len(v["suggestion"]) &gt; 5:
+                    score += 5
+    
+    # 4. 分类合理性（20 分）
+    valid_categories = ["SAFE", "PORN_EXPLICIT", "PORN_IMPLICIT", ...]
+    if result.get("category") in valid_categories:
+        score += 20
+    
+    return min(score, 100)
+</code></pre>
+<h3>DPO vs GRPO 选择</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">DPO</th>
+<th style="text-align:left">GRPO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">数据需求</td>
+<td style="text-align:left">人工标注 chosen/rejected</td>
+<td style="text-align:left"><strong>无需人工标注</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">启动门槛</td>
+<td style="text-align:left">需要 ≥ 2000 对偏好数据</td>
+<td style="text-align:left">只需要 prompt + 打分规则</td>
+</tr>
+<tr>
+<td style="text-align:left">效果上限</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐（人类偏好直接学习）</td>
+<td style="text-align:left">⭐⭐⭐⭐（受限于打分器质量）</td>
+</tr>
+<tr>
+<td style="text-align:left">自动化</td>
+<td style="text-align:left">需要持续人工标注</td>
+<td style="text-align:left"><strong>7×24 自动训练</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">推荐阶段</td>
+<td style="text-align:left"><strong>Phase 2（有数据后）</strong></td>
+<td style="text-align:left"><strong>Phase 4（DPO 到瓶颈后）</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核推荐路线</strong>：先 DPO（人工偏好数据质量高），DPO 到瓶颈后再加 GRPO（自动化扩展）。</p>
+<h2>落地时间线</h2>
+<pre><code>Month 1-2：收集 DPO 数据
+  ├── 确认系统是否有"采纳/拒绝"字段
+  ├── 有 → SQL 导出 5-10 万对
+  └── 无 → 先加埋点，同时用 LLM 合成 2000 对冷启动
+
+Month 2-3：DPO 训练
+  ├── SFT 基座（Qwen3.5-9B + LoRA）
+  ├── DPO 偏好对齐（β=0.1, lr=5e-7）
+  └── A/B 测试验证效果
+
+Month 3-4：迭代优化
+  ├── 收集更多线上偏好数据
+  ├── 重训 DPO（数据量翻倍，效果更好）
+  └── 评估是否引入 GRPO
+
+Month 5-6：GRPO 自动化
+  ├── 设计审核打分器
+  ├── GRPO 持续训练流水线
+  └── 数据飞轮全链路打通
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>DPO 是审核场景提升 AI 建议通过率的首选</strong> — 直接从"人工采纳/拒绝"中学习</li>
+<li><strong>DPO 比 PPO 简单 10 倍</strong> — 不需要奖励模型，标准微调流程即可</li>
+<li><strong>≥ 2000 对偏好数据即可启动</strong> — 从几千万审核记录中提取不难</li>
+<li><strong>GRPO 是 DPO 的进阶</strong> — 不需要人工标注，但需要设计好打分规则</li>
+<li><strong>DPO 的学习率要比 SFT 低 10 倍</strong> — 5e-7 而非 5e-5，否则训练不稳定</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-rlhf-safety-alignment">rlhf-safety-alignment</a> — RLHF/PPO 的完整技术栈</li>
+<li><a href="#/wiki-loss-functions">loss-functions</a> — DPO Loss 和 KL 散度的数学细节</li>
+<li><a href="#/wiki-lora-and-peft">lora-and-peft</a> — DPO 通常在 LoRA 基础上进行</li>
+<li><a href="#/wiki-audit-ai-optimization-plan">audit-ai-optimization-plan</a> — DPO 在审核优化中的落地方案</li>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 相关训练参数</li>
+</ul>
+<h2>来源</h2>
+
+<p>, <strong>raw/LLM-RL-Visualized</strong></p>
+<ul>
+<li>仓库图片参考：Part 4（DPO 全景/β参数/隐式奖励）+ Part 7（PPO vs GRPO 对比）+ Part 8（RLHF 四模型）</li>
+</ul>
+<hr/>
+<h2>附录 A：DPO 训练全景图（来自 LLM-RL-Visualized）</h2>
+<pre><code>┌───────────────────────────────────────────────────────┐
+│              DPO 样本标注与构建                        │
+│                                                       │
+│  Prompt: "虎皮青椒用什么做？"                          │
+│       │                                               │
+│       ▼                                               │
+│  ┌──────────┐   SFT 模型推理多次                       │
+│  │ 推理多次  │ ─────────→  回答1: "你自己去查。"         │
+│  └──────────┘               回答2: "老虎和辣椒。"        │
+│                             回答3: ...                │
+│       │                                               │
+│       ▼                                               │
+│  ┌──────────┐                                        │
+│  │ 人工标注  │  →  回答1: 差 ✗                         │
+│  │ (偏好排序)│     回答2: 好 ✓ ("青椒,大蒜。")          │
+│  └──────────┘                                        │
+│       │                                               │
+│       ▼  配对                                          │
+│  chosen = "青椒，大蒜。"    (y_win)                  │
+│  rejected = "老虎和辣椒。"   (y_lose)                 │
+│                                                       │
+├───────────────────────────────────────────────────────┤
+│           一对 DPO 样本的 Loss 计算区域                │
+│                                                       │
+│  优质回答(chosen): [青][椒][,][大][蒜][。][&lt;EOS&gt;][&lt;PAD&gt;]│
+│  劣质回答(rejected):[老][虎][和][辣][椒][。][&lt;EOS&gt;][&lt;PAD&gt;│
+│                                                       │
+│  ⚠️ 只有回答内容参与 Loss 计算！                      │
+│  Prompt 不参与梯度计算（只提供上下文）                   │
+│                                                       │
+├───────────────────────────────────────────────────────┤
+│              DPO 训练流程                              │
+│                                                       │
+│  初始模型 ──(1)预训练──→ 预训练模型 ──(2)SFT──→ SFT模型 │
+│       │                                           │    │
+│       │ 复制                                       │    │ 复制
+│       ▼                                            ▼    │
+│  ┌─────────┐                                   ┌─────────┐│
+│  │ 策略模型 │ ◄──── (3) DPO ────────────────── │ 参考模型 ││
+│  │ (π_θ)   │      训练优化                     │ (π_ref) ││
+│  └─────────┘                                   └─────────┘│
+│       ↑ 冻结，仅用于计算参考概率                          │
+│                                                       │
+│  或从其他更强模型复制 π_ref（需关注 KL 距离匹配性）      │
+│                                                       │
+└───────────────────────────────────────────────────────┘
+</code></pre>
+<h3>关键设计细节</h3>
+<p><strong>为什么 Prompt 不参与 Loss？</strong></p>
+<ul>
+<li>Prompt 是"问题"，不是"答案"。我们只关心模型对不同<strong>回答</strong>的偏好。</li>
+<li>如果把 Prompt 也纳入，模型可能学会"根据问题调整策略"，而非学习"什么是好回答"。</li>
+</ul>
+<p><strong>chosen 和 rejected 的 Loss 计算区域：</strong></p>
+<pre><code>L_DPO = -E[ log σ( β × ( log π_θ(y_w|x) - log π_ref(y_w|x) 
+                           - log π_θ(y_l|x) + log π_ref(y_l|x) ) ) ]
+
+蓝色块(chosen): 贡献正向梯度 → 增加其生成概率
+粉色块(rejected): 贡献负向梯度 → 降低其生成概率
+</code></pre>
+<hr/>
+<h2>附录 B：β 参数对 DPO 的影响</h2>
+<pre><code>β（beta）控制偏好对齐的"强度"：
+
+β 太小 (0.01):
+  → 几乎没有偏好信号
+  → 模型变化很小
+  → 相当于没做 DPO
+
+β 适中 (0.1 ~ 0.3) ← 推荐范围:
+  → 明确区分 chosen/rejected
+  → 模型向 chosen 方向偏移
+  → 审核场景推荐 0.1（数据噪声大时用低值）
+
+β 太大 (1.0+):
+  → 过度拟合偏好数据
+  → 模型输出坍缩（总是生成类似 chosen 的回答）
+  → 多样性丧失，泛化能力下降
+
+β 与概率分布的关系:
+
+  β=0.1: P(chosen) 微微提升，保持多样性
+  β=0.5: P(chosen) 显著提升
+  β=1.0: P(chosen) → 接近 1.0（过度）
+</code></pre>
+<hr/>
+<h2>附录 C：隐式奖励差异如何影响参数更新幅度</h2>
+<pre><code>DPO 的梯度中包含一个动态系数：
+
+  动态系数 = (log π_θ(y_w|x) - log π_ref(y_w|x)) 
+            - (log π_θ(y_l|x) - log π_ref(y_l|x))
+
+这个系数的含义：
+  
+  = 优质回答的隐式奖励 - 劣质回答的隐式奖励
+  = Reward Model 在这对回答上的"判断误差"
+
+情况 1: RM 已经很确定 (r_w &gt;&gt; r_l)
+  → 系数很大 → 更新幅度大 → 快速学习
+  
+情况 2: RM 不太确定 (r_w ≈ r_l)
+  → 系数接近 0 → 更新幅度小 → 谨慎学习
+  
+情况 3: RM 判断反了! (r_w &lt; r_l)
+  → 系数为负 → 反向更新!! → 这就是"错误惩罚"
+
+审核含义:
+  当 AI 修改建议与人工修改差异巨大时 → 大更新
+  当两者已经很接近时 → 小更新（避免过度修正）
+</code></pre>
+<hr/>
+<h2>附录 D：PPO vs GRPO 架构对比图</h2>
+<pre><code>┌──────────────── PPO ──────────────────────────────┐
+│                                                      │
+│  问题 q                                              │
+│    │                                                 │
+│    ▼                                                 │
+│  ┌──────────┐                                        │
+│  │ 策略模型   │ 生成回答 o                             │
+│  └────┬─────┘                                        │
+│       │ o                                             │
+│  ┌────┼────────────┬──────────────┐                   │
+│  ▼    ▼            ▼              ▼                   │
+│┌──────┐ ┌──────────┐ ┌──────────────┐               │
+││参考模型│ │ 奖励模型  │ │ 价值模型(V)   │               │
+││(KL约束)│ │ (给奖励 r)│ │ (估计长期回报)│               │
+│└──────┘ └──────────┘ └──────────────┘               │
+│             │                │                        │
+│             r'               v                         │
+│             └────────┬───────┘                        │
+│                      ▼                                │
+│               GAE 算法                               │
+│                      │                                │
+│                      ▼                                │
+│                   优势 A                               │
+│                                                      │
+│  缺点: 需要额外维护一个价值模型（参数量大！）          │
+│  显存: ~4 个模型的参数量                              │
+└──────────────────────────────────────────────────────┘
+
+┌──────────────── GRPO ──────────────────────────────┐
+│                                                      │
+│  问题 q                                              │
+│    │                                                 │
+│    ▼                                                 │
+│  ┌──────────┐                                        │
+│  │ 策略模型   │ 采样 G 个回答 {o₁, o₂, ..., o_G}        │
+│  └────┬─────┘                                        │
+│       │ {o₁...o_G}                                    │
+│  ┌────┼────────────┐                                 │
+│  ▼    ▼            ▼                                 │
+│┌──────┐ ┌──────────┐                                 │
+││参考模型│ │ 打分器     │  ← 可以是 RM 或规则打分器       │
+││(KL约束)│ │ (或规则R)  │                                 │
+│└──────┘ └─────┬────┘                                 │
+│              │ {r₁, r₂, ..., r_G}                     │
+│              ▼                                        │
+│        奖励相对优势计算                                │
+│              │                                        │
+│              ▼                                        │
+│        各回答的优势 {A₁, A₂, ..., A_G}                │
+│                                                      │
+│  优势: 省掉价值模型！显存需求 -30%~-50%                │
+│  核心: 组内均值作为基线 (baseline = mean(r₁...r_G))   │
+│                                                      │
+└──────────────────────────────────────────────────────┘
+</code></pre>
+<p><strong>GRPO 的关键创新</strong>：</p>
+<pre><code>PPO:  A(s,a) = Q(s,a) - V(s)          ← 需要价值网络估计 V(s)
+GRPO: A(o_i) = (r_i - mean(r)) / (std(r) + ε)   ← ε 是数值保护
+
+直觉: 
+  PPO: "这个动作比'平均水平'好多少？"（需要老师/V来评判平均）
+  GRPO: "这个回答比'同组其他回答'好多少？"（同学互评，无需老师）
+</code></pre>
+<ul>
+<li><a href="#/wiki-rlhf-engineering">rlhf-engineering</a></li>
+</ul>

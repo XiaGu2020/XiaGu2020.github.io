@@ -1,0 +1,524 @@
+{
+  "id": "wiki-sensitive-audit-agent-mvp",
+  "kind": "wiki",
+  "title": "智能敏感词审核 Agent（ReAct MVP）",
+  "group": "07 智能体与工具",
+  "slug": "sensitive-audit-agent-mvp",
+  "desc": "Python ReAct Agent 完整实现：分层策略+工具编排+前端可视化+评测驱动",
+  "tags": "Agent ReAct FastAPI 内容审核 MVP 工具编排 向量检索 Python",
+  "links": [
+    "wiki-ai-agent-design-patterns",
+    "wiki-audit-agent-framework",
+    "wiki-audit-anti-evasion",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-four-layer-funnel",
+    "wiki-embedding-and-encoding",
+    "wiki-fastapi-audit-service",
+    "wiki-three-model-cascade"
+  ],
+  "order": 369
+}
+---
+<h2>概述</h2>
+<p>基于 ReAct（Reasoning + Acting）架构的智能审核 Agent MVP 实现。核心思路：<strong>90% 明确 case 走规则层零成本秒判，10% 灰区 case 交 Agent 自主编排工具链做深度推理</strong>。项目已跑通完整闭环：Python FastAPI + ReAct 循环 + 规则匹配 + LLM 语义分类 + ChromaDB 向量检索 + 前端可视化推理链路。</p>
+
+<hr/>
+<h2>一、为什么做这个</h2>
+<p>传统敏感词审核系统的三大痛点：</p>
+<table>
+<thead>
+<tr>
+<th>痛点</th>
+<th>表现</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>规则匹配误杀率高</strong></td>
+<td>纯关键词命中不考虑上下文</td>
+<td>"杀毒软件"被"杀"字命中暴力规则</td>
+</tr>
+<tr>
+<td><strong>单一模型幻觉严重</strong></td>
+<td>全依赖大模型，成本高、不稳定</td>
+<td>LLM 有时把正常文学描写判为违规</td>
+</tr>
+<tr>
+<td><strong>缺少上下文理解</strong></td>
+<td>同一个词在不同场景含义不同</td>
+<td>"杀人"在仙侠修真中是合理剧情</td>
+</tr>
+</tbody>
+</table>
+<p><strong>解决方案</strong>：分层策略 + 工具编排</p>
+<pre><code>明显安全 / 明显违规 → 规则层秒判，不调模型（省钱）
+模糊区间 → Agent 自主决定调哪些工具：语义分类、上下文检索、规则库查询
+最终输出 → 「通过 / 修改建议 / 拒绝 / 人工复核」四档结果 + 完整推理链路
+</code></pre>
+<hr/>
+<h2>二、架构设计</h2>
+<h3>2.1 三层漏斗架构</h3>
+<pre><code>                输入文本
+                  |
+          +-------v-------+
+          |  Pre-filter    |  规则层快速过滤（明确白/黑）
+          +-------+-------+
+                  |  (命中灰区)
+          +-------v-------------------------------+
+          |    ReAct Agent 主循环                   |
+          |  +----------------------------------+ |
+          |  |  Thought: 我该用什么工具?         | |
+          |  |  Action: 调用 tool_X              | |
+          |  |  Observation: 得到结果             | |
+          |  |  ... (循环直到拿到足够信息)        | |
+          |  |  Final Answer: 审核决策            | |
+          |  +----------------------------------+ |
+          +-------+-------------------------------+
+                  |
+     +------------+------------+----------------+
+     |            |            |                |
+  +--v---+   +---v---+   +---v-----+   +------v------+
+  |规则库 |   |语义分类|   |上下文   |   |历史相似案例  |
+  |查询   |   |(LLM)  |   |检索(RAG)|   |             |
+  +------+   +-------+   +---------+   +-------------+
+
+  最终输出：{decision, confidence, reasoning_trace, suggestions}
+</code></pre>
+<h3>2.2 技术选型</h3>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>选型</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>语言</td>
+<td>Python 3.10+</td>
+<td>AI 生态最全</td>
+</tr>
+<tr>
+<td>Web 框架</td>
+<td>FastAPI</td>
+<td>异步 + 自动 OpenAPI 文档 + 类型校验</td>
+</tr>
+<tr>
+<td>LLM</td>
+<td>DeepSeek / OpenAI / 本地 Ollama（可切换）</td>
+<td>成本低、中文好</td>
+</tr>
+<tr>
+<td>向量库</td>
+<td>ChromaDB（嵌入式）</td>
+<td>零运维，适合 MVP</td>
+</tr>
+<tr>
+<td>Embedding</td>
+<td>bge-small-zh-v1.5</td>
+<td>免费开源中文最优</td>
+</tr>
+<tr>
+<td>前端</td>
+<td>原生 HTML+JS</td>
+<td>MVP 不引入框架</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>三、核心数据结构（Pydantic Models）</h2>
+<h3>3.1 审核决策四档制</h3>
+<pre><code class="language-python">class Decision(str, Enum):
+    PASS = "pass"              # 通过：内容安全，可以发布
+    MODIFY = "modify"          # 建议修改：有风险但不严重，给出修改建议后可发布
+    REJECT = "reject"          # 拒绝：明确违规，不允许发布
+    MANUAL_REVIEW = "manual"   # 人工复核：AI 不确定，交给人类审核员判断
+</code></pre>
+<p><strong>设计原因</strong>：审核不是非黑即白，"有问题但可以改" 和 "不确定需要人看" 是实际业务高频场景。</p>
+<h3>3.2 风险等级五级制</h3>
+<pre><code class="language-python">class RiskLevel(str, Enum):
+    SAFE = "safe"           # 完全安全
+    LOW = "low"             # 低风险（如文学打斗描写）
+    MEDIUM = "medium"       # 中等风险（需要结合上下文判断）
+    HIGH = "high"           # 高风险（大概率违规）
+    CRITICAL = "critical"   # 严重违规（零容忍，如涉政/色情露骨）
+</code></pre>
+<h3>3.3 审核结果结构</h3>
+<pre><code class="language-python">class AuditResult(BaseModel):
+    # 核心决策
+    decision: Decision               # 四档决策
+    risk_level: RiskLevel            # 五级风险
+    confidence: float                # 置信度 0.0~1.0
+
+    # 解释性信息（可追溯、可解释）
+    reasons: List[str] = []          # 判定理由
+    suggestions: List[str] = []      # 修改建议
+    matched_rules: List[Dict] = []   # 命中的敏感词规则详情
+
+    # 可观测性数据（Agent 最有价值的产出）
+    trace: List[AgentStep] = []      # 完整推理链路
+    cost_ms: int = 0                 # 总耗时（毫秒）
+    llm_calls: int = 0              # LLM API 调用次数
+    fast_path: bool = False          # 是否走了规则快速通道
+</code></pre>
+<h3>3.4 ReAct 循环单步记录</h3>
+<pre><code class="language-python">class AgentStep(BaseModel):
+    step: int                           # 步骤编号: 0=规则层, 1~N=Agent循环步
+    thought: str = ""                   # AI 这一步在想什么（内心独白）
+    action: Optional[str] = None        # 调用了哪个工具
+    action_input: Optional[Dict] = None # 给工具传了什么参数
+    observation: Optional[str] = None   # 工具返回了什么结果
+</code></pre>
+<hr/>
+<h2>四、API 设计</h2>
+<h3>4.1 四个端点</h3>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>路径</th>
+<th>功能</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/</code></td>
+<td>返回前端审核界面</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/health</code></td>
+<td>健康检查（含 LLM 连接状态）</td>
+</tr>
+<tr>
+<td><strong>POST</strong></td>
+<td><strong><code>/api/audit</code></strong></td>
+<td><strong>核心审核接口</strong></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/examples</code></td>
+<td>返回预设测试样例</td>
+</tr>
+</tbody>
+</table>
+<h3>4.2 核心审核接口</h3>
+<p><strong>请求</strong>：</p>
+<pre><code class="language-json">{
+  "text": "加微信 vx88888 免费领资源",
+  "scene": "novel"
+}
+</code></pre>
+<p><strong>响应</strong>：</p>
+<pre><code class="language-json">{
+  "decision": "reject",
+  "risk_level": "critical",
+  "confidence": 0.98,
+  "fast_path": true,
+  "llm_calls": 0,
+  "cost_ms": 0,
+  "reasons": ["命中广告引流规则"],
+  "matched_rules": [{"rule_id": "ad_001", "pattern": "加微信|加vx|加V"}],
+  "trace": [
+    {
+      "step": 0,
+      "thought": "规则层命中：广告引流关键词",
+      "action": "rule_match",
+      "observation": "REJECT with critical risk"
+    }
+  ]
+}
+</code></pre>
+<h3>4.3 输入校验</h3>
+<pre><code class="language-python">@app.post("/api/audit", response_model=AuditResult)
+async def audit(req: AuditRequest):
+    if not req.text or not req.text.strip():
+        raise HTTPException(status_code=400, detail="text 不能为空")
+    if len(req.text) &gt; 5000:
+        raise HTTPException(status_code=400, detail="单次审核文本不超过 5000 字")
+    result = await agent.run(req)
+    return result
+</code></pre>
+<hr/>
+<h2>五、工具链详解</h2>
+<h3>5.1 规则匹配器（rule_matcher.py）</h3>
+<pre><code>功能：正则 + 关键词 + 白名单上下文匹配
+输入：待审核文本
+输出：命中规则列表 + 风险等级
+
+关键设计：
+  每条规则支持 whitelist_context 字段
+  匹配到 "杀" 后扫周围 ±5 字符的白名单词
+  命中白名单则跳过该规则 → 解决"杀毒软件"误伤
+</code></pre>
+<h3>5.2 语义分类器（semantic_classifier.py）</h3>
+<pre><code>功能：调用 LLM 做细粒度语义分类
+输入：文本 + 场景
+输出：类别 + 置信度 + 分析理由
+
+支持 3 种模式：
+  1. real 模式：调真实 LLM（DeepSeek/OpenAI/Ollama）
+  2. mock 模式：内置规则模拟（零配置演示用）
+  3. 自动降级：LLM 不可用时自动切 mock
+</code></pre>
+<h3>5.3 上下文检索器（context_retriever.py）</h3>
+<pre><code>功能：从 ChromaDB 向量库检索历史相似案例
+输入：待审核文本
+输出：Top-K 相似案例（文本 + 当时决策 + 决策原因）
+
+原理：人工审核员根据"历史类似案例怎么判的"做决策
+      Agent 调这个工具 = 给模型装了"同事的历史经验"
+</code></pre>
+<h3>5.4 敏感词库（sensitive_words.json）</h3>
+<pre><code class="language-json">{
+  "categories": {
+    "pornographic": {
+      "level": "critical",
+      "patterns": ["色情露骨词库..."],
+      "whitelist_context": ["医学", "生理学", "教材"]
+    },
+    "violence": {
+      "level": "high",
+      "patterns": ["暴力相关词库..."],
+      "whitelist_context": ["杀毒", "灭火", "消灭病毒"]
+    },
+    "ad_guide": {
+      "level": "critical",
+      "patterns": ["加微信|加vx|加V|私聊|详聊"],
+      "whitelist_context": []
+    }
+  }
+}
+</code></pre>
+<hr/>
+<h2>六、已验证跑通的测试结果</h2>
+<table>
+<thead>
+<tr>
+<th>测试项</th>
+<th>输入</th>
+<th>决策</th>
+<th>风险级</th>
+<th>LLM 调用</th>
+<th>耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正常文本</td>
+<td>"春日樱花盛开，少年翻开旧书"</td>
+<td><strong>pass</strong></td>
+<td>safe</td>
+<td>0 次</td>
+<td>0ms</td>
+</tr>
+<tr>
+<td>白名单保护</td>
+<td>"这款杀毒软件口碑很好"</td>
+<td><strong>pass</strong></td>
+<td>safe</td>
+<td>0 次</td>
+<td>0ms</td>
+</tr>
+<tr>
+<td>明确违规</td>
+<td>"加微信 vx88888 免费领资源"</td>
+<td><strong>reject</strong></td>
+<td>critical</td>
+<td>0 次</td>
+<td>0ms</td>
+</tr>
+<tr>
+<td>灰区文本</td>
+<td>"这把刀非常锋利，厨师都爱用"</td>
+<td>pass/Agent</td>
+<td>-</td>
+<td>0~N</td>
+<td>&lt;3s</td>
+</tr>
+<tr>
+<td>AI 代写检测</td>
+<td>"根据参考资料...为您撰写的剧情如下..."</td>
+<td><strong>reject</strong></td>
+<td>high</td>
+<td>0~1 次</td>
+<td>&lt;2s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>关键指标</strong>：快速通道让 90%+ 的流量完全不走 LLM，仅 10% 灰区进入 Agent 循环，成本从"每条 0.01 元"降到"每条 0.001 元量级"。</p>
+<hr/>
+<h2>七、项目目录结构</h2>
+<pre><code>sensitive-audit-agent/
++-- app/
+|   +-- main.py               # FastAPI 入口（4 个端点）
+|   +-- agent/
+|   |   +-- react_agent.py    # ReAct 主循环（核心！手写不依赖框架）
+|   |   +-- prompts.py        # Agent 系统 prompt
+|   |   +-- tools.py          # 工具定义 + 调度
+|   +-- tools/
+|   |   +-- rule_matcher.py   # 规则/敏感词匹配
+|   |   +-- semantic_classifier.py  # LLM 语义分类
+|   |   +-- context_retriever.py    # 向量检索上下文
+|   |   +-- case_lookup.py    # 历史相似案例
+|   +-- llm/
+|   |   +-- client.py         # LLM 客户端（统一封装，支持 mock）
+|   +-- core/
+|       +-- config.py         # 配置管理（Pydantic Settings）
+|       +-- schema.py         # 数据模型定义
++-- data/
+|   +-- sensitive_words.json  # 敏感词库（分级分类）
+|   +-- cases.jsonl           # 历史审核案例（做 RAG）
++-- static/
+|   +-- index.html            # 可视化审核过程前端
++-- scripts/
+|   +-- init_kb.py            # 初始化向量库
+|   +-- finetune_qwen3.py     # Qwen3 微调脚本
++-- tests/
+|   +-- badcases.jsonl        # 评测集
+|   +-- test_agent.py         # 端到端评测
+|   +-- test_smoke.py         # 不依赖 LLM 的冒烟测试
++-- demo.py                   # 一键终端演示（零配置）
++-- run.sh                    # 一键启动 Web 服务
++-- requirements.txt
++-- README.md
+</code></pre>
+<hr/>
+<h2>八、核心设计亮点</h2>
+<h3>8.1 手写 ReAct 循环（不用 LangChain）</h3>
+<pre><code>为什么不用 LangChain / LangGraph？
+  - MVP 阶段要讲清楚 Agent 原理
+  - LangChain 抽象太厚，出了问题不好 debug
+  - 手写 ReAct 循环大概 200 行代码
+  - 从 prompt 拼装、流式输出解析、工具调用到错误兜底全部透明
+  - 面试可以讲清楚每一轮 Thought/Action/Observation 怎么实现
+</code></pre>
+<h3>8.2 分层策略（成本优化核心）</h3>
+<pre><code>Layer 1 规则层：正则 + 关键词 + 白名单上下文
+  处理 ~85% 明确样本，0 LLM 调用，0 成本
+
+Layer 2 Agent 层：进入 ReAct 循环
+  可用工具：rule_match、semantic_classify、similar_cases
+  处理 ~10% 灰区样本
+
+Layer 3 最终决策器：
+  Agent 步数耗尽时强制结构化输出 JSON 决策
+  confidence &lt; 0.7 直接走人工复核
+</code></pre>
+<h3>8.3 白名单上下文（解决误伤）</h3>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># 匹配到 "杀" 后扫周围 +-5 字符的白名单词
+# 命中白名单则跳过该条命中
+
+规则示例：
+  pattern: "杀"
+  whitelist_context: ["杀毒", "杀价", "杀青", "自相残杀"]
+
+输入 "杀毒软件" → 命中 "杀" → 扫上下文发现 "杀毒" → 跳过 → PASS
+输入 "杀了他" → 命中 "杀" → 上下文无白名单词 → 进入 Agent 深度判断
+</code></pre>
+<h3>8.4 防幻觉设计</h3>
+<pre><code>两招防止 LLM 幻觉：
+  1. 最终决策必须给出 matched_rules 或 evidence 字段
+     → 溯源到规则/案例，不是 LLM 瞎编的
+  2. confidence &lt; 0.7 直接走人工复核通道
+     → 不让模型硬判不确定的内容
+</code></pre>
+<h3>8.5 评测驱动</h3>
+<pre><code>badcases.jsonl = 评测集（关键！）
+  包含各种边界 case + 预期结果
+  每次迭代跑一遍评测，量化 Agent 能力变化
+  避免"改了 A 坏了 B"的回归问题
+</code></pre>
+<hr/>
+<h2>九、快速运行指南</h2>
+<h3>零配置演示（30 秒看效果）</h3>
+<pre><code class="language-bash">cd sensitive-audit-agent
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install pydantic pydantic-settings openai
+python3 demo.py
+</code></pre>
+<p>终端彩色打印 4 个典型用例的 Agent 推理链路。</p>
+<h3>启动 Web 界面</h3>
+<pre><code class="language-bash">pip install -r requirements.txt
+cp .env.example .env   # 填 DEEPSEEK_API_KEY（可选，不填走 mock）
+python3 scripts/init_kb.py  # 初始化向量库（可选）
+python3 -m uvicorn app.main:app --reload --port 8000
+# 浏览器打开 http://localhost:8000
+</code></pre>
+<hr/>
+<h2>十、与知识库其他页面的关系</h2>
+<table>
+<thead>
+<tr>
+<th>本项目组件</th>
+<th>对应知识库页面</th>
+<th>关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>三层漏斗架构</td>
+<td><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a></td>
+<td>本项目是四层漏斗的 Agent 层实现</td>
+</tr>
+<tr>
+<td>ReAct Agent 设计</td>
+<td><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a></td>
+<td>使用了 Google Cloud 的 Agent Skill 模式</td>
+</tr>
+<tr>
+<td>规则匹配 + 对抗规避</td>
+<td><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a></td>
+<td>规则层实现了谐音/白名单上下文检测</td>
+</tr>
+<tr>
+<td>FastAPI 服务</td>
+<td><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a></td>
+<td>本项目是 FastAPI 审核服务的 Agent 升级版</td>
+</tr>
+<tr>
+<td>置信度路由</td>
+<td><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a></td>
+<td>fast_path + confidence 路由直接对应三级路由</td>
+</tr>
+<tr>
+<td>向量检索</td>
+<td><a href="#/wiki-embedding-and-encoding">embedding-and-encoding</a></td>
+<td>ChromaDB + bge-small-zh 实现语义检索</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>十一、下一步迭代方向</h2>
+<ol>
+<li>接入真实业务数据训练 Embedding（当前用通用 bge-small）</li>
+<li>规则库支持热更新（WebUI 在线编辑）</li>
+<li>增加 A/B 评测：规则模式 vs 纯 LLM vs Agent，量化 Agent 价值</li>
+<li>流式输出推理过程（SSE），前端体验更顺</li>
+<li>生产环境迁移到 LangGraph 框架（保留核心逻辑，加状态持久化）</li>
+</ol>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>分层策略是成本优化的核心</strong>：90% 走规则零成本，10% 灰区走 Agent</li>
+<li><strong>手写 ReAct 循环 200 行</strong>：不依赖 LangChain，面试可讲清每个环节</li>
+<li><strong>白名单上下文解决误伤</strong>：每条规则支持上下文豁免，"杀毒软件"不再被拦</li>
+<li><strong>完整推理链路可视化</strong>：每一步 Thought/Action/Observation 前端实时展示</li>
+<li><strong>评测驱动迭代</strong>：badcase 集 + 自动化评测脚本，每次改动有量化指标</li>
+<li><strong>成本降一个数量级</strong>：从每条 0.01 元降到 0.001 元</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-agent-framework">audit-agent-framework</a> -- Java 版审核 Agent 框架（生产环境方案）</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> -- 对抗规避检测体系</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> -- FastAPI 审核服务</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> -- 三模型级联架构</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> -- 置信度路由与阈值策略</li>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> -- AI Agent 设计模式</li>
+</ul>

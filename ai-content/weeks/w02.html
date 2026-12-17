@@ -1,0 +1,32 @@
+{
+  "id": "w02",
+  "kind": "week",
+  "title": "一张看起来很漂亮的成绩单",
+  "group": "基础与数据",
+  "num": "W02",
+  "desc": "01.08 – 01.14　条件概率、数据切分与分类基线",
+  "links": [
+    "b3-05",
+    "b3-03",
+    "b3-04",
+    "wiki-audit-metric-denominators",
+    "wiki-ml-basics-learning-doc",
+    "lab-a02",
+    "lab-b02",
+    "lab-b03",
+    "b1-01",
+    "b3-55"
+  ],
+  "order": 241
+}
+---
+<div class="eyebrow">条件概率、数据切分与分类基线</div><div class="story"><p>班长报喜，漏掉的稿件“只有百分之二点多”。复核员却说，“五篇该复核的里有一篇跑了”。两个人指着同一叠二十张错单，谁也不肯改口。</p><p>小满把桌上的纸翻过来。班长只数了走出大门的稿子，复核员数的是所有该被拦下的稿子。两套分法各自自洽，真正错的是墙上那个没写分母的标题。</p></div><div class="concept"><h3><i>01</i>把什么设成正类？</h3><p>本课设“按独立复核应转人工”为正类，阶段结束前固定标签口径。“模型转人工”是一个动作，不能直接拿来当真值。在纸上画四格，行用独立裁决，列用系统决定。</p></div><div class="concept"><h3><i>02</i>为什么先做关键词基线？</h3><p>先把“出现预约就转人工”当作可解释的起点。逻辑回归把词频等特征乘权重相加，再用 sigmoid 压到 0 到 1。概率估计与是否过阈值是两步。调阈值应在验证集上完成，测试集只做最终比较。</p></div><div class="concept"><h3><i>03</i>为什么按作品切分？</h3><p>同书的标题、角色、固定尾句在相邻章节中反复出现。随机分散到两边，测试可能奖励记忆。要估计新作品表现就按作品隔离；要估计老作品下一次更新就按时间切分。分别命名两套成绩。</p></div><div class="concept"><h3><i>04</i>数组运算哪里会错？</h3><p>计算逐条命中时，标签和预测必须对齐同一 ID。同样长的两列也可能排序相反。把形状为 (n,1) 和 (n,) 的数组直接比较有可能得到 n×n 个布尔值。先按主键对齐，再断言形状与总数。</p></div><div class="calc" id="calc2"><div class="eyebrow">跟着算一遍</div><h4>应转 100 ＝ 转对 80 ＋ 漏掉 20；可放 900 ＝ 多转 45 ＋ 放对 855</h4><p>假设这 1,000 条全部独立复核。漏转率为 20/100＝20%，放行池风险为 20/875≈2.29%，转人工队列中确需复核的比例为 80/125＝64%。三者分子或分母不同。</p></div><details class="qa"><summary><small>反例</small><span>只随机复核 100 条放行记录，发现 2 条应转人工，能说漏转率是 2% 吗？</span></summary><p>只能直接报告抽检样本的 2/100。估计放行池风险还要说明抽样条件；应转总量不明，无法据此求总体漏转率。</p></details><div class="labbox" id="lab2"><div class="eyebrow">动手练习　/　W02</div><h4>一张四格表和一份按作品划分的清单</h4><p>用四格表重算三项指标，再造两本书、每本三章。比较随机拆章和按书拆分后的作品交集。</p><p><b>选做</b>　给遗漏与多转分别定一个教学代价。在同一验证集上改变阈值，记录代价下降时哪组样本变差。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W02.py　/　标准库 · 离线</b><pre><code>tp, fn, fp, tn = 80, 20, 45, 855
+def ratio(a, b):
+    return "无分母" if not b else f"{a / b:.2%}"
+print(ratio(fn, tp + fn), ratio(fn, tn + fn),
+      ratio(tp, tp + fp), ratio(0, 0))
+train = [("007", 1), ("007", 2)]
+test = [("7", 1)]
+overlap = {b for b, _ in train} &amp; {b for b, _ in test}
+print("共有作品", len(overlap))</code></pre><div class="result"><b>样例输出</b><pre>20.00% 2.29% 64.00% 无分母
+共有作品 0</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol0-ch3"><summary><small>NumPy 与 Pandas</small><span>两张表各有同一作品的两条记录，按书号连接会得到几行？</span></summary><p>若两边各有两条匹配，普通等值连接产生四行。先确定一对一还是一对多，把章节、修订补入连接键。汇总前对照去重事件数、未匹配数和膨胀倍数。</p></details><div class="heading" id="test2"><h3>周四验收</h3></div><p style="padding-bottom:13px">区分漏审率与放行池风险，能证明测试作品没有出现在训练集。</p><details class="qa defense"><summary><small>答辩 1</small><span>全放行也有 90% 准确率，为什么不能直接采用？</span></summary><p>这个例子中它会漏掉全部 100 条应转样本。必须同时看错误类型、成本和人审容量。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>一批样本中没有正例，召回率怎么显示？</span></summary><p>分母为零，显示无可评估正例并附样本量。把它记作满分会在后续汇总时掩盖缺口。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-05">05 反向传播</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-03">03 非线性</a>　·　<a href="#/b3-04">04 损失与学习率</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-audit-metric-denominators">审核指标的分母 ↗</a>　·　<a href="#/wiki-ml-basics-learning-doc">机器学习基础 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-a02">A02 条件概率与分母 ↗</a>　·　<a href="#/lab-b02">B02 样本切分与数据泄漏 ↗</a>　·　<a href="#/lab-b03">B03 线性模型与正则化 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall" rel="noopener noreferrer" target="_blank">Google · 分类指标与分母 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W02</div><h4 style="margin:.6em 0">作品切分与四格表</h4><details class="qa"><summary>系统少漏掉 20 条，和漏转率下降 20 个百分点含义相同吗？</summary><p>要知道真实应转总数，以及两次评测是否使用同一批真值。先交四格表，再分别标上应转总数和实际放行总数。</p></details><p>冻结一份按作品隔离的测试清单，第 10 周再拿出来。</p><p class="read"><a href="#/b1-01/read-01">第一季 01　雨夜里，谁在回信 ↗</a>　<a href="#/b3-55">译馆 55　知识、真实性和综合评测 ↗</a></p></div>

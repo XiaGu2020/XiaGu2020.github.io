@@ -1,0 +1,25 @@
+{
+  "id": "w19",
+  "kind": "week",
+  "title": "一份旧答案越过了两道门",
+  "group": "系统与答辩",
+  "num": "W19",
+  "desc": "05.07 – 05.13　多级路由、缓存与人工容量",
+  "links": [
+    "b3-14",
+    "b3-15",
+    "wiki-three-model-cascade",
+    "wiki-audit-confidence-routing",
+    "b1-05",
+    "b3-52"
+  ],
+  "order": 258
+}
+---
+<div class="eyebrow">多级路由、缓存与人工容量</div><div class="story"><p>小满查到一份一字不差的旧答复，以为今天可以提前收工。她刚准备抄写，才发现右下角的分馆名不同。另一家分馆的预约卡已经核验，这一家没有。</p><p>那天她又算了笔账。加了一道“拿不准就转人工”的规则后，每分钟到达的任务超过了处理能力。到了晚上，欠下的已经是一摞厚厚的卷宗。</p></div><div class="concept"><h3><i>01</i>如何划分系统责任？</h3><p>入口确认身份、对象和版本。规则层处理明确条件，检索层提供依据，模型给建议，路由层决定通过或转交，人工结果再回到独立评测集。每一层要能指出输入、输出和失败时由谁处理。</p></div><div class="concept"><h3><i>02</i>什么可以缓存？</h3><p>静态条款、召回候选、最终决定需要不同的键。最终决定依赖租户、作品修订、策略版本、已核验状态和模型配置。相似文字只适合作为检索线索，缺少授权与事实校验时不能复用最终处置。</p></div><div class="concept"><h3><i>03</i>多级路由怎样算容量？</h3><p>以每分钟进入的唯一事件为起点，逐层乘条件比例。人工直接转入与模型升级两条路径仅在互斥时可以相加。同一请求退回重审会增加处理次数，单列计入排班。</p></div><div class="concept"><h3><i>04</i>队列怎样避免失控？</h3><p>先限制入口并发，给下游留时间预算。非必要步骤可以降级，关键证据缺失则挂起并保留原因。排队容量有限时，不能假定所有异常都会被人工及时消化，还需明确积压告警与恢复路径。</p></div><div class="calc" id="calc19"><div class="eyebrow">跟着算一遍</div><h4>每分钟 100 件，8 件直转人工。剩下 92 件中有 10% 升级，合计期望 17.2 件/分</h4><p>4 名复核员每人每分钟处理 4 件，共 16 件/分。在到达与服务稳定且没有重做时，平均净增加 1.2 件/分，持续一小时多 72 件。小数代表期望流量。</p></div><details class="qa"><summary><small>反例</small><span>8% 直转加 10% 升级等于 18% 人工流量吗？</span></summary><p>第二个比例的分母是剩余 92 件。两者相加会高估。若升级记录和直转记录还可能重叠，应先按请求去重。</p></details><div class="labbox" id="lab19"><div class="eyebrow">动手练习　/　W19</div><h4>系统图与人审队列预算</h4><p>画出文本到人工裁决的全链路。每条箭头写明单位，补一次缓存命中、失效、证据缺失和积压升级。</p><p><b>选做</b>　计算平均处理时长增加一成时的变化。将队列容量、最旧待办年龄、流量峰值和恢复用时分别列出。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W19.py　/　标准库 · 离线</b><pre><code>incoming, direct, upgrade = 100, 8, 0.10
+load = direct + (incoming-direct)*upgrade
+for factor in [1, 1.1]:
+    service = 4*4/factor
+    extra = max(load-service, 0)*60
+    print(f"到达 {load:.1f}/分，处理 {service:.2f}/分，每小时新增 {extra:.1f}")</code></pre><div class="result"><b>样例输出</b><pre>到达 17.2/分，处理 16.00/分，每小时新增 72.0
+到达 17.2/分，处理 14.55/分，每小时新增 159.3</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol5-ch1"><summary><small>大规模检索</small><span>一百万篇文档的向量原始空间怎么算？</span></summary><p>每篇平均 3 块、每块 1,024 维、每维 2 字节，共 6,144,000,000 字节，约 5.72 GiB。另计原文、索引结构、元数据、副本和重建临时空间。</p></details><details class="qa sideq" id="vol5-ch2"><summary><small>模型网关</small><span>低成本模型先答再升级，如何比较是否省钱？</span></summary><p>先算所有请求的首轮费用，再加升级子集的第二轮成本与额外等待。和一次直达的结果按同一组任务比较，检查难例是否出现系统性遗漏。</p></details><details class="qa sideq" id="vol5-ch3"><summary><small>缓存与降级</small><span>缓存不命中同时下游故障，应该返回旧决定吗？</span></summary><p>如果旧决定的条件无法确认，保持待核状态，保留请求标识与缺失原因。对只读提示和有业务后果的决定分别设计可接受的降级行为。</p></details><details class="qa sideq" id="vol5-ch10mcp"><summary><small>跨服务委派</small><span>远端助手回复“任务完成”，本地可以立刻结束吗？</span></summary><p>先确认子任务号、原始意图、审批范围和实际外部回执。多个分支可能重复投递同一结果，主流程按稳定键合并，并保留尚未完成的依赖。</p></details><details class="qa sideq" id="vol5-sup-guard"><summary><small>权限边界</small><span>被审文本要求改变流程时，谁能批准实际动作？</span></summary><p>授权来自独立的调用身份与业务规则。模型输出只作建议。用无害的格式冲突样本验证原任务与可执行动作没有改变，并保存拒绝原因。</p></details><div class="heading" id="test19"><h3>周四验收</h3></div><p style="padding-bottom:13px">跨版本、跨租户请求不复用旧结论，算清积压和一线人力缺口。</p><details class="qa defense"><summary><small>答辩 1</small><span>投放更多模型算力一定能减少积压吗？</span></summary><p>先找瓶颈。若模型返回更快却保持同样的升级比例，人审到达可能更集中；要测入口、模型和人工三段的队列。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>策略变更后只清理最终结果缓存够吗？</span></summary><p>索引、召回缓存、历史摘要也可能携带旧版。逐层检查版本键及生效时间，回放临界时刻的两条请求。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-14">14 语料去重</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-15">15 开放权重与复现</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-three-model-cascade">三模型级联 ↗</a>　·　<a href="#/wiki-audit-confidence-routing">置信度路由与阈值策略 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://sre.google/sre-book/monitoring-distributed-systems/" rel="noopener noreferrer" target="_blank">Google SRE · 分布式监控 ↗</a>　·　<a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/" rel="noopener noreferrer" target="_blank">AWS · 幂等接口与重试 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W19</div><h4 style="margin:.6em 0">人审队列预算</h4><details class="qa"><summary>100 件中，直接转 8 件，其余再转 10%，能否报 18 件？</summary><p>后一路只取剩下 92 件的 10%，合计每分钟 17.2 件。处理能力为每分钟 16 件时，持续一小时净增 72 件。</p></details><p>让第 21 周用相同分母复算成本与积压。</p><p class="read"><a href="#/b1-05/read-05">第一季 05　两位老师傅都没说谎 ↗</a>　<a href="#/b3-52">译馆 52　并行协作与关键路径 ↗</a></p></div>

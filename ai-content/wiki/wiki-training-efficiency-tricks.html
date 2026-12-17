@@ -1,0 +1,341 @@
+{
+  "id": "wiki-training-efficiency-tricks",
+  "kind": "wiki",
+  "title": "训练效率优化",
+  "group": "03 模型原理",
+  "slug": "training-efficiency-tricks",
+  "desc": "比较梯度检查点、样本拼接和梯度累积的适用条件。",
+  "tags": "训练优化 Gradient-Checkpointing Packing 梯度累积 混合精度 显存优化",
+  "links": [
+    "wiki-roberta-training-handbook",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-gpu-and-distributed-training"
+  ],
+  "order": 299
+}
+---
+<h2>概述</h2>
+<p>训练大模型时，显存（VRAM）是最大瓶颈。本页介绍三种<strong>不需要减少模型参数就能降低显存需求</strong>的核心技巧。这些技巧可以让你在 M4 Mac 16GB 上训练原本跑不动的模型。</p>
+<blockquote>
+<p>📖 内容参考 <a href="https://github.com/changyeyu/LLM-RL-Visualized" rel="noopener noreferrer" target="_blank">LLM-RL-Visualized</a> Part 10（梯度/显存优化）。</p>
+</blockquote>
+<hr/>
+<h2>一、显存到底花在哪里？</h2>
+<pre><code>训练时 GPU 显存的四大消耗：
+
+┌───────────────────────────────────────┐
+│           总显存消耗 = 32GB            │
+│                                       │
+│  ┌───────────────┐  模型参数: 8GB     │
+│  │ Model Params   │  (FP16: 4B×2B)   │
+│  ├───────────────┤                   │
+│  │ Optimizer      │  优化器状态: 16GB  │
+│  │ States         │  (AdamW: 参数×4)  │
+│  ├───────────────┤                   │
+│  │ Activations    │  激活值: 6GB      │ ← 可以优化！
+│  │ (中间计算结果)  │  (随 batch 线性增长)│
+│  ├───────────────┤                   │
+│  │ Gradients      │  梯度: 2GB        │
+│  └───────────────┘                   │
+└───────────────────────────────────────┘
+
+观察：
+  模型参数（8GB）和梯度（2GB）没法省
+  优化器状态（16GB）→ 用 8-bit Adam 可减半
+  激活值（6GB）→ Gradient Checkpointing 可减到 ~1GB！
+</code></pre>
+<hr/>
+<h2>二、Gradient Checkpointing（梯度检查点）⭐</h2>
+<h3>2.1 核心思想：用时间换空间</h3>
+<pre><code>正常训练（不用 Checkpointing）：
+  前向传播时保存每一层的激活值 → 反向传播时直接用
+  
+  Layer 1 → 保存 A₁ → Layer 2 → 保存 A₂ → ... → Layer N → 保存 Aₙ
+  反向时：用 Aₙ 算梯度, 用 Aₙ₋₁ 算梯度, ..., 用 A₁ 算梯度
+  
+  显存：O(N) — 每层都存一份激活值
+
+Gradient Checkpointing：
+  前向传播时只保存部分层的激活值 → 反向传播时重新计算中间值
+  
+  Layer 1 → ★保存 A₁ → Layer 2 → 丢弃 → Layer 3 → ★保存 A₃ → ...
+  反向时：需要 A₂？从 A₁ 重新算一遍前向传播得到 A₂
+  
+  显存：O(√N) — 只存 √N 个检查点
+  代价：前向传播多算一遍 → 训练时间 +20~30%
+</code></pre>
+<h3>2.2 可视化对比</h3>
+<pre><code>假设 40 层 Transformer（如 Qwen3-4B）：
+
+不用 Checkpointing：
+  Layer: 1  2  3  4  5  6  7  8  ... 40
+  缓存: ■  ■  ■  ■  ■  ■  ■  ■  ... ■   (40 份激活值)
+  显存: ~6GB
+
+用 Checkpointing（每 4 层一个检查点）：
+  Layer: 1  2  3  4  5  6  7  8  ... 40
+  缓存: ■  ·  ·  ·  ■  ·  ·  ·  ... ■   (10 份激活值)
+  显存: ~1.5GB ✅ 省了 75%！
+  
+  反向到 Layer 3 时：从 Layer 1 的检查点重算 Layer 2 和 3 的激活值
+</code></pre>
+<h3>2.3 代码使用</h3>
+<pre><code class="language-python"># HuggingFace Trainer 自动支持
+from transformers import TrainingArguments
+
+training_args = TrainingArguments(
+    gradient_checkpointing=True,  # ✅ 一行开启
+    # ... 其他参数
+)
+
+# MLX（Mac）也支持
+# mlx_lm.lora 训练时默认会做 checkpointing
+
+# 手动在 PyTorch 中使用
+from torch.utils.checkpoint import checkpoint
+output = checkpoint(self.layer, input)  # 标记该层使用 checkpointing
+</code></pre>
+<h3>2.4 审核场景价值</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">不用 Checkpointing</th>
+<th style="text-align:left">用 Checkpointing</th>
+<th style="text-align:left">节省</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Qwen3-4B LoRA</td>
+<td style="text-align:left">~8GB</td>
+<td style="text-align:left">~5GB</td>
+<td style="text-align:left">37%</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B QLoRA</td>
+<td style="text-align:left">~12GB</td>
+<td style="text-align:left">~7GB</td>
+<td style="text-align:left">42%</td>
+</tr>
+<tr>
+<td style="text-align:left">RoBERTa Full FT</td>
+<td style="text-align:left">~3GB</td>
+<td style="text-align:left">~2GB</td>
+<td style="text-align:left">33%</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>一句话</strong>：加 <code>gradient_checkpointing=True</code> 就好了。时间多花 20%，但可能是"能跑"和"OOM"的区别。</p>
+</blockquote>
+<hr/>
+<h2>三、Packing（序列打包）⭐</h2>
+<h3>3.1 问题：短样本的 Padding 浪费</h3>
+<pre><code>标准训练时，同一 batch 内所有序列必须等长：
+
+  样本 1: [审核][内容][安全]                → pad 到 128
+  样本 2: [这是][一个][很长][的][违规][内容]  → pad 到 128
+  样本 3: [安全]                            → pad 到 128
+  
+  ┌──────────────────────────────────────────┐
+  │ 样本1: [审核][内容][安全][PAD][PAD]...[PAD]│  有效 token: 3/128
+  │ 样本2: [这是][一个]...[内容][PAD]...[PAD] │  有效 token: 6/128
+  │ 样本3: [安全][PAD][PAD][PAD]...[PAD]      │  有效 token: 1/128
+  └──────────────────────────────────────────┘
+  
+  有效利用率: (3+6+1)/(128×3) = 10/384 ≈ 2.6%！
+  → 97% 的计算花在了 PAD token 上 → 巨大浪费
+</code></pre>
+<h3>3.2 Packing 的解决方案</h3>
+<pre><code>将多个短样本拼接到一个序列中：
+
+  ┌────────────────────────────────────────────────┐
+  │ [样本1][SEP][样本2][SEP][样本3][SEP][样本4][PAD]│
+  │ [审核][内容][安全][SEP][这是]...[内容][SEP][安全]│
+  │ [SEP][另一个][样本][PAD][PAD]                   │
+  └────────────────────────────────────────────────┘
+  
+  有效利用率: ≈ 80-95%（取决于样本长度分布）
+  训练速度提升: 2-5× ！
+
+关键细节:
+  - 注意力掩码必须隔离不同样本（样本 A 不能看到样本 B）
+  - Loss 只在非 PAD 位置计算
+  - SEP token 不参与 Loss
+</code></pre>
+<h3>3.3 Packing 的两种实现方式</h3>
+<pre><code class="language-python"># 方式一：简单拼接（适合分类任务）
+def pack_samples(samples, max_length=512):
+    packed = []
+    current = []
+    current_len = 0
+    
+    for sample in sorted(samples, key=len):
+        if current_len + len(sample) + 1 &lt;= max_length:  # +1 for SEP
+            current.extend(sample + [SEP_TOKEN])
+            current_len += len(sample) + 1
+        else:
+            packed.append(pad_to(current, max_length))
+            current = sample + [SEP_TOKEN]
+            current_len = len(sample) + 1
+    
+    if current:
+        packed.append(pad_to(current, max_length))
+    return packed
+
+# 方式二：HuggingFace DataCollatorForCompletionOnlyLM
+# 自动处理 Packing + Loss Mask
+from trl import DataCollatorForCompletionOnlyLM
+</code></pre>
+<h3>3.4 审核场景价值</h3>
+<p>你的审核数据特征：</p>
+<ul>
+<li>短文本审核（RoBERTa）：平均 50-100 tokens，max_length=512</li>
+<li>长文本审核（Guard）：平均 500-2000 tokens，max_length=4096</li>
+</ul>
+<pre><code>RoBERTa 训练:
+  不用 Packing: batch_size=32, 有效率 ~15%
+  用 Packing:   batch_size=32, 有效率 ~80%
+  → 训练速度提升 ~5×
+
+Guard 训练:
+  不用 Packing: batch_size=4, 有效率 ~40%
+  用 Packing:   batch_size=4, 有效率 ~85%
+  → 训练速度提升 ~2×
+</code></pre>
+<hr/>
+<h2>四、梯度累积（Gradient Accumulation）</h2>
+<h3>4.1 核心思想：小 batch 模拟大 batch</h3>
+<pre><code>问题：想用 batch_size=64 但显存只够 batch_size=8
+
+解决：gradient_accumulation_steps=8
+  → 每 8 个 mini-batch 才更新一次参数
+  → 等效 batch_size = 8 × 8 = 64
+
+过程：
+  Mini-batch 1 (8条): 前向+反向 → 累积梯度（不更新）
+  Mini-batch 2 (8条): 前向+反向 → 累积梯度（不更新）
+  ...
+  Mini-batch 8 (8条): 前向+反向 → 累积梯度 → 平均 → 更新参数！
+  
+  总共看了 64 条数据后才更新一次 = 等效 batch_size=64
+</code></pre>
+<h3>4.2 代码</h3>
+<pre><code class="language-python"># HuggingFace 一行搞定
+training_args = TrainingArguments(
+    per_device_train_batch_size=8,       # 实际 batch
+    gradient_accumulation_steps=8,        # 累积步数
+    # 等效 batch_size = 8 × 8 = 64
+)
+
+# MLX 也支持
+# --grad-accumulate 8
+</code></pre>
+<h3>4.3 注意事项</h3>
+<pre><code>⚠️ 梯度累积不是免费午餐：
+  
+  优点：
+    ✅ 显存需求只和 mini-batch 大小有关
+    ✅ 完美模拟大 batch 训练效果
+  
+  缺点：
+    ❌ 训练时间 × accumulation_steps（线性增加）
+    ❌ 每步看到的数据多样性降低（可能影响收敛）
+
+推荐配置（审核场景）：
+  RoBERTa:  batch=16, accumulation=4  → 等效 64
+  Guard LoRA: batch=2, accumulation=16 → 等效 32
+</code></pre>
+<hr/>
+<h2>五、混合精度训练（回顾）</h2>
+<pre><code>详见 [[precision-and-quantization]]，这里只补充关键点：
+
+FP32 训练: 模型参数 × 4 字节 → 16GB (4B模型)
+FP16 训练: 模型参数 × 2 字节 → 8GB
+BF16 训练: 同 FP16，但数值更稳定 ← 推荐
+
+混合精度训练:
+  前向传播: FP16/BF16（快速）
+  Loss 计算: FP32（精确）
+  梯度更新: FP32 master weights
+  
+  → 速度提升 2×，显存减少 ~30%
+
+一行开启：
+  training_args = TrainingArguments(bf16=True)
+</code></pre>
+<hr/>
+<h2>六、三大技巧组合效果</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">技巧</th>
+<th style="text-align:left">显存节省</th>
+<th style="text-align:left">速度影响</th>
+<th style="text-align:left">实现难度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Gradient Checkpointing</td>
+<td style="text-align:left">-30~40%</td>
+<td style="text-align:left">慢 20-30%</td>
+<td style="text-align:left">⭐ 一行代码</td>
+</tr>
+<tr>
+<td style="text-align:left">Packing</td>
+<td style="text-align:left">不省显存</td>
+<td style="text-align:left">快 2-5×</td>
+<td style="text-align:left">⭐⭐ 需数据处理</td>
+</tr>
+<tr>
+<td style="text-align:left">梯度累积</td>
+<td style="text-align:left">不省显存*</td>
+<td style="text-align:left">慢(线性)</td>
+<td style="text-align:left">⭐ 一行代码</td>
+</tr>
+<tr>
+<td style="text-align:left">混合精度</td>
+<td style="text-align:left">-30%</td>
+<td style="text-align:left">快 2×</td>
+<td style="text-align:left">⭐ 一行代码</td>
+</tr>
+</tbody>
+</table>
+<p>*梯度累积让你用更小的 batch，间接省显存</p>
+<h3>全部组合的效果（Qwen3-4B LoRA）</h3>
+<pre><code>基线: batch=8, FP32, 无优化
+  → 需要 ~24GB 显存，batch 只能到 8
+
+全部开启: batch=2, BF16, GC+Pack+GA×8
+  → 需要 ~6GB 显存，等效 batch=16
+  → M4 Mac 16GB 可以训练 ✅
+
+training_args = TrainingArguments(
+    per_device_train_batch_size=2,
+    gradient_accumulation_steps=8,
+    gradient_checkpointing=True,
+    bf16=True,
+    # Packing 在数据预处理阶段处理
+)
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Gradient Checkpointing</strong> 是最简单的显存优化——加一行 <code>gradient_checkpointing=True</code>，省 30-40% 显存</li>
+<li><strong>Packing</strong> 是最大的训练提速——审核短文本场景可提速 5 倍</li>
+<li><strong>梯度累积</strong> 是小显存模拟大 batch 的标准方案——per_device=2 + accumulation=16 = 等效 32</li>
+<li><strong>三者可以同时使用，效果叠加</strong></li>
+<li><strong>这些技巧在训练手册中已经用到了</strong>——回看 <a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> 和 <a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a></li>
+</ol>
+<h2>来源</h2>
+<ul>
+
+<li><p>来源：<code>raw/LLM-RL-Visualized</code> Part 10（梯度/显存优化）</p>
+</li>
+<li><p>参考：HuggingFace Trainer 文档、MLX 训练参数说明</p>
+</li>
+</ul>
+<h2>相关概念</h2>
+<p><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> · <a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> · <a href="#/wiki-gpu-and-distributed-training">gpu-and-distributed-training</a></p>

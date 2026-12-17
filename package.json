@@ -4,6 +4,8 @@
   "description": "老李的个人博客 - 技术、投资、随笔",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/build-ai.mjs",
+    "prebuild": "node scripts/build-ai.mjs",
     "dev": "vitepress dev docs",
     "build": "vitepress build docs",
     "preview": "vitepress preview docs"

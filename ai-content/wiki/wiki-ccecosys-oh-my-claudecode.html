@@ -1,0 +1,314 @@
+{
+  "id": "wiki-ccecosys-oh-my-claudecode",
+  "kind": "wiki",
+  "title": "oh-my-claudecode (OMC) 多智能体编排",
+  "group": "B Claude Code 工程案例",
+  "slug": "ccecosys-oh-my-claudecode",
+  "desc": "tmux 真并发跨 CLI，6 模式",
+  "tags": "Claude-Code OMC 多智能体 大模型",
+  "links": [
+    "wiki-ccecosys-everything-claude-code",
+    "wiki-ccecosys-superpowers",
+    "wiki-ccecosys-claude-howto",
+    "wiki-ccecosys-overview-comparison",
+    "wiki-multi-agent-coordination",
+    "wiki-agent-engineering-practice",
+    "wiki-reasoning-models-and-test-time-compute",
+    "wiki-ai-agent-design-patterns",
+    "wiki-ccbp-overview"
+  ],
+  "order": 450
+}
+---
+<h2>概述</h2>
+<p><strong>OMC</strong> 由韩国开发者 Yeachan Heo 维护，28K+ stars，npm 包 <code>oh-my-claude-sisyphus</code>，主张 <strong>"Don't learn Claude Code. Just use OMC."</strong> —— 它是 Claude Code 生态里<strong>最激进的多智能体编排系统</strong>：通过 tmux 真起 Claude / Codex / Gemini 的 CLI 进程并发执行，提供 6 大工作模式（Team/ccg/Autopilot/Ultrawork/Ralph/Pipeline）。审核场景借鉴价值：<strong>Ralph 持久化"必须真完成"、deep-interview Socratic 反问、Smart Model Routing</strong>。</p>
+<hr/>
+<h2>1. 核心理念</h2>
+<blockquote>
+<p>高级用户花数年定制 zsh，多数人直接用 oh-my-zsh。
+Don't learn Claude Code. Just use OMC.</p>
+</blockquote>
+<p>零学习曲线 + 一条命令 + 多智能体真并发。</p>
+<hr/>
+<h2>2. 6 大工作模式</h2>
+<h3>Mode 1: Team（v4.1.7+ 取代 swarm，推荐）</h3>
+<pre><code>team-plan → team-prd → team-exec → team-verify → team-fix (loop)
+</code></pre>
+<ul>
+<li><code>/team 3:executor "fix all TypeScript errors"</code> — Claude Code 内 native team</li>
+<li><code>omc team 2:codex "review auth"</code> — 终端真起 tmux Codex 面板</li>
+</ul>
+<p>启用条件：</p>
+<pre><code class="language-json">// ~/.claude/settings.json
+{
+  "env": { "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1" }
+}
+</code></pre>
+<h3>Mode 2: ccg（Codex + Gemini 顾问）</h3>
+<pre><code>/ccg "Review this PR — architecture (Codex) and UI (Gemini)"
+</code></pre>
+<ul>
+<li>Codex 出架构意见、Gemini 出 UI 意见、Claude 综合</li>
+</ul>
+<h3>Mode 3: Autopilot</h3>
+<pre><code>/autopilot "build a REST API for managing tasks"
+</code></pre>
+<ul>
+<li>单 lead 全自动执行</li>
+</ul>
+<h3>Mode 4: Ultrawork</h3>
+<ul>
+<li>纯并行爆发，多 worker 同时干活</li>
+</ul>
+<h3>Mode 5: Ralph（持久化循环）</h3>
+<ul>
+<li>持久化 verify/fix 循环</li>
+<li><strong>杜绝"假装完成"</strong> —— 直到真的通过 verify 才退出</li>
+<li>心智模型：必须真的完成</li>
+</ul>
+<h3>Mode 6: Pipeline</h3>
+<ul>
+<li>把多步任务串成可观测流水线</li>
+</ul>
+<hr/>
+<h2>3. tmux CLI 真并发（v4.4.0+）</h2>
+<pre><code class="language-bash"># 起 2 个 Codex worker 做安全审计
+omc team 2:codex   "review auth module for security issues"
+
+# 起 2 个 Gemini worker 做 UI 重设计
+omc team 2:gemini  "redesign UI components for accessibility"
+
+# 1 个 Claude 干主任务
+omc team 1:claude  "implement the payment flow"
+
+# 监控
+omc team status auth-review
+omc team shutdown auth-review
+</code></pre>
+<p>特点：</p>
+<ul>
+<li><strong>按需 spawn</strong>：任务来了起进程</li>
+<li><strong>任务完即销毁</strong>：无空闲资源</li>
+<li><strong>真 CLI 进程</strong>：不是 MCP wrap</li>
+</ul>
+<hr/>
+<h2>4. 19 个内置 Agents</h2>
+<table>
+<thead>
+<tr>
+<th>域</th>
+<th>Agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>编排</td>
+<td>architect / planner</td>
+</tr>
+<tr>
+<td>执行</td>
+<td>executor / debugger / git-master</td>
+</tr>
+<tr>
+<td>评审</td>
+<td>code-reviewer / code-simplifier / critic / security-reviewer</td>
+</tr>
+<tr>
+<td>测试</td>
+<td>test-engineer / qa-tester / verifier</td>
+</tr>
+<tr>
+<td>探索</td>
+<td>analyst / explore / scientist / tracer</td>
+</tr>
+<tr>
+<td>文档</td>
+<td>document-specialist / writer</td>
+</tr>
+<tr>
+<td>设计</td>
+<td>designer</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>5. 41 个 Skills（精选）</h2>
+<table>
+<thead>
+<tr>
+<th>域</th>
+<th>Skill</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>设计/澄清</strong></td>
+<td>deep-interview（Socratic 反问） / deep-dive / brainstorm</td>
+</tr>
+<tr>
+<td><strong>编排</strong></td>
+<td>autopilot / ralph / ultrawork / team / omc-teams</td>
+</tr>
+<tr>
+<td><strong>顾问</strong></td>
+<td>ask（路由 codex/gemini/grok） / ccg / external-context</td>
+</tr>
+<tr>
+<td><strong>质量</strong></td>
+<td>verify / ultraqa / visual-verdict / debug / trace</td>
+</tr>
+<tr>
+<td><strong>学习</strong></td>
+<td>learner / self-improve / writer-memory / remember / wiki</td>
+</tr>
+<tr>
+<td><strong>基建</strong></td>
+<td>mcp-setup / configure-notifications / project-session-manager / sciomc</td>
+</tr>
+<tr>
+<td><strong>AI 清理</strong></td>
+<td>ai-slop-cleaner（清掉 AI 写的烂代码）</td>
+</tr>
+<tr>
+<td><strong>元能力</strong></td>
+<td>skill / skillify / setup / omc-setup / omc-doctor / omc-reference / hud</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>6. deep-interview Socratic 反问（核心 Skill）</h2>
+<pre><code>/deep-interview "I want to build a task management app"
+</code></pre>
+<p>工作流：</p>
+<ol>
+<li><strong>挖隐藏假设</strong>：用户没说的"理所当然"</li>
+<li><strong>测量清晰度</strong>：按多个维度打分</li>
+<li><strong>推到执行前的 0</strong>：知道要建什么再开建</li>
+</ol>
+<blockquote>
+<p>审核业务对应：业务方提出"我要个 AI 审核功能"时，先用 deep-interview 问清：</p>
+<ul>
+<li>哪类内容（涉黄/涉政/涉暴）？</li>
+<li>召回 vs 准确率谁优先？</li>
+<li>是否容忍 1% 误杀？</li>
+<li>上线节奏？</li>
+</ul>
+</blockquote>
+<hr/>
+<h2>7. 关键词触发（in-session natural language）</h2>
+<ul>
+<li><code>ultrathink</code> — 触发深度思考</li>
+<li><code>deepsearch</code> — 触发深度搜索</li>
+<li><code>autopilot: build a ...</code> — 触发 autopilot</li>
+<li><code>stopomc</code> — 强制停止</li>
+</ul>
+<hr/>
+<h2>8. Smart Model Routing</h2>
+<ul>
+<li>自动根据任务复杂度选 Haiku / Sonnet / Opus</li>
+<li>宣称 30-50% token 节省</li>
+</ul>
+<blockquote>
+<p>审核业务可借鉴：词库命中走 RoBERTa；语义疑难走 Qwen3-8B；修改建议走 DeepSeek R1。详见 <a href="#/wiki-reasoning-models-and-test-time-compute">reasoning-models-and-test-time-compute</a>。</p>
+</blockquote>
+<hr/>
+<h2>9. OpenClaw Hooks（外部网关）</h2>
+<ul>
+<li>6 类事件转发到外部 webhook</li>
+<li>可接 Telegram / Discord / Slack 通知</li>
+<li>审核业务对应：质检员紧急介入推送、上报队列爆量告警</li>
+</ul>
+<hr/>
+<h2>10. 适合谁</h2>
+<table>
+<thead>
+<tr>
+<th>人群</th>
+<th>评价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>团队协作 / 大型重构</td>
+<td>✅ 完美</td>
+</tr>
+<tr>
+<td>多模型咨询场景</td>
+<td>✅ Codex+Gemini+Claude 协作</td>
+</tr>
+<tr>
+<td>"假装完成"问题严重</td>
+<td>✅ Ralph 心智</td>
+</tr>
+<tr>
+<td>单人小任务</td>
+<td>⚠️ 编排成本 &gt; 收益</td>
+</tr>
+<tr>
+<td>token 极敏感</td>
+<td>⚠️ 多 worker 烧 token</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>11. 读者审核场景的借鉴清单</h2>
+<table>
+<thead>
+<tr>
+<th>借鉴</th>
+<th>落地</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>deep-interview</strong></td>
+<td>业务方提需求时先 Socratic 反问澄清</td>
+</tr>
+<tr>
+<td><strong>Ralph 心智</strong></td>
+<td>修改建议生成必须通过 verify 才出口，而不是"看着像就出"</td>
+</tr>
+<tr>
+<td><strong>Smart Model Routing</strong></td>
+<td>词库 → RoBERTa → Qwen3-8B → DeepSeek R1 四级路由</td>
+</tr>
+<tr>
+<td><strong>/ccg 多顾问</strong></td>
+<td>复杂判断让多个模型投票（Qwen3-235B + DeepSeek + Claude）</td>
+</tr>
+<tr>
+<td><strong>OpenClaw 通知</strong></td>
+<td>审核异常推送到企业微信</td>
+</tr>
+<tr>
+<td><strong>2-5 分钟 worker 任务</strong></td>
+<td>长篇章拆分给多个并行 worker</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>12. 与其他 3 个生态项目的关系</h2>
+<ul>
+<li><strong>比 ECC 偏运行时</strong>：ECC 是工具/规则集；OMC 是任务编排引擎</li>
+<li><strong>比 superpowers 自由</strong>：superpowers 7 阶段死板；OMC 6 模式按场景挑</li>
+<li><strong>比 claude-howto 实操</strong>：claude-howto 教你怎么用，OMC 直接给你最强用法</li>
+</ul>
+<p>详见 <a href="#/wiki-ccecosys-overview-comparison">ccecosys-overview-comparison</a>。</p>
+<hr/>
+<h2>关键要点</h2>
+<p>先决定是否需要独立并发的 CLI 会话，再选择编排模式与所用模型。</p>
+<h2>来源</h2>
+<ul>
+
+<li>（572 行）</li>
+<li>raw/oh-my-claudecode-yeachan/agents/*.md（19 个）</li>
+<li>raw/oh-my-claudecode-yeachan/skills/*/SKILL.md（41 个）</li>
+<li>文档站：yeachan-heo.github.io/oh-my-claudecode-website</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ccecosys-overview-comparison">ccecosys-overview-comparison</a> | <a href="#/wiki-ccecosys-everything-claude-code">ccecosys-everything-claude-code</a> | <a href="#/wiki-ccecosys-superpowers">ccecosys-superpowers</a> | <a href="#/wiki-ccecosys-claude-howto">ccecosys-claude-howto</a></li>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> | <a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> | <a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a></li>
+<li><a href="#/wiki-reasoning-models-and-test-time-compute">reasoning-models-and-test-time-compute</a> （Smart Model Routing 配套）</li>
+<li><a href="#/wiki-ccbp-overview">ccbp-overview</a></li>
+</ul>

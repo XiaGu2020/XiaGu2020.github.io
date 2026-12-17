@@ -1,0 +1,487 @@
+{
+  "id": "wiki-fullstack-frontend-for-ai",
+  "kind": "wiki",
+  "title": "AI 全栈前端实战（Vue/React/Next.js/审核工作台）",
+  "group": "10 审核系统与运营",
+  "slug": "fullstack-frontend-for-ai",
+  "desc": "Chat UI/Agent 控制台/审核工作台，Vercel AI SDK",
+  "tags": "前端 Vue React Next-js 审核工作台",
+  "links": [
+    "wiki-audit-workbench-db-design",
+    "wiki-audit-human-review",
+    "wiki-fastapi-audit-service",
+    "wiki-springboot-integration",
+    "wiki-agent-engineering-practice"
+  ],
+  "order": 405
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<p><strong>全栈 AI 工程师</strong> 不只是写后端模型，还要能搭出审核工作台、调试面板、可视化大屏、Chat UI、Agent 控制台。本页面覆盖前端选型、AI 应用常见 UI 范式、与 LLM 流式 API 的对接、审核工作台的关键页面设计。</p>
+<blockquote>
+<p><strong>本质</strong>：AI 时代前端不是给后端打工，而是 LLM 与人类协作的界面（HCI），决定模型能力能否被用好。</p>
+</blockquote>
+<hr/>
+<h2>1. AI 时代前端的 5 种典型形态</h2>
+<table>
+<thead>
+<tr>
+<th>形态</th>
+<th>代表</th>
+<th>关键能力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Chat UI</strong></td>
+<td>ChatGPT / Claude</td>
+<td>流式输出、Markdown、代码块、引用</td>
+</tr>
+<tr>
+<td><strong>Agent 控制台</strong></td>
+<td>LangSmith / Cursor</td>
+<td>工具调用可视化、执行轨迹</td>
+</tr>
+<tr>
+<td><strong>审核/标注工作台</strong></td>
+<td>Label Studio</td>
+<td>高效标注、键盘快捷键、批处理</td>
+</tr>
+<tr>
+<td><strong>可视化大屏</strong></td>
+<td>Grafana</td>
+<td>实时指标、告警</td>
+</tr>
+<tr>
+<td><strong>Notebook 类</strong></td>
+<td>Jupyter / Streamlit</td>
+<td>数据探索、即时反馈</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 前端框架选型（2026.4）</h2>
+<table>
+<thead>
+<tr>
+<th>框架</th>
+<th>类型</th>
+<th>强项</th>
+<th>推荐度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Vue 3 + Vite</strong></td>
+<td>SPA</td>
+<td>读者熟悉，国内生态</td>
+<td>⭐⭐⭐⭐⭐ 优先</td>
+</tr>
+<tr>
+<td><strong>React 19</strong></td>
+<td>SPA</td>
+<td>全球生态最大</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Next.js 15</strong></td>
+<td>SSR + RSC</td>
+<td>AI 应用首选（Vercel AI SDK 完美集成）</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Nuxt 3</strong></td>
+<td>Vue SSR</td>
+<td>Vue 派</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>SvelteKit</strong></td>
+<td>轻量</td>
+<td>性能好，生态小</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Solid Start</strong></td>
+<td>极快</td>
+<td>偏小众</td>
+<td>⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Streamlit / Gradio</strong></td>
+<td>Python</td>
+<td>数据/AI 原型 30 行出 demo</td>
+<td>⭐⭐⭐⭐⭐ 原型</td>
+</tr>
+</tbody>
+</table>
+<p><strong>读者推荐路径</strong>：审核工作台 → Vue 3 + Element Plus（已有栈）；Demo/原型 → Streamlit/Gradio；AI 产品化 → Next.js + Vercel AI SDK。</p>
+<hr/>
+<h2>3. UI 组件库</h2>
+<table>
+<thead>
+<tr>
+<th>库</th>
+<th>框架</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Element Plus</strong></td>
+<td>Vue 3</td>
+<td>国内主流，企业级</td>
+</tr>
+<tr>
+<td><strong>Ant Design Vue / React</strong></td>
+<td>通用</td>
+<td>阿里出品</td>
+</tr>
+<tr>
+<td><strong>shadcn/ui</strong></td>
+<td>React</td>
+<td>当下最热，可复制源码</td>
+</tr>
+<tr>
+<td><strong>TDesign</strong>（腾讯）</td>
+<td>Vue/React</td>
+<td>国产</td>
+</tr>
+<tr>
+<td><strong>Naive UI</strong></td>
+<td>Vue 3</td>
+<td>TypeScript 友好</td>
+</tr>
+<tr>
+<td><strong>Mantine</strong></td>
+<td>React</td>
+<td>免费 + 全</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>4. 与 LLM 流式 API 对接（核心）</h2>
+<h3>4.1 SSE 流式接收（Vanilla）</h3>
+<pre><code class="language-javascript">const resp = await fetch("/api/audit/chat", {
+  method: "POST",
+  headers: {"Content-Type": "application/json"},
+  body: JSON.stringify({text, stream: true})
+});
+
+const reader = resp.body.getReader();
+const decoder = new TextDecoder();
+let buffer = "";
+
+while (true) {
+  const {done, value} = await reader.read();
+  if (done) break;
+  buffer += decoder.decode(value, {stream: true});
+  for (const line of buffer.split("\n")) {
+    if (line.startsWith("data: ")) {
+      const data = JSON.parse(line.slice(6));
+      if (data.choices[0].delta.content) {
+        appendToUI(data.choices[0].delta.content);
+      }
+    }
+  }
+}
+</code></pre>
+<h3>4.2 Vercel AI SDK（最快）</h3>
+<pre><code class="language-tsx">"use client";
+import { useChat } from "ai/react";
+
+export default function AuditChat() {
+  const { messages, input, handleInputChange, handleSubmit } = useChat({
+    api: "/api/audit",
+  });
+  return (
+    &lt;div&gt;
+      {messages.map(m =&gt; &lt;div key={m.id}&gt;{m.role}: {m.content}&lt;/div&gt;)}
+      &lt;form onSubmit={handleSubmit}&gt;
+        &lt;input value={input} onChange={handleInputChange}/&gt;
+      &lt;/form&gt;
+    &lt;/div&gt;
+  );
+}
+</code></pre>
+<h3>4.3 后端 SSE（FastAPI 示例）</h3>
+<pre><code class="language-python">from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+
+@app.post("/api/audit/chat")
+async def stream(req: AuditReq):
+    async def gen():
+        async for chunk in llm.astream(req.text):
+            yield f"data: {json.dumps({'choices':[{'delta':{'content':chunk}}]})}\n\n"
+        yield "data: [DONE]\n\n"
+    return StreamingResponse(gen(), media_type="text/event-stream")
+</code></pre>
+<hr/>
+<h2>5. 审核工作台关键页面（参考 <a href="#/wiki-audit-workbench-db-design">audit-workbench-db-design</a>）</h2>
+<h3>5.1 待审列表页</h3>
+<ul>
+<li>表格（虚拟滚动 ≥ 1 万行）</li>
+<li>多维筛选（书/作者/类型/风险等级/时间）</li>
+<li>批量操作（全选 → 通过/屏蔽/上报）</li>
+<li>优先级排序（高风险置顶）</li>
+</ul>
+<h3>5.2 章节审核页</h3>
+<pre><code>┌─────────────────────────────────────────────────┐
+│ [返回]  《书名》第 X 章   [上一章] [下一章]       │
+├─────────────────────────────────────────────────┤
+│ 左侧：章节正文（高亮敏感词）│ 右侧：AI 判定结果   │
+│  - 第 1 段                  │  - 总判定：屏蔽    │
+│  - 第 2 段（命中"XX"）       │  - 命中：5 词      │
+│  - ...                      │  - 相似判例 Top-3  │
+│                            │  - 法规依据        │
+├─────────────────────────────────────────────────┤
+│ [通过] [上报] [修改] [屏蔽]   备注：[___]        │
+└─────────────────────────────────────────────────┘
+快捷键：J 通过 / K 屏蔽 / U 修改 / I 上报
+</code></pre>
+<p><strong>性能点</strong>：</p>
+<ul>
+<li>Diff 高亮（命中位置染色）</li>
+<li>滚动同步（左右联动）</li>
+<li>键盘流（90% 操作不用鼠标）</li>
+</ul>
+<h3>5.3 数据看板</h3>
+<ul>
+<li>入审率 / 通过率 / 屏蔽率（折线）</li>
+<li>模型 vs 人工差异（散点）</li>
+<li>各类型违规分布（饼图）</li>
+<li>TopN 高风险作者（榜单）</li>
+<li>工具：ECharts / Recharts / Apache Superset</li>
+</ul>
+<h3>5.4 模型 A/B 对比</h3>
+<ul>
+<li>同一批样本两模型并列输出</li>
+<li>标"哪个更好" → 偏好数据 → DPO 训练</li>
+</ul>
+<hr/>
+<h2>6. 可视化大屏</h2>
+<table>
+<thead>
+<tr>
+<th>库</th>
+<th>适合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ECharts</strong></td>
+<td>国产首选，类型最全</td>
+</tr>
+<tr>
+<td><strong>AntV (G2/G6)</strong></td>
+<td>阿里，统计图/图谱</td>
+</tr>
+<tr>
+<td><strong>Recharts</strong></td>
+<td>React，简洁</td>
+</tr>
+<tr>
+<td><strong>D3.js</strong></td>
+<td>自由度最高，开发量大</td>
+</tr>
+<tr>
+<td><strong>Apache Superset</strong></td>
+<td>零代码 BI</td>
+</tr>
+<tr>
+<td><strong>DataV</strong> (阿里)</td>
+<td>大屏专用</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核大屏典型布局</strong>：</p>
+<ul>
+<li>实时审核 QPS / 延迟</li>
+<li>各通道命中率</li>
+<li>高风险作品 TOP10</li>
+<li>地图（违规作者地域分布，慎用）</li>
+<li>告警事件流</li>
+</ul>
+<hr/>
+<h2>7. Agent / 工作流可视化</h2>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>React Flow / @xyflow/react</strong></td>
+<td>节点画布（LangGraph 可视化）</td>
+</tr>
+<tr>
+<td><strong>AntV X6</strong></td>
+<td>流程图 / DAG</td>
+</tr>
+<tr>
+<td><strong>Mermaid</strong></td>
+<td>文本生成图（最简单）</td>
+</tr>
+<tr>
+<td><strong>Vue Flow</strong></td>
+<td>Vue 版 React Flow</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核 Agent 流程图</strong>：用 React Flow 把 LangGraph 节点渲染出来，节点点击展开输入/输出，便于调试。</p>
+<hr/>
+<h2>8. 标注工具</h2>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>类型</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Label Studio</strong></td>
+<td>通用</td>
+<td>⭐⭐⭐⭐⭐ 自部署</td>
+</tr>
+<tr>
+<td><strong>Doccano</strong></td>
+<td>文本</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>CVAT</strong></td>
+<td>视觉</td>
+<td>⭐⭐⭐⭐⭐ 视觉首选</td>
+</tr>
+<tr>
+<td><strong>LabelImg / LabelMe</strong></td>
+<td>图像</td>
+<td>⭐⭐⭐ 老牌</td>
+</tr>
+<tr>
+<td><strong>Argilla</strong></td>
+<td>LLM 偏好/评估</td>
+<td>⭐⭐⭐⭐⭐ LLM 时代</td>
+</tr>
+<tr>
+<td><strong>Prodigy</strong></td>
+<td>商业</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务</strong>：</p>
+<ul>
+<li>章节标注 → Doccano + 自定义插件</li>
+<li>偏好对（DPO 数据） → Argilla</li>
+<li>图片审核 → Label Studio</li>
+<li>视频/帧标注 → CVAT</li>
+</ul>
+<hr/>
+<h2>9. 全栈技术栈推荐组合</h2>
+<h3>9.1 读者审核业务（已有 Spring Boot + Vue）</h3>
+<pre><code>Frontend: Vue 3 + Vite + Element Plus + Pinia + ECharts
+Backend:  Spring Boot 3 (业务) + FastAPI (推理服务)
+Auth:     Spring Security + JWT
+DB:       MySQL + Redis + Milvus + ClickHouse(日志)
+MQ:       Kafka
+LLM:      Ollama / vLLM 服务化
+监控:     Prometheus + Grafana + Loki
+</code></pre>
+<h3>9.2 AI 创业产品（绿地）</h3>
+<pre><code>Frontend: Next.js 15 + shadcn/ui + Vercel AI SDK + Tailwind
+Backend:  Hono / FastAPI + LangGraph
+DB:       Postgres + PgVector + Redis
+LLM:      OpenAI / Claude / Qwen3 API
+部署:     Vercel + Railway + Modal (GPU 服务)
+</code></pre>
+<hr/>
+<h2>10. 性能优化要点</h2>
+<table>
+<thead>
+<tr>
+<th>点</th>
+<th>方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>流式输出</strong></td>
+<td>SSE 优于 WebSocket（HTTP/2 多路复用）</td>
+</tr>
+<tr>
+<td><strong>大列表</strong></td>
+<td>虚拟滚动（vue-virtual-scroller / TanStack Virtual）</td>
+</tr>
+<tr>
+<td><strong>Markdown 渲染</strong></td>
+<td>markdown-it + 增量渲染（每 chunk 才解析新增）</td>
+</tr>
+<tr>
+<td><strong>代码高亮</strong></td>
+<td>Shiki（异步加载）</td>
+</tr>
+<tr>
+<td><strong>图表</strong></td>
+<td>Web Worker 计算 + 离屏 Canvas</td>
+</tr>
+<tr>
+<td><strong>图片</strong></td>
+<td>LazyLoad + WebP/AVIF</td>
+</tr>
+<tr>
+<td><strong>打包</strong></td>
+<td>Vite 5 + Rollup</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>11. 安全要点</h2>
+<ul>
+<li>API 鉴权（JWT + RBAC）</li>
+<li>防 XSS（v-html 严格过滤）</li>
+<li>防 CSRF（SameSite Cookie）</li>
+<li>敏感内容前端渲染时再次过滤（防止误显示）</li>
+<li>审核工作台审计日志（谁看了哪条记录）</li>
+</ul>
+<hr/>
+<h2>12. 读者 AI 全栈学习路径</h2>
+<pre><code>已掌握：Vue 2/3 基础
+   ↓
+1. 补 Vue 3 Composition API + TypeScript（2 周）
+2. 补 Vite + Pinia + Vue Router（1 周）
+3. 写一个 Streamlit Demo（1 天，最快感受 AI 应用）
+4. 用 Vercel AI SDK 写个 Chat UI（3 天）
+5. 给现有审核系统加"AI 判定结果展示" 模块（2 周）
+6. 学 React + Next.js（2 月，扩展生态）
+7. 学 React Flow 画 LangGraph 流程图（1 周）
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>AI 时代前端 ≠ 切图仔</strong>，是 HCI 设计师 + LLM 协作工程师</li>
+<li><strong>流式输出是 AI UI 的标配</strong>，必须用 SSE</li>
+<li><strong>审核工作台决定人审效率</strong>，键盘流 + 高亮 + Diff 是关键</li>
+<li><strong>可视化大屏 + 标注工具</strong>是审核业务隐形资产</li>
+<li><strong>Vercel AI SDK 是当下最快的 AI 应用前端方案</strong></li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-workbench-db-design">audit-workbench-db-design</a> — 工作台数据库</li>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> — 人审流程</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> — 后端服务</li>
+<li><a href="#/wiki-springboot-integration">springboot-integration</a> — 业务后端</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Agent 后端</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>Vercel AI SDK / Vue / Next.js 官方文档</li>
+
+</ul>

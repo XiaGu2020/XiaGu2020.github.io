@@ -1,0 +1,498 @@
+{
+  "id": "wiki-data-augmentation-techniques",
+  "kind": "wiki",
+  "title": "数据增强技术（审核专用）",
+  "group": "04 数据与评测",
+  "slug": "data-augmentation-techniques",
+  "desc": "8 大增强技术：黑话变体/干扰字符/拼音谐音/Emoji/EDA/上下文窗口/类别均衡",
+  "tags": "数据增强 黑话变体 对抗样本 类别均衡 同义替换 内容审核",
+  "links": [
+    "wiki-audit-anti-evasion",
+    "wiki-audit-data-strategy",
+    "wiki-data-preprocessing",
+    "wiki-roberta-short-text",
+    "wiki-roberta-training-handbook"
+  ],
+  "order": 309
+}
+---
+<h2>概述</h2>
+<p>数据增强（Data Augmentation）是在不收集新数据的情况下，通过对现有数据做变换来"人造"更多训练样本。审核场景特别需要增强，因为：1）违规样本占比低（10-20%）需要均衡；2）作者会用各种变体绕过检测，必须提前"预演"。本文汇总 8 大增强技术，重点讲中文审核专用策略。</p>
+<p><strong>参考来源</strong>：EDA 论文（Wei &amp; Zou, EMNLP-IJCNLP 2019, arXiv:1901.11196）、TextAttack 框架（QData/TextAttack, GitHub 3k+ Stars）、nlpaug 库（makcedward/nlpaug, GitHub 4k+ Stars）、清华大学对抗样本研究、实际审核业务经验</p>
+<blockquote>
+<p>📚 <strong>开源工具链速查</strong>：
+| 工具 | 定位 | 中文支持 | 安装 |
+|:---|:---|:---|:---|
+| <strong>nlpaug</strong> | 通用增强（字符/词/句级） | ✅ 支持 | <code>pip install nlpaug</code> |
+| <strong>TextAttack</strong> | 对抗攻击+增强+训练 | ⚠️ 英文优先 | <code>pip install textattack</code> |
+| <strong>EDA_NLP_for_Chinese</strong> | 中文 EDA 专用 | ✅ 专为中文 | <code>github.com/zhanlaoban/eda_nlp_for_Chinese</code> |
+| <strong>nlpcda</strong> | 中文增强合集 | ✅ 专为中文 | <code>pip install nlpcda</code> |</p>
+<p>📄 <strong>EDA 论文核心结论</strong>（Wei &amp; Zou, 2019）：
+"仅用 50% 的原始数据 + EDA 增强，即可达到使用 100% 原始数据的分类效果。EDA 对小数据集提升尤为显著（数据量 &lt;500 条时 F1 提升 3%+）。"</p>
+</blockquote>
+<h2>为什么审核场景必须做数据增强</h2>
+<pre><code>不做增强的问题：
+  训练数据："加微信" → 违规
+  线上遇到："加薇信" → 漏掉！
+  线上遇到："加V❤️信" → 漏掉！
+  线上遇到："加wx" → 漏掉！
+
+做了增强后：
+  训练数据增强出 7 种变体：
+  "加微信" / "加薇信" / "加V信" / "加wx" / "加vx" / "加威信" / "加微❤️信"
+  → 模型学会了"微信的各种变体都是同一个意思" → 线上全能抓到
+</code></pre>
+<h2>8 大增强技术</h2>
+<h3>技术 1：黑话变体生成（审核核心）</h3>
+<pre><code class="language-python"># 中文黑话变体生成器
+VARIANT_MAP = {
+    "微信": ["薇信", "威信", "V信", "vx", "wx", "薇❤️信", "微.信", "V❤️信"],
+    "色情": ["涩情", "se情", "色💜情", "s情", "瑟情"],
+    "赌博": ["堵博", "du博", "赌💰博", "赌.博"],
+    "毒品": ["du品", "读品", "毒☠品"],
+    "枪支": ["q支", "枪z", "🔫支"],
+}
+
+def generate_variants(text: str, variant_map: dict) -&gt; list:
+    """对文本中的关键词生成黑话变体"""
+    variants = [text]  # 原文保留
+    for keyword, replacements in variant_map.items():
+        if keyword in text:
+            for replacement in replacements:
+                variants.append(text.replace(keyword, replacement))
+    return variants
+
+# 使用
+original = "加微信详聊"
+variants = generate_variants(original, VARIANT_MAP)
+# ['加微信详聊', '加薇信详聊', '加威信详聊', '加V信详聊', ...]
+# 1 条 → 8 条
+</code></pre>
+<p><strong>效果</strong>：一个"微信"衍生 7 种变体，模型对抗性提升 3-5 倍。</p>
+<h3>技术 2：干扰字符注入</h3>
+<pre><code class="language-python">import random
+
+INTERFERENCE_CHARS = ['.', '·', '～', '|', '/', '\\', ' ', '\u200b', '️']  # 含零宽空格
+
+def inject_interference(text: str, prob: float = 0.3) -&gt; str:
+    """在文本中随机插入干扰字符"""
+    result = []
+    for char in text:
+        result.append(char)
+        if random.random() &lt; prob:
+            result.append(random.choice(INTERFERENCE_CHARS))
+    return ''.join(result)
+
+# 使用
+text = "加V详聊有好资源"
+augmented = inject_interference(text)
+# "加.V·详 聊有·好资.源"
+</code></pre>
+<p><strong>原理</strong>：模拟作者在违规文本中插入干扰符号绕过关键词检测。训练时加入这些样本，让模型学会"透过干扰看本质"。</p>
+<h3>技术 3：全角/半角/大小写变换</h3>
+<pre><code class="language-python">def fullwidth_halfwidth_augment(text: str) -&gt; list:
+    """全角半角相互转换"""
+    variants = [text]
+    
+    # 半角→全角
+    fullwidth = ""
+    for char in text:
+        code = ord(char)
+        if 0x21 &lt;= code &lt;= 0x7E:
+            fullwidth += chr(code + 0xFEE0)
+        elif code == 0x20:
+            fullwidth += chr(0x3000)
+        else:
+            fullwidth += char
+    variants.append(fullwidth)
+    
+    # 混合：随机全角化部分字符
+    mixed = ""
+    for char in text:
+        code = ord(char)
+        if 0x21 &lt;= code &lt;= 0x7E and random.random() &gt; 0.5:
+            mixed += chr(code + 0xFEE0)
+        else:
+            mixed += char
+    variants.append(mixed)
+    
+    return variants
+
+# "加V详聊" → ["加V详聊", "加Ｖ详聊", "加Ｖ详聊"]（全角V）
+</code></pre>
+<h3>技术 4：拼音/谐音替换</h3>
+<pre><code class="language-python">from pypinyin import pinyin, Style
+
+# 拼音近似词库
+HOMOPHONE_MAP = {
+    "se": ["涩", "瑟", "色"],
+    "du": ["赌", "堵", "读", "毒"],
+    "qiang": ["枪", "抢", "强"],
+    "wei": ["微", "薇", "威", "维"],
+}
+
+def homophone_augment(text: str) -&gt; list:
+    """基于拼音谐音替换"""
+    variants = [text]
+    py = pinyin(text, style=Style.NORMAL)
+    
+    for i, (p,) in enumerate(py):
+        if p in HOMOPHONE_MAP:
+            for replacement in HOMOPHONE_MAP[p]:
+                if replacement != text[i]:
+                    new_text = text[:i] + replacement + text[i+1:]
+                    variants.append(new_text)
+    
+    return variants
+</code></pre>
+<h3>技术 5：Emoji/特殊符号替换</h3>
+<pre><code class="language-python">EMOJI_MAP = {
+    "色": ["🔴", "💜", "🟣"],
+    "情": ["💕", "❤️", "💗"],
+    "赌": ["🎰", "💰", "🎲"],
+    "枪": ["🔫", "💣", "🗡️"],
+    "药": ["💊", "💉", "🧪"],
+}
+
+def emoji_augment(text: str) -&gt; list:
+    """用 emoji 替换敏感字"""
+    variants = [text]
+    for char, emojis in EMOJI_MAP.items():
+        if char in text:
+            for emoji in emojis:
+                variants.append(text.replace(char, emoji))
+    return variants
+
+# "色情内容" → ["色情内容", "🔴情内容", "色💕内容", ...]
+</code></pre>
+<h3>技术 6：同义词替换（EDA 方法）</h3>
+<pre><code class="language-python"># 基于 EDA (Easy Data Augmentation) 论文
+# Wei &amp; Zou, 2019 — 简单但有效的四种操作
+
+def eda_augment(text: str, n_aug: int = 4) -&gt; list:
+    """EDA 四种操作"""
+    words = list(jieba.cut(text))
+    variants = [text]
+    
+    for _ in range(n_aug):
+        op = random.choice(['sr', 'ri', 'rs', 'rd'])
+        
+        if op == 'sr':  # Synonym Replacement（同义词替换）
+            # 随机选一个词，替换为同义词
+            pass  # 需要同义词词典
+            
+        elif op == 'ri':  # Random Insertion（随机插入）
+            # 在随机位置插入一个同义词
+            pass
+            
+        elif op == 'rs':  # Random Swap（随机交换）
+            # 随机交换两个词的位置
+            if len(words) &gt;= 2:
+                i, j = random.sample(range(len(words)), 2)
+                new_words = words.copy()
+                new_words[i], new_words[j] = new_words[j], new_words[i]
+                variants.append(''.join(new_words))
+                
+        elif op == 'rd':  # Random Deletion（随机删除）
+            # 以概率 p 随机删除每个词
+            new_words = [w for w in words if random.random() &gt; 0.1]
+            if new_words:
+                variants.append(''.join(new_words))
+    
+    return variants
+</code></pre>
+<h3>技术 7：上下文窗口变体（长文本专用）</h3>
+<pre><code class="language-python">def context_window_augment(text: str, violation_start: int, violation_end: int) -&gt; list:
+    """用不同大小的上下文窗口截取违规段落"""
+    violation = text[violation_start:violation_end]
+    variants = []
+    
+    # 窄窗口（200字）：只看违规附近
+    narrow_start = max(0, violation_start - 100)
+    narrow_end = min(len(text), violation_end + 100)
+    variants.append(text[narrow_start:narrow_end])
+    
+    # 中窗口（1000字）：段落级上下文
+    mid_start = max(0, violation_start - 500)
+    mid_end = min(len(text), violation_end + 500)
+    variants.append(text[mid_start:mid_end])
+    
+    # 全文：完整上下文
+    variants.append(text)
+    
+    return variants
+
+# 同一违规片段，3 种上下文长度 → 3 条训练样本
+# 模型学会在不同上下文密度下识别违规
+</code></pre>
+<h3>技术 8：类别均衡（降采样/过采样）</h3>
+<pre><code class="language-python">from collections import Counter
+
+def balance_dataset(data: list, labels: list, strategy: str = 'downsample', ratio: float = 1.5):
+    """类别均衡"""
+    counter = Counter(labels)
+    minority_count = min(counter.values())  # 最少类别的数量
+    
+    if strategy == 'downsample':
+        # 降采样多数类到少数类的 ratio 倍
+        target = int(minority_count * ratio)
+        balanced = []
+        for label in counter:
+            indices = [i for i, l in enumerate(labels) if l == label]
+            if len(indices) &gt; target:
+                indices = random.sample(indices, target)
+            balanced.extend(indices)
+        
+    elif strategy == 'oversample':
+        # 过采样少数类
+        target = max(counter.values())
+        balanced = []
+        for label in counter:
+            indices = [i for i, l in enumerate(labels) if l == label]
+            while len(indices) &lt; target:
+                indices.extend(random.choices(indices, k=target-len(indices)))
+            balanced.extend(indices[:target])
+    
+    random.shuffle(balanced)
+    return [data[i] for i in balanced], [labels[i] for i in balanced]
+
+# 审核推荐：降采样正常文本到违规的 1.5 倍
+# 原始：安全 90000 / 违规 10000
+# 均衡后：安全 15000 / 违规 10000（1.5:1）
+</code></pre>
+<h2>审核场景增强策略总表</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">技术</th>
+<th style="text-align:left">适用模型</th>
+<th style="text-align:left">扩充倍率</th>
+<th style="text-align:left">重要性</th>
+<th style="text-align:left">注意事项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>黑话变体</strong></td>
+<td style="text-align:left">RoBERTa</td>
+<td style="text-align:left">5-8x</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">需定期更新变体词库</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>干扰字符</strong></td>
+<td style="text-align:left">RoBERTa</td>
+<td style="text-align:left">2-3x</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">概率 0.1-0.3</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>全角半角</strong></td>
+<td style="text-align:left">RoBERTa</td>
+<td style="text-align:left">2-3x</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">零成本高收益</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>拼音谐音</strong></td>
+<td style="text-align:left">RoBERTa</td>
+<td style="text-align:left">3-5x</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">需拼音词库</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Emoji 替换</strong></td>
+<td style="text-align:left">RoBERTa</td>
+<td style="text-align:left">2-3x</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">映射表定期维护</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>EDA 同义词</strong></td>
+<td style="text-align:left">两者</td>
+<td style="text-align:left">2-4x</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">通用增强</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>上下文窗口</strong></td>
+<td style="text-align:left">Qwen3Guard</td>
+<td style="text-align:left">3x</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">长文本专用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>类别均衡</strong></td>
+<td style="text-align:left">两者</td>
+<td style="text-align:left">不扩充</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">1.5:1 降采样</td>
+</tr>
+</tbody>
+</table>
+<h2>完整增强 Pipeline</h2>
+<pre><code class="language-python">def audit_data_augmentation_pipeline(data, labels, config):
+    """审核数据增强完整流水线"""
+    
+    augmented_data = list(data)
+    augmented_labels = list(labels)
+    
+    # Step 1: 对违规样本做黑话变体（最重要）
+    for text, label in zip(data, labels):
+        if label != 'safe':
+            variants = generate_variants(text, VARIANT_MAP)
+            augmented_data.extend(variants[1:])  # 排除原文
+            augmented_labels.extend([label] * (len(variants) - 1))
+    
+    # Step 2: 对违规样本做干扰字符注入
+    for text, label in zip(data, labels):
+        if label != 'safe':
+            for _ in range(2):  # 每条生成 2 个干扰变体
+                augmented_data.append(inject_interference(text))
+                augmented_labels.append(label)
+    
+    # Step 3: 全角半角变换
+    for text, label in zip(data, labels):
+        if label != 'safe':
+            variants = fullwidth_halfwidth_augment(text)
+            augmented_data.extend(variants[1:])
+            augmented_labels.extend([label] * (len(variants) - 1))
+    
+    # Step 4: 类别均衡（降采样安全样本）
+    augmented_data, augmented_labels = balance_dataset(
+        augmented_data, augmented_labels, 
+        strategy='downsample', ratio=1.5
+    )
+    
+    print(f"增强前: {len(data)} 条 → 增强后: {len(augmented_data)} 条")
+    print(f"类别分布: {Counter(augmented_labels)}")
+    
+    return augmented_data, augmented_labels
+
+# 使用：
+# 增强前: 100,000 条 → 增强后: 200,000+ 条
+# 类别分布: {'safe': 30000, 'porn_explicit': 20000, 'violence': 20000, ...}
+</code></pre>
+<h2>开源工具实战</h2>
+<h3>nlpaug — 最全面的增强库</h3>
+<pre><code class="language-python">"""nlpaug 中文文本增强实战"""
+import nlpaug.augmenter.char as nac
+import nlpaug.augmenter.word as naw
+
+# 1. 字符级增强：随机插入/替换/删除
+char_aug = nac.RandomCharAug(action="insert", aug_char_min=1, aug_char_max=2)
+text = "加V详聊有好资源"
+print(char_aug.augment(text))
+# "加V详x聊有好资源" — 模拟打字错误/干扰
+
+# 2. 词级增强：同义词替换（中文需指定词典）
+# 方法1：基于 WordNet（英文效果好）
+syn_aug = naw.SynonymAug(aug_src='wordnet', lang='zho')
+
+# 方法2：基于上下文嵌入（BERT Contextual，中文效果最好）
+context_aug = naw.ContextualWordEmbsAug(
+    model_path='hfl/chinese-roberta-wwm-ext',  # 用你训练的同款 RoBERTa
+    action='substitute',
+    aug_p=0.1  # 10% 的词被替换
+)
+augmented = context_aug.augment("这段描写太过血腥暴力")
+# "这段描写十分血腥残忍" — 用上下文语义替换
+
+# 3. 回译增强（中→英→中，生成语义一致的不同表达）
+back_trans_aug = naw.BackTranslationAug(
+    from_model_name='facebook/wmt19-zh-en',
+    to_model_name='facebook/wmt19-en-zh'
+)
+augmented = back_trans_aug.augment("加V详聊有好资源")
+# "加V详细聊天有好的资源" — 语义保留，表达不同
+</code></pre>
+<h3>TextAttack — 对抗性增强</h3>
+<pre><code class="language-python">"""TextAttack 生成对抗样本（测试模型鲁棒性）"""
+from textattack.augmentation import EasyDataAugmenter
+
+# EDA 四种操作：同义替换/随机插入/随机交换/随机删除
+eda = EasyDataAugmenter(
+    pct_words_to_swap=0.1,    # 10% 的词被操作
+    transformations_per_example=4  # 每条生成 4 个变体
+)
+
+augmented_texts = eda.augment("He used violence to solve the problem")
+# 生成 4 个变体：
+# "He employed violence to solve the problem" (synonym)
+# "He used the violence to solve problem" (insertion)
+# "He violence used to solve the problem" (swap)
+# "He used violence to the problem" (deletion)
+
+# ⚠️ TextAttack 英文效果好，中文建议用 EDA_NLP_for_Chinese
+</code></pre>
+<h3>EDA_NLP_for_Chinese — 中文专用</h3>
+<pre><code class="language-python">"""中文 EDA：github.com/zhanlaoban/eda_nlp_for_Chinese"""
+# 安装：git clone https://github.com/zhanlaoban/eda_nlp_for_Chinese.git
+
+from eda_chinese import eda
+
+text = "这段文字包含暴力内容需要审核"
+augmented = eda(text, alpha_sr=0.1, alpha_ri=0.1, alpha_rs=0.1, p_rd=0.1, num_aug=4)
+# alpha_sr: 同义词替换比例
+# alpha_ri: 随机插入比例
+# alpha_rs: 随机交换比例
+# p_rd:     随机删除概率
+# num_aug:  生成变体数量
+
+for aug in augmented:
+    print(aug)
+# "这段文字包含暴力信息需要审核"  (同义替换：内容→信息)
+# "这段文字审核包含暴力内容需要"  (随机交换)
+# "段文字包含暴力内容需要审核"    (随机删除：这)
+# "这段好文字包含暴力内容需要审核" (随机插入)
+</code></pre>
+<h2>增强的注意事项</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">⚠️ 注意</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>不要对验证集/测试集做增强</strong></td>
+<td style="text-align:left">增强只用于训练集，否则评估结果失真</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>增强后要检查标签正确性</strong></td>
+<td style="text-align:left">同义替换可能改变语义</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>不要过度增强</strong></td>
+<td style="text-align:left">增强后的数据太多会导致训练变慢，通常 2-5 倍即可</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>定期更新变体库</strong></td>
+<td style="text-align:left">黑话更新很快，每月需补充新变体</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>长文本增强要保留上下文</strong></td>
+<td style="text-align:left">不能只增强违规片段，上下文也要一起</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>黑话变体是审核增强的核心</strong>——一个词 7 种变形，对抗性翻倍</li>
+<li><strong>类别均衡是必做项</strong>——不均衡会导致模型偏向多数类</li>
+<li><strong>长文本用上下文窗口增强</strong>——同一违规点，3 种窗口长度</li>
+<li><strong>增强只对训练集做</strong>——验证集/测试集必须保持原始分布</li>
+<li><strong>组合使用效果最佳</strong>——黑话 + 干扰 + 均衡 = 20 万→40 万级训练集</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-data-preprocessing">data-preprocessing</a> — 增强前的数据清洗流程</li>
+<li><a href="#/wiki-audit-data-strategy">audit-data-strategy</a> — 增强后的数据分配策略</li>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> — RoBERTa 使用增强后的数据训练</li>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> — Step 3 使用这些增强技术</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> — 增强的目的就是对抗变体绕过</li>
+</ul>
+<h2>来源</h2>
+
+<p>来源：EDA 论文 (Wei &amp; Zou, 2019) + TextAttack 框架 + 清华大学对抗样本研究 + 审核业务实践（知识综合整理）</p>

@@ -1,0 +1,29 @@
+{
+  "id": "w08",
+  "kind": "week",
+  "title": "两位索引员交来不同名单",
+  "group": "检索与规则",
+  "num": "W08",
+  "desc": "02.19 – 02.25　向量索引、混合检索与重排",
+  "links": [
+    "b3-22",
+    "wiki-ann-algorithms",
+    "wiki-vector-databases",
+    "lab-b04",
+    "b1-04",
+    "b3-23"
+  ],
+  "order": 247
+}
+---
+<div class="eyebrow">向量索引、混合检索与重排</div><div class="story"><p>两个索引员各带回三页纸。按字面找的人把“预约”放到第一，按意思找的人把“报名入口”放到第一。那条带着例外的规定，在两人手里都排第二。</p><p>小满没有把两人的原始分数相加。她只把各自的名次写在纸边，算完发现，排第二的那一页反倒应该先读。</p></div><div class="concept"><h3><i>01</i>两种搜索各会错过什么？</h3><p>关键词检索擅长精确条款号、人名和罕见词。向量检索能覆盖部分同义表达，却可能混淆相近版本。先做有效期与可见范围筛选，再让两路在同一允许集合上查找，保留各自的候选清单。</p></div><div class="concept"><h3><i>02</i>近似索引会损失什么？</h3><p>小样本先用精确向量扫描作为参照。HNSW 通过多层邻接图缩小搜索范围，IVF 先选分区再查分区内候选。改变搜索宽度或探测分区数时，同时测耗时和相对精确检索的召回，别把索引近似误差算到语义模型头上。</p></div><div class="concept"><h3><i>03</i>名次如何合并？</h3><p>倒数排名融合 RRF 为同一文档累加 1/(k＋名次)，名次从 1 开始，未出现的一路贡献零。先统一文档标识，同一条款的多个重复块要定好合并规则。这里的 k 是平滑常数，与返回前几条的 K 分开写。</p></div><div class="concept"><h3><i>04</i>为什么重排也会失败？</h3><p>交叉编码器把问题与每条候选放在一起打分，只能重排已经召回的条目。若错误出在召回，改重排不能凭空得到证据。重写查询后还要保留原句和精确编号，避免把必要限定词改没了。</p></div><div class="calc" id="calc8"><div class="eyebrow">跟着算一遍</div><h4>字面榜为 A、B、C，语义榜为 D、B、E。取 k＝10，B 得 2/12≈0.1667，A 与 D 各得 1/11≈0.0909</h4><p>合并后 B 排第一。再把语义榜中的 B 换掉，观察它是否仍然领先。这个例子只说明评分机制，正确答案需要独立标签。</p></div><details class="qa"><summary><small>反例</small><span>两套查询改写给出了同一份错误文件，能视作两份独立证据吗？</span></summary><p>不能。按原始出处和版本去重。多路都命中能改变排序，却不会凭空增加独立来源。</p></details><div class="labbox" id="lab8"><div class="eyebrow">动手练习　/　W08</div><h4>一张分阶段召回对照表</h4><p>用两个三项榜单复算排名，再依次移除字面路、语义路、重排。每次记录正确证据首次出现的位置。</p><p><b>选做</b>　给查询添加条款编号和否定词两种扰动。报告精确与近似检索差异、错失证据和尾部延迟。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W08.py　/　标准库 · 离线</b><pre><code>from collections import defaultdict
+def fuse(lists, k=10):
+    scores = defaultdict(float)
+    for items in lists:
+        for i, doc in enumerate(dict.fromkeys(items), 1):
+            scores[doc] += 1 / (k+i)
+    rank = sorted(scores, key=lambda d: (-scores[d], d))
+    return [(d, round(scores[d], 4)) for d in rank[:3]]
+print(fuse(["ABC", "DBE"]))
+print(fuse(["ABC", "DFE"]))</code></pre><div class="result"><b>样例输出</b><pre>[('B', 0.1667), ('A', 0.0909), ('D', 0.0909)]
+[('A', 0.0909), ('D', 0.0909), ('B', 0.0833)]</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol2-ch4"><summary><small>近似搜索</small><span>如何把检索失败拆成模型误差和索引误差？</span></summary><p>先对同一套向量做全量精确排序，再与带标签的相关集合比较。精确排序已经遗漏时检查表示；近似排名额外丢失时再改索引参数。</p></details><details class="qa sideq" id="vol2-ch5"><summary><small>融合参数</small><span>平滑常数增大会怎样改变排名贡献？</span></summary><p>首位与第十位的贡献比为 (k＋10)/(k＋1)。k＝1 时是 5.5，k＝10 时约 1.82。常数越大，头部名次的相对优势越小。</p></details><details class="qa sideq" id="vol2-ch6"><summary><small>重排代价</small><span>重排前 100 条而非前 20 条能改善什么？</span></summary><p>先看正确文档有多少次落在第 21 至 100 位。若几乎没有，多做 80 次配对评分大概率只有成本。要同步测候选池召回、重排后正确率和延迟。</p></details><details class="qa sideq" id="vol2-ch7"><summary><small>查询改写</small><span>用假设答案扩展查询时，哪种错误最隐蔽？</span></summary><p>假设答案可能捏造一个条款号，让检索向错误文档偏移。把扩展文字只作为找资料的线索，保留原查询及其候选，并且只让真实文档进入最终引用。</p></details><div class="heading" id="test8"><h3>周四验收</h3></div><p style="padding-bottom:13px">同一查询能重算融合排名，判断正确条款究竟在哪一步消失。</p><details class="qa defense"><summary><small>答辩 1</small><span>前五条里至少一条正确，能把这个比例叫作完整召回率吗？</span></summary><p>如果每题需要多条证据，这只是题级命中率。另算每题找回的必需证据数除以总必需证据数，再说明按题还是按证据汇总。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>没有训练重排模型时怎么诊断？</span></summary><p>先让人把候选中的正确项移到最前，测下游能改善多少。若没有改善，继续追查截断和答案生成。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-22">22 幻觉与核实</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-ann-algorithms">ANN 近似最近邻算法 ↗</a>　·　<a href="#/wiki-vector-databases">向量数据库选型与工程实践 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-b04">B04 分类边界与集成 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://research.google/pubs/reciprocal-rank-fusion-outperforms-condorcet-and-individual-rank-learning-methods/" rel="noopener noreferrer" target="_blank">RRF · 倒数排名融合 ↗</a>　·　<a href="https://arxiv.org/abs/2005.11401" rel="noopener noreferrer" target="_blank">RAG · 检索与生成 ↗</a>　·　<a href="https://arxiv.org/abs/1603.09320" rel="noopener noreferrer" target="_blank">HNSW · 近邻检索 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W08</div><h4 style="margin:.6em 0">分阶段召回表</h4><details class="qa"><summary>两路检索都命中同一条旧规，融合排名第一，有何问题？</summary><p>相关不等于有效。先查版本过滤，再看有效条款在候选与重排列表中的位置。</p></details><p>第 9 周只移动已确认有效的证据。</p><p class="read"><a href="#/b1-04/read-04">第一季 04　五条路和一只走慢的钟 ↗</a>　<a href="#/b3-23">译馆 23　检索增强生成 RAG ↗</a></p></div>

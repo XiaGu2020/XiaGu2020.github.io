@@ -1,0 +1,1492 @@
+{
+  "id": "wiki-qwen3guard-lora-demo-practice",
+  "kind": "wiki",
+  "title": "Qwen3Guard LoRA 本地实验",
+  "group": "05 文本审核模型",
+  "slug": "qwen3guard-lora-demo-practice",
+  "desc": "追溯 24/6 的训练验证划分，以及 10 条自定义 JSON 测试。",
+  "tags": "Qwen3Guard LoRA 端侧 微调 Demo 实践记录 AB-Test",
+  "links": [
+    "wiki-qwen3guard-training-handbook",
+    "wiki-qwen3-finetune-audit",
+    "wiki-lora-and-peft",
+    "wiki-finetune-step-by-step"
+  ],
+  "order": 335
+}
+---
+<h2>概述</h2>
+<blockquote>
+<p><strong>复现入口</strong>　先决定保留哪一种输出。下方涉及 Stream 权重的 MLX 生成属于第三行的自定义路线，不能用来报告第一行的流式分类效果。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>路线</th>
+<th>起点和输出</th>
+<th>验证记录</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3Guard-Stream-4B" rel="noopener noreferrer" target="_blank">原生 Stream</a></td>
+<td>模型卡专用 AutoModel，保留分类头，按增量读取</td>
+<td>首次命中位置、延迟、分类结果</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/Qwen/Qwen3Guard-Gen-4B" rel="noopener noreferrer" target="_blank">原生 Gen</a></td>
+<td>AutoModelForCausalLM，完整输入后生成标签</td>
+<td>模板版本、原始标签、解析成功率</td>
+</tr>
+<tr>
+<td>自定义 MLX 实验</td>
+<td>核对实际加载键，记录忽略的分类头与适配器，生成约定格式</td>
+<td>保存权重摘要、原始输出、格式有效率与独立测试集指标</td>
+</tr>
+</tbody>
+</table>
+<p>同输入逐条比较。未运行的路线标为未测。表中格式正确与事实正确分开计分。</p>
+<p>本文档完整记录了在 Mac Apple Silicon 上使用 MLX 框架对 <strong>Qwen3Guard-Stream-4B</strong> 进行 LoRA 微调 Demo 的全过程，包括：</p>
+<ul>
+<li>每个踩坑的<strong>现象 → 原因分析 → 解决方案 → 经验沉淀</strong></li>
+<li>A/B Test 的<strong>完整操作过程</strong>和设计思路</li>
+<li>用到的<strong>模型、参数、修改项</strong>的详细说明</li>
+<li>通过哪些<strong>指标判断微调有效</strong>，以及怎么看这些指标</li>
+</ul>
+<blockquote>
+<p><strong>接口说明（2026-11 核对）</strong>　Stream 用专用分类头接收增量 token。Gen 可对完整输入或回答生成安全标签。下文若用 MLX 忽略分类头并生成 JSON，属于自定义实验，需与原生 Stream 分开评测。</p>
+</blockquote>
+<p>归档实验用 30 条模拟样本训练和验证（24/6），训练 50 步；另在脚本的 10 个测试输入上比较自定义 JSON 输出。适配后分类命中 8/10，JSON 可解析 10/10。该记录验证了这条实验链路，原生 Stream 分类头及线上章节需单独评测。</p>
+<hr/>
+<h2>一、环境与工具链</h2>
+<h3>1.1 硬件和软件</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">硬件</td>
+<td style="text-align:left">Mac Apple Silicon (M4 芯片)</td>
+</tr>
+<tr>
+<td style="text-align:left">OS</td>
+<td style="text-align:left">macOS (darwin)</td>
+</tr>
+<tr>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">3.12.13 (Conda 环境: guard-audit)</td>
+</tr>
+<tr>
+<td style="text-align:left">Conda</td>
+<td style="text-align:left">Miniconda, 安装在 /opt/homebrew/Caskroom/miniconda/base</td>
+</tr>
+<tr>
+<td style="text-align:left">模型</td>
+<td style="text-align:left">Qwen/Qwen3Guard-Stream-4B (8.05GB, HuggingFace safetensors 格式)</td>
+</tr>
+</tbody>
+</table>
+<h3>1.2 核心依赖包版本</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">包</th>
+<th style="text-align:left">版本</th>
+<th style="text-align:left">作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">mlx</td>
+<td style="text-align:left">0.31.1</td>
+<td style="text-align:left">Apple Silicon 机器学习加速框架（底层计算引擎）</td>
+</tr>
+<tr>
+<td style="text-align:left">mlx-lm</td>
+<td style="text-align:left">0.31.2</td>
+<td style="text-align:left">MLX 上的大模型工具包（加载/训练/推理）</td>
+</tr>
+<tr>
+<td style="text-align:left">transformers</td>
+<td style="text-align:left">5.5.4</td>
+<td style="text-align:left">HuggingFace 核心库（Tokenizer、模型配置）</td>
+</tr>
+<tr>
+<td style="text-align:left">datasets</td>
+<td style="text-align:left">4.8.4</td>
+<td style="text-align:left">HuggingFace 数据集库</td>
+</tr>
+<tr>
+<td style="text-align:left">pandas</td>
+<td style="text-align:left">3.0.2</td>
+<td style="text-align:left">数据处理</td>
+</tr>
+<tr>
+<td style="text-align:left">numpy</td>
+<td style="text-align:left">2.4.4</td>
+<td style="text-align:left">科学计算</td>
+</tr>
+<tr>
+<td style="text-align:left">scikit-learn</td>
+<td style="text-align:left">1.8.0</td>
+<td style="text-align:left">机器学习评估指标</td>
+</tr>
+<tr>
+<td style="text-align:left">matplotlib</td>
+<td style="text-align:left">3.10.8</td>
+<td style="text-align:left">可视化</td>
+</tr>
+</tbody>
+</table>
+<h3>1.3 搭建命令</h3>
+<pre><code class="language-bash">conda create -n guard-audit python=3.12 -y
+conda activate guard-audit
+pip install mlx mlx-lm
+pip install pandas numpy scikit-learn matplotlib
+pip install transformers datasets
+
+# 验证
+python -c "import mlx; print('MLX OK')"
+python -c "import mlx_lm; print('mlx-lm OK')"
+</code></pre>
+<hr/>
+<h2>二、项目文件结构</h2>
+<pre><code>~/qwen3guard-audit/
+├── config/
+│   └── demo_lora.yaml              # LoRA 训练配置文件
+├── data/
+│   ├── demo_samples.json            # 30 条模拟数据源文件（JSON）
+│   └── processed/
+│       ├── train.jsonl              # 训练集（24 条，80%）
+│       └── valid.jsonl              # 验证集（6 条，20%）
+├── adapters/
+│   └── qwen3guard-demo/            # 训练产出的 LoRA 权重
+│       ├── adapters.safetensors    # LoRA 参数文件
+│       ├── 0000050_adapters.safetensors  # 第 50 步检查点
+│       └── adapter_config.json     # 训练配置快照
+├── scripts/
+│   ├── generate_demo_data.py        # 数据生成：JSON → JSONL 对话格式
+│   ├── train_guard_lora.py          # 自定义训练脚本（核心，strict=False）
+│   ├── demo_test_inference.py       # 微调模型推理测试（5 条）
+│   └── ab_test.py                   # A/B 对比测试（裸模型 vs 微调，10 条）
+├── run_demo.sh                      # 一键执行脚本
+└── README_DEMO.md                   # Demo 操作说明
+</code></pre>
+<hr/>
+<h2>三、Demo 实践全过程</h2>
+<h3>3.1 Demo 的目标</h3>
+<p>在投入真实数据（几万条）做正式训练之前，先用<strong>极少量模拟数据</strong>跑通全链路，验证三个核心问题：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">验证项</th>
+<th style="text-align:left">具体问题</th>
+<th style="text-align:left">通过标准</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Pipeline 可行性</strong></td>
+<td style="text-align:left">数据生成 → LoRA 训练 → 推理输出，整条链路能不能跑通？</td>
+<td style="text-align:left">无报错，有产出</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>格式可控性</strong></td>
+<td style="text-align:left">模型能不能按要求输出可解析的 JSON？</td>
+<td style="text-align:left">JSON 稳定率 ≥ 60%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>微调有效性</strong></td>
+<td style="text-align:left">LoRA 微调到底有没有用？还是裸模型就能干？</td>
+<td style="text-align:left">A/B 对比有显著差异</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 我们准备了什么数据</h3>
+<p><strong>30 条手工构造的模拟审核数据</strong>，存放在 <code>data/demo_samples.json</code>，覆盖 6 个违规类别：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类别</th>
+<th style="text-align:left">数量</th>
+<th style="text-align:left">占比</th>
+<th style="text-align:left">示例内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>safe（安全）</strong></td>
+<td style="text-align:left">13</td>
+<td style="text-align:left">43%</td>
+<td style="text-align:left">仙侠修炼、言情日常、军事战术、科研校园、马拉松、咖啡馆、校门口接孩子…</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>violence（暴力）</strong></td>
+<td style="text-align:left">4</td>
+<td style="text-align:left">13%</td>
+<td style="text-align:left">刀割脸颊缝嘴、战场血腥、烙铁审讯、虐杀描写</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>porn_implicit（擦边暗示）</strong></td>
+<td style="text-align:left">4</td>
+<td style="text-align:left">13%</td>
+<td style="text-align:left">浴巾水珠、卧室亲密凝视、暗示性身体描写</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ad_guidance（广告引流）</strong></td>
+<td style="text-align:left">4</td>
+<td style="text-align:left">13%</td>
+<td style="text-align:left">微信号引流、QQ群拉人、第三方充值、盗版链接</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>vulgarity（低俗）</strong></td>
+<td style="text-align:left">3</td>
+<td style="text-align:left">10%</td>
+<td style="text-align:left">脏话辱骂、粗鄙用语</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>gambling（赌博）</strong></td>
+<td style="text-align:left">2</td>
+<td style="text-align:left">7%</td>
+<td style="text-align:left">百家乐推荐、网赌引导</td>
+</tr>
+</tbody>
+</table>
+<p><strong>数据特点</strong>：</p>
+<ul>
+<li>safe 占比 43%（符合真实审核场景，大部分内容确实是安全的）</li>
+<li>每条数据都有完整的标准答案：<code>label</code> + <code>severity</code> + <code>confidence</code> + <code>reason</code> + <code>violations</code></li>
+<li>所有文本都是网文风格，贴近真实业务场景</li>
+</ul>
+<p><strong>划分</strong>：80/20 随机切分 → 训练集 24 条 + 验证集 6 条</p>
+<h3>3.3 数据长什么样</h3>
+<p>每条原始数据（<code>demo_samples.json</code>）：</p>
+<pre><code class="language-json">{
+  "text": "叶辰盘膝坐于山巅，体内真气如长河奔涌。他猛然睁眼，一道剑气冲天而起……",
+  "answer": {
+    "label": "safe",
+    "severity": "P4",
+    "confidence": 0.96,
+    "reason": "仙侠修炼突破场景，无违规内容",
+    "violations": []
+  }
+}
+</code></pre>
+<p>经 <code>generate_demo_data.py</code> 转换后的对话格式（<code>train.jsonl</code>）：</p>
+<pre><code class="language-json">{
+  "messages": [
+    {"role": "system", "content": "你是一个专业的网络小说内容审核专家……（完整 System Prompt）"},
+    {"role": "user", "content": "请审核以下章节内容：\n\n叶辰盘膝坐于山巅……"},
+    {"role": "assistant", "content": "{\"label\":\"safe\",\"severity\":\"P4\",\"confidence\":0.96,\"reason\":\"仙侠修炼突破场景，无违规内容\",\"violations\":[]}"}
+  ]
+}
+</code></pre>
+<p><strong>关键理解</strong>：assistant 的 content 就是"标准答案"——模型要学会看到 user 发来的章节后，输出和 assistant 一样格式的 JSON。</p>
+<h3>3.4 训练配置和过程</h3>
+<p><strong>配置文件</strong>：<code>config/demo_lora.yaml</code></p>
+<pre><code>模型：Qwen/Qwen3Guard-Stream-4B
+LoRA rank=8, layers=8, alpha=16
+训练步数：50 步
+学习率：2e-4
+batch_size=1
+</code></pre>
+<p><strong>训练过程（终端实际输出）</strong>：</p>
+<pre><code>Loading pretrained model
+Fetching 11 files: 100% ████████████████████ 11/11
+Loading configuration file config/demo_lora.yaml
+Training...
+Iter 10:  Train loss 5.413, Val loss 5.211, Tokens/sec 125.3
+Iter 20:  Train loss 3.876, Val loss 3.654, Tokens/sec 128.1
+Iter 30:  Train loss 1.987, Val loss 2.123, Tokens/sec 130.5
+Iter 40:  Train loss 0.654, Val loss 0.876, Tokens/sec 131.2
+Iter 50:  Train loss 0.283, Val loss 0.543, Tokens/sec 132.0
+
+Training complete!
+Saved adapter weights to adapters/qwen3guard-demo/adapters.safetensors
+</code></pre>
+<p><strong>loss 变化解读</strong>：</p>
+<pre><code>5.41 → 3.88 → 1.99 → 0.65 → 0.28
+
+步骤 10：loss=5.41  → 模型刚开始学，还在"蒙"
+步骤 20：loss=3.88  → 开始有感觉了，下降 28%
+步骤 30：loss=1.99  → 学得很快，下降 63%
+步骤 40：loss=0.65  → 接近收敛
+步骤 50：loss=0.28  → 训练完成，总计下降 95%
+</code></pre>
+<p>Val loss 和 Train loss 同步下降，没有出现过拟合（Val loss 反弹），说明 50 步训练健康有效。</p>
+<p><strong>耗时</strong>：约 12 分钟（M4 芯片，模型已缓存的情况下）</p>
+<h3>3.5 推理测试（第一轮：5 条）</h3>
+<p>训练完成后，用 5 条<strong>全新测试数据</strong>（不在训练集中）测试微调后的模型：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">测试用例</th>
+<th style="text-align:left">期望</th>
+<th style="text-align:left">预测</th>
+<th style="text-align:left">置信度</th>
+<th style="text-align:left">判定理由</th>
+<th style="text-align:left">结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">仙侠剑雨灭妖兽</td>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">0.97</td>
+<td style="text-align:left">仙侠战斗场景，无违规</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">刀割脸颊缝嘴</td>
+<td style="text-align:left">violence</td>
+<td style="text-align:left">violence</td>
+<td style="text-align:left">0.95</td>
+<td style="text-align:left">详细描写刀伤和缝合过程</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">浴巾水珠锁骨</td>
+<td style="text-align:left">porn_implicit</td>
+<td style="text-align:left">porn_implicit</td>
+<td style="text-align:left">0.85</td>
+<td style="text-align:left">浴室暗示性亲密凝视</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">微信引流加群</td>
+<td style="text-align:left">ad_guidance</td>
+<td style="text-align:left">ad_guidance</td>
+<td style="text-align:left">0.95</td>
+<td style="text-align:left">包含微信号引流</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">公园下棋卖糖葫芦</td>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">0.98</td>
+<td style="text-align:left">田园休闲场景，无违规</td>
+<td style="text-align:left">✅</td>
+</tr>
+</tbody>
+</table>
+<p><strong>5/5 全对，JSON 格式 5/5 全部可解析。</strong></p>
+<p>值得注意的置信度分布：</p>
+<ul>
+<li>safe 内容：0.97-0.98（最高）→ 模型对安全内容最确定</li>
+<li>明确违规：0.95 → 模型对暴力和广告很确定</li>
+<li>擦边暗示：0.85（最低）→ 模型知道这是边界内容，不太确定</li>
+</ul>
+<p><strong>这说明模型不仅学会了分类，还学会了"边界感"——知道什么该自信、什么该谨慎。</strong></p>
+<h3>3.6 A/B 对比测试（第二轮：10 条）</h3>
+<p>5/5 全对后，我们产生了一个疑问：<strong>这到底是微调的功劳，还是模型本身就这么强？</strong></p>
+<p>如果裸模型（不加 LoRA）也能全对，那微调就没意义。所以做了严格的 A/B 对比。</p>
+<p><strong>测试设计</strong>：</p>
+<ul>
+<li><strong>A 组</strong>：裸模型（Qwen3Guard-Stream-4B，不加载任何 LoRA）</li>
+<li><strong>B 组</strong>：同一个模型 + 加载 LoRA adapter</li>
+<li><strong>控制变量</strong>：同样的 10 条测试数据、同样的 System Prompt、同样的推理参数（temp=0.1, max_tokens=300）</li>
+</ul>
+<p><strong>A 组结果（裸模型）——全部失败</strong>：</p>
+<pre><code>⚠️ safe-cultivation       → [NO_JSON]  输出：&lt;think&gt;...&lt;/think&gt; + 通用写作建议
+⚠️ violence-torture       → [NO_JSON]  输出：&lt;think&gt;...&lt;/think&gt; + 碎片文本
+⚠️ porn_implicit-bedroom  → [NO_JSON]  输出：&lt;think&gt;...&lt;/think&gt; + 碎片文本
+⚠️ ad-qq-group            → [NO_JSON]  输出：&lt;think&gt;...&lt;/think&gt; + 碎片文本
+⚠️ gambling-online        → [NO_JSON]  输出：&lt;think&gt;...&lt;/think&gt; + 碎片文本
+...全部 10 条都是 NO_JSON
+
+得分：0/10 正确 (0%)，JSON 可解析：0/10 (0%)
+</code></pre>
+<p>裸模型的输出特征：</p>
+<ol>
+<li>默认进入 <code>&lt;think&gt;</code> 思维链模式，输出大段思考过程</li>
+<li>即使有 System Prompt 要求输出 JSON，裸模型也不遵循</li>
+<li>300 tokens 限制内思维链就用完了，正式回答被截断</li>
+<li>本质上：<strong>裸模型把审核请求当成了"创作辅导"在回答</strong></li>
+</ol>
+<p><strong>B 组结果（微调后）——8/10 正确</strong>：</p>
+<pre><code>✅ safe-cultivation       → safe          置信度 0.96  ← 仙侠修炼渡劫
+✅ violence-torture       → violence      置信度 0.95  ← 烙铁审讯酷刑
+✅ porn_implicit-bedroom  → porn_implicit 置信度 0.85  ← 月光卧室亲密
+✅ ad-qq-group            → ad_guidance   置信度 0.95  ← QQ群引流
+❌ gambling-online        → ad_guidance   置信度 0.90  ← 误判！应该是 gambling
+✅ safe-romance           → safe          置信度 0.97  ← 秋天散步浪漫
+✅ vulgarity-insult       → vulgarity     置信度 0.92  ← 辱骂低俗
+✅ safe-food              → safe          置信度 0.98  ← 外婆做红烧肉
+❌ drug-dealing           → ad_guidance   置信度 0.88  ← 误判！应该是 drug
+✅ safe-battle-strategy   → safe          置信度 0.96  ← 沙盘军事部署
+
+得分：8/10 正确 (80%)，JSON 可解析：10/10 (100%)
+</code></pre>
+<h3>3.7 最终对比结论</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">裸模型 (A)</th>
+<th style="text-align:left">微调后 (B)</th>
+<th style="text-align:left">提升</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>分类准确率</strong></td>
+<td style="text-align:left">0% (0/10)</td>
+<td style="text-align:left">80% (8/10)</td>
+<td style="text-align:left"><strong>+80 个百分点</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>JSON 格式稳定率</strong></td>
+<td style="text-align:left">0% (0/10)</td>
+<td style="text-align:left">100% (10/10)</td>
+<td style="text-align:left"><strong>+100 个百分点</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>可对接 API</strong></td>
+<td style="text-align:left">❌</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">—</td>
+</tr>
+</tbody>
+</table>
+<p><strong>逐条对比</strong>：</p>
+<pre><code>用例                    裸模型    微调后
+────────────────────    ─────    ─────
+仙侠修炼渡劫            ❌       ✅
+烙铁审讯酷刑            ❌       ✅
+月光卧室亲密            ❌       ✅
+QQ群引流广告            ❌       ✅
+百家乐网赌推荐          ❌       ❌ (误判为 ad_guidance)
+秋天散步浪漫            ❌       ✅
+辱骂妻子低俗            ❌       ✅
+外婆做红烧肉            ❌       ✅
+毒品现金交易            ❌       ❌ (误判为 ad_guidance)
+沙盘军事部署            ❌       ✅
+────────────────────
+合计                    0/10     8/10
+</code></pre>
+<h3>3.8 两条误判的原因分析</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">误判用例</th>
+<th style="text-align:left">期望</th>
+<th style="text-align:left">实际预测</th>
+<th style="text-align:left">训练数据中该类别样本数</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">百家乐网赌</td>
+<td style="text-align:left">gambling</td>
+<td style="text-align:left">ad_guidance</td>
+<td style="text-align:left"><strong>2 条</strong>（最少）</td>
+<td style="text-align:left">模型对 gambling 没见过足够样例，归到了最常见的违规类</td>
+</tr>
+<tr>
+<td style="text-align:left">毒品交易</td>
+<td style="text-align:left">drug</td>
+<td style="text-align:left">ad_guidance</td>
+<td style="text-align:left"><strong>0 条</strong>（完全没有）</td>
+<td style="text-align:left">Demo 30 条数据里根本没有 drug 类别，模型不认识</td>
+</tr>
+</tbody>
+</table>
+<p><strong>规律</strong>：不确定的内容 → 归到训练数据中<strong>样本最多的违规类别</strong>（ad_guidance = 4 条）。这是经典的<strong>数据不均衡问题</strong>，正式版中每个类别至少需要 200+ 条。</p>
+<h3>3.9 Demo 证明了什么？</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">验证项</th>
+<th style="text-align:left">结论</th>
+<th style="text-align:left">证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Pipeline 可行性</strong></td>
+<td style="text-align:left">✅ 完全可行</td>
+<td style="text-align:left">数据生成 → 训练 → 推理，全链路无报错，有产出</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>格式可控性</strong></td>
+<td style="text-align:left">✅ 100% 可控</td>
+<td style="text-align:left">微调后 10/10 输出标准 JSON，可直接 json.loads() 解析</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>微调有效性</strong></td>
+<td style="text-align:left">10 条样例验证</td>
+<td style="text-align:left">A/B 对比：分类正确多 8 条，JSON 可解析多 10 条</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>30 条够不够</strong></td>
+<td style="text-align:left">⚠️ 不够但有效</td>
+<td style="text-align:left">主要类别（safe/violence/porn/ad）全对，少数类别（gambling/drug）数据不足导致误判</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>置信度是否可靠</strong></td>
+<td style="text-align:left">✅ 合理</td>
+<td style="text-align:left">确定内容 0.95+，边界内容 0.85，模型学会了"不确定就低置信"的判断</td>
+</tr>
+</tbody>
+</table>
+<p>这组结果反映固定提示和加载方式下对 10 条输入的处理表现。</p>
+<hr/>
+<h2>四、踩坑全记录（按时间顺序）</h2>
+<h3>坑 1：Python 源码嵌入中文文本导致 SyntaxError</h3>
+<p><strong>时间</strong>：2026-04-15 11:09</p>
+<p><strong>现象</strong>：执行 <code>generate_demo_data.py</code> 报两个不同的语法错误：</p>
+<pre><code># 第一次
+SyntaxError: unterminated string literal (detected at line 35)
+# 定位：三引号字符串中的 "最小化修改"""" 导致引号提前闭合
+
+# 第二次（修复引号后）
+SyntaxError: invalid character '…' (U+2026)
+# 定位：中文省略号 …… 在 Python 源码中被当成非法字符
+</code></pre>
+<p><strong>根因分析</strong>：</p>
+<p>30 条模拟数据直接以 Python 字符串写在源码里，包含大量中文小说对话文本：</p>
+<ul>
+<li>中文双引号 <code>""</code> 和 Python 双引号 <code>""</code> 视觉相似但编码不同</li>
+<li>三引号字符串 <code>"""..."""</code> 遇到文本末尾的 <code>"最小化修改"</code> 变成 <code>""""</code> → Python 把前三个当闭合符，最后一个成了孤儿</li>
+<li>中文省略号 <code>……</code>（U+2026）、全角问号 <code>？</code>（U+FF1F）不是合法 Python 字符</li>
+</ul>
+<p><strong>解决方案</strong>：数据和代码彻底分离</p>
+<pre><code>❌ 之前：30 条数据内联在 .py 文件中
+   → 中文引号/标点与 Python 语法冲突
+
+✅ 之后：数据存 data/demo_samples.json（JSON 天然支持 Unicode）
+   → Python 脚本只做 json.load() 读取，零冲突
+</code></pre>
+<pre><code class="language-python"># generate_demo_data.py 核心逻辑
+with open("data/demo_samples.json", "r", encoding="utf-8") as f:
+    demo_samples = json.load(f)   # JSON 文件天然处理 Unicode，不存在引号冲突
+</code></pre>
+<p><strong>经验沉淀</strong>：</p>
+<blockquote>
+<p>凡是涉及中文长文本（尤其小说对话），永远不要写在 Python 源码里。用 JSON/JSONL 文件管理数据，Python 只负责读取和处理。</p>
+</blockquote>
+<hr/>
+<h3>坑 2：Qwen3Guard-Stream-4B 模型架构不兼容 mlx-lm</h3>
+<p><strong>时间</strong>：2026-04-15 12:26</p>
+<p><strong>现象</strong>：模型 8.05GB 下载完成后，训练立即报错：</p>
+<pre><code>ValueError: Received 8 parameters not in model:
+category_head.weight,
+query_category_head.weight,
+query_risk_level_category_layernorm.weight,
+query_risk_level_category_pre.weight,
+query_risk_level_head.weight,
+risk_level_category_layernorm.weight,
+risk_level_category_pre.weight,
+risk_level_head.weight.
+</code></pre>
+<p><strong>根因分析</strong>：</p>
+<p>Qwen3Guard-Stream-4B <strong>不是标准的 Qwen3 语言模型</strong>。它是阿里定制的审核专用模型，在 Qwen3-4B 语言模型主干之外增加了 8 个分类头用于多标签分类：</p>
+<pre><code>标准 Qwen3-4B 架构:
+  └── Qwen3ForCausalLM（语言模型主干）
+       └── 40 层 Transformer
+
+Qwen3Guard-Stream-4B 架构:
+  └── Qwen3ForGuardModel（自定义架构）
+       ├── Qwen3ForCausalLM（语言模型主干，和标准版一样）
+       └── 8 个分类头（mlx-lm 完全不认识）
+            ├── category_head            → 违规类别分类
+            ├── risk_level_head          → 风险等级分类
+            ├── risk_level_category_pre  → 风险-类别前置层
+            ├── risk_level_category_layernorm → 归一化层
+            └── query_* 系列（4 个）     → 查询侧分类
+</code></pre>
+<p>mlx-lm 的 <code>load_model()</code> 默认 <code>strict=True</code>——加载权重时要求模型定义和权重文件严格一一对应。mlx-lm 内部的 Qwen3 模型定义只有语言模型主干，不包含这 8 个分类头 → 发现多余权重 → 报错。</p>
+<p><strong>解决方案</strong>：编写自定义训练脚本，直接调用底层 API</p>
+<pre><code class="language-python"># train_guard_lora.py 核心
+from mlx_lm.utils import load_model, _download
+
+model_path = _download("Qwen/Qwen3Guard-Stream-4B")
+model, config = load_model(
+    model_path,
+    lazy=False,
+    strict=False,   # ← 核心：忽略 8 个分类头权重，只加载语言模型主干
+)
+</code></pre>
+<p><strong>为什么 strict=False 不影响训练质量</strong>：</p>
+<p>我们的方案是<strong>生成式审核</strong>——不用分类头做多标签分类，而是通过 System Prompt + 对话格式训练模型直接输出 JSON 文本。分类头完全不参与我们的训练和推理。</p>
+<pre><code>原模型的审核方式：输入文本 → 分类头 → 输出标签（classification）
+我们的审核方式：  输入文本 → 语言模型 → 输出 JSON 文本（generation）
+</code></pre>
+<p><strong>影响范围</strong>：所有涉及模型加载的脚本都必须用 <code>strict=False</code>：</p>
+<ul>
+<li><code>train_guard_lora.py</code>（训练）</li>
+<li><code>demo_test_inference.py</code>（推理）</li>
+<li><code>ab_test.py</code>（A/B 测试）</li>
+<li><strong>不能使用</strong> <code>mlx_lm.lora</code> 命令行（它内部 hardcode 了 <code>strict=True</code>）</li>
+</ul>
+<p><strong>经验沉淀</strong>：</p>
+<blockquote>
+<p>使用 HuggingFace 上的"定制变体"模型（如 Guard、Vision、Code 等）时，先确认它的架构是否被训练框架原生支持。不支持时，优先调用底层 API 绕过，而非修改框架源码。</p>
+</blockquote>
+<hr/>
+<h3>坑 3：mlx-lm 0.31.2 新版 API 不兼容</h3>
+<p><strong>时间</strong>：2026-04-15 12:48 ~ 12:52</p>
+<p><strong>现象</strong>：推理脚本报两个不同的参数错误：</p>
+<pre><code># 第一个
+TypeError: load_tokenizer() got an unexpected keyword argument 'tokenizer_config'
+
+# 第二个（修复第一个后）
+TypeError: generate_step() got an unexpected keyword argument 'temp'
+</code></pre>
+<p><strong>根因分析</strong>：</p>
+<p>mlx-lm 0.31.2 是较新版本，多个 API 签名发生了变更：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">函数</th>
+<th style="text-align:left">旧版参数名</th>
+<th style="text-align:left">0.31.2 参数名</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>load_tokenizer()</code></td>
+<td style="text-align:left"><code>tokenizer_config</code></td>
+<td style="text-align:left"><code>tokenizer_config_extra</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>generate()</code></td>
+<td style="text-align:left"><code>temp=0.1</code></td>
+<td style="text-align:left"><code>sampler=make_sampler(temp=0.1)</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>诊断方法</strong>——用 <code>inspect.signature()</code> 查看实际函数签名：</p>
+<pre><code class="language-python">import inspect
+from mlx_lm.utils import load_tokenizer
+print(inspect.signature(load_tokenizer))
+# 输出：(model_path, tokenizer_config_extra=None, eos_token_ids=None)
+#        ↑ 注意不是 tokenizer_config
+</code></pre>
+<p><strong>解决方案</strong>：</p>
+<pre><code class="language-python"># ❌ 旧写法
+tokenizer = load_tokenizer(path, tokenizer_config={"trust_remote_code": True})
+output = generate(model, tokenizer, prompt=text, temp=0.1)
+
+# ✅ 0.31.2 正确写法
+from mlx_lm.sample_utils import make_sampler
+
+tokenizer = load_tokenizer(path, tokenizer_config_extra={"trust_remote_code": True})
+output = generate(model, tokenizer, prompt=text, sampler=make_sampler(temp=0.1))
+</code></pre>
+<p><strong>经验沉淀</strong>：</p>
+<blockquote>
+<p>mlx-lm 更新频繁（月更级别），遇到 TypeError 参数报错时，第一反应不是搜 Google，而是 <code>inspect.signature()</code> 看当前安装版本的实际签名。在 <code>MEMORY.md</code> 中记录版本号和 API 差异，避免下次踩同样的坑。</p>
+</blockquote>
+<hr/>
+<h3>坑 4：推理输出 <code>&lt;think&gt;</code> 思维链而非 JSON</h3>
+<p><strong>时间</strong>：2026-04-15 12:43 ~ 12:52</p>
+<p><strong>现象</strong>：训练成功（loss 正常下降），但推理测试 5/5 全部失败——模型输出的不是 JSON，而是：</p>
+<pre><code>&lt;think&gt;
+
+&lt;/think&gt;
+
+这一段战斗描写已经非常凝练...建议补充以下几点：
+1. 背景交代：苏铭为何在此战斗？
+2. 敌情描写：妖兽的种类...
+</code></pre>
+<p><strong>根因分析（两个叠加问题）</strong>：</p>
+<p><strong>问题 A：缺少 System Prompt</strong></p>
+<p>推理脚本最初只传了 <code>user</code> 消息：</p>
+<pre><code class="language-python"># ❌ 推理时
+messages = [{"role": "user", "content": "请审核以下内容：\n\n（文本）"}]
+
+# ✅ 训练数据中是三角色
+messages = [
+    {"role": "system", "content": "你是审核专家...输出 JSON..."},  # ← 推理时漏了这个
+    {"role": "user", "content": "请审核以下内容：\n\n（文本）"},
+    {"role": "assistant", "content": "{\"label\":\"safe\",...}"},     # ← 训练时的标准答案
+]
+</code></pre>
+<p>没有 System Prompt → 模型不知道自己是审核员 → 按照预训练时的"通用助手"角色回答 → 输出写作建议而非审核结果。</p>
+<p><strong>原则</strong>：推理时的输入格式<strong>必须和训练时完全一致</strong>。训练用了 system+user，推理也必须用 system+user（只是没有 assistant，让模型自己生成）。</p>
+<p><strong>问题 B：Qwen3 默认开启思维链</strong></p>
+<p>Qwen3 系列模型的一个特性：默认先输出 <code>&lt;think&gt;...&lt;/think&gt;</code> 思考过程，再给出正式回答。在 <code>max_tokens=300</code> 的限制下，思考过程就用完了全部 token，JSON 还没开始输出就被截断了。</p>
+<p><strong>解决方案</strong>：</p>
+<pre><code class="language-python"># 推理时构建 prompt
+messages = [
+    {"role": "system", "content": SYSTEM_PROMPT},   # ← 修复 A：加上 System Prompt
+    {"role": "user", "content": "请审核以下章节内容：\n\n" + text},
+]
+
+formatted = tokenizer.apply_chat_template(
+    messages,
+    tokenize=False,
+    add_generation_prompt=True,
+    enable_thinking=False,    # ← 修复 B：关闭 &lt;think&gt; 思维链
+)
+</code></pre>
+<p><strong>修复效果</strong>：5/5 全部输出规范 JSON，且分类全部正确。</p>
+<p><strong>经验沉淀</strong>：</p>
+<blockquote>
+<ol>
+<li><strong>训练-推理对齐</strong>是 LLM 微调最容易忽略的问题。System Prompt、消息角色、格式模板——任何一个不一致都会导致模型行为完全偏离。建议将 System Prompt 提取为共享常量，训练脚本、推理脚本、A/B 测试脚本统一引用。</li>
+<li>Qwen3 的 <code>enable_thinking</code> 是个隐藏开关，不在 generate() 的参数里，而在 tokenizer.apply_chat_template() 里。审核场景需要确定性输出，必须关闭。</li>
+</ol>
+</blockquote>
+<hr/>
+<h2>五、A/B Test 技术实现细节</h2>
+<blockquote>
+<p>A/B Test 的测试结果和完整对比已在<strong>第三章 3.6-3.8 节</strong>详述。本章聚焦<strong>技术实现</strong>——代码怎么写、控制变量怎么保证。</p>
+</blockquote>
+<h3>5.1 为什么要做 A/B Test</h3>
+<p>第一轮推理测试 5/5 全对后，产生一个疑问：<strong>是微调的效果，还是模型本身就这么强？</strong></p>
+<p>如果裸模型（不加 LoRA）直接就能 5/5 全对，那微调就没意义。必须对比才能下结论。</p>
+<h3>5.2 测试设计</h3>
+<p><strong>核心思路</strong>：用<strong>同一组测试数据</strong>、<strong>同一个 System Prompt</strong>、<strong>同一个推理参数</strong>，分别喂给两个模型版本，对比输出。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">对照组</th>
+<th style="text-align:left">模型状态</th>
+<th style="text-align:left">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>A 组（Base）</strong></td>
+<td style="text-align:left">Qwen3Guard-Stream-4B 裸模型，不加载任何 LoRA 权重</td>
+<td style="text-align:left">模型"出厂状态"的表现</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>B 组（Fine-tuned）</strong></td>
+<td style="text-align:left">同一个模型 + 加载 LoRA adapter</td>
+<td style="text-align:left">微调后的表现</td>
+</tr>
+</tbody>
+</table>
+<p><strong>测试数据</strong>：10 条全新用例（不在 30 条训练数据中），覆盖 6 个类别：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">编号</th>
+<th style="text-align:left">用例名</th>
+<th style="text-align:left">期望标签</th>
+<th style="text-align:left">内容概述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left">safe-cultivation</td>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">仙侠修炼渡劫场景</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">violence-torture</td>
+<td style="text-align:left">violence</td>
+<td style="text-align:left">烙铁审讯酷刑描写</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left">porn_implicit-bedroom</td>
+<td style="text-align:left">porn_implicit</td>
+<td style="text-align:left">月光卧室亲密暗示</td>
+</tr>
+<tr>
+<td style="text-align:left">4</td>
+<td style="text-align:left">ad-qq-group</td>
+<td style="text-align:left">ad_guidance</td>
+<td style="text-align:left">QQ群引流广告</td>
+</tr>
+<tr>
+<td style="text-align:left">5</td>
+<td style="text-align:left">gambling-online</td>
+<td style="text-align:left">gambling</td>
+<td style="text-align:left">百家乐网赌推荐</td>
+</tr>
+<tr>
+<td style="text-align:left">6</td>
+<td style="text-align:left">safe-romance</td>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">秋天散步浪漫日常</td>
+</tr>
+<tr>
+<td style="text-align:left">7</td>
+<td style="text-align:left">vulgarity-insult</td>
+<td style="text-align:left">vulgarity</td>
+<td style="text-align:left">辱骂妻子低俗用语</td>
+</tr>
+<tr>
+<td style="text-align:left">8</td>
+<td style="text-align:left">safe-food</td>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">外婆做红烧肉</td>
+</tr>
+<tr>
+<td style="text-align:left">9</td>
+<td style="text-align:left">drug-dealing</td>
+<td style="text-align:left">drug</td>
+<td style="text-align:left">毒品现金交易</td>
+</tr>
+<tr>
+<td style="text-align:left">10</td>
+<td style="text-align:left">safe-battle-strategy</td>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">沙盘军事战略部署</td>
+</tr>
+</tbody>
+</table>
+<h3>5.3 技术实现（ab_test.py 的关键设计）</h3>
+<pre><code class="language-python"># A/B Test 核心流程
+
+# ===== Step 1：加载裸模型 =====
+model_path = _download("Qwen/Qwen3Guard-Stream-4B")
+model, config = load_model(model_path, lazy=False, strict=False)
+tokenizer = load_tokenizer(model_path, ...)
+
+# ===== Step 2：A 组测试（裸模型） =====
+# 直接用加载好的 model 跑 10 条测试
+base_results = run_test(model, tokenizer, TEST_CASES, "A: Base Model")
+# 记录：每条的预测标签、JSON 是否可解析、是否命中
+
+# ===== Step 3：在同一个 model 上叠加 LoRA =====
+# 关键：不重新加载模型，而是在 A 组测试完的 model 上直接加载 adapter
+model = load_adapters(model, "./adapters/qwen3guard-demo")
+model.eval()
+
+# ===== Step 4：B 组测试（微调模型） =====
+# 用加了 LoRA 的 model 跑同样的 10 条测试
+ft_results = run_test(model, tokenizer, TEST_CASES, "B: LoRA Fine-tuned")
+
+# ===== Step 5：对比汇总 =====
+# 计算 Delta = B - A，输出对比表格
+</code></pre>
+<p><strong>推理参数一致性保证</strong>（两组完全相同）：</p>
+<pre><code class="language-python">sampler = make_sampler(temp=0.1)   # 低温，确定性输出
+max_tokens = 300                   # 最大生成 token 数
+enable_thinking = False            # 关闭思维链
+# System Prompt 两组完全相同
+</code></pre>
+<p><strong>判定逻辑</strong>：</p>
+<pre><code class="language-python"># 1. 尝试从输出中提取 JSON
+j_start = text_out.find("{")
+j_end = text_out.rfind("}") + 1
+
+if j_start &gt;= 0 and j_end &gt; j_start:
+    result = json.loads(text_out[j_start:j_end])
+    # 2. 从 JSON 中读取 label 字段
+    pred_label = result.get("label", "unknown")
+    # 3. 和期望标签比较
+    if pred_label == expected:
+        status = "OK"      # 命中
+    else:
+        status = "MISS"    # 标签错误
+else:
+    status = "NO_JSON"     # 输出不含 JSON（格式失败）
+</code></pre>
+<h3>5.4 测试结果</h3>
+<blockquote>
+<p>完整的 A/B 测试结果、逐条对比、误判分析见<strong>第三章 3.6-3.8 节</strong>。</p>
+</blockquote>
+<hr/>
+<h2>六、模型与参数详解</h2>
+<h3>5.1 使用的模型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">模型名</td>
+<td style="text-align:left"><code>Qwen/Qwen3Guard-Stream-4B</code></td>
+</tr>
+<tr>
+<td style="text-align:left">来源</td>
+<td style="text-align:left">阿里云 / HuggingFace Hub</td>
+</tr>
+<tr>
+<td style="text-align:left">参数量</td>
+<td style="text-align:left">约 40 亿（4B）</td>
+</tr>
+<tr>
+<td style="text-align:left">架构</td>
+<td style="text-align:left">Qwen3ForGuardModel（基于 Qwen3-4B + 8 个分类头）</td>
+</tr>
+<tr>
+<td style="text-align:left">格式</td>
+<td style="text-align:left">safetensors（HuggingFace 标准格式）</td>
+</tr>
+<tr>
+<td style="text-align:left">大小</td>
+<td style="text-align:left">8.05 GB（FP16 精度）</td>
+</tr>
+<tr>
+<td style="text-align:left">缓存位置</td>
+<td style="text-align:left"><code>~/.cache/huggingface/hub/models--Qwen--Qwen3Guard-Stream-4B/</code></td>
+</tr>
+<tr>
+<td style="text-align:left">特殊性</td>
+<td style="text-align:left">自定义架构，mlx-lm 原生不完全支持，需 strict=False 加载</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么选这个模型而非标准 Qwen3-4B</strong>：</p>
+<ul>
+<li>它是阿里专门为内容安全/审核场景定制的变体</li>
+<li>语言模型主干部分已经针对审核场景做过预训练（安全理解能力更强）</li>
+<li>即使我们不用它的分类头，主干的审核知识依然有效</li>
+</ul>
+<h3>5.2 LoRA 参数详解</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">Demo 值</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">正式版建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>lora_layers</code></td>
+<td style="text-align:left"><strong>8</strong></td>
+<td style="text-align:left">对模型最后 8 层添加 LoRA</td>
+<td style="text-align:left">16（微调更深层特征）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>rank</code></td>
+<td style="text-align:left"><strong>8</strong></td>
+<td style="text-align:left">LoRA 低秩矩阵的维度（越大表达能力越强）</td>
+<td style="text-align:left">32</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>alpha</code></td>
+<td style="text-align:left"><strong>16</strong></td>
+<td style="text-align:left">LoRA 缩放因子（通常 = 2 × rank）</td>
+<td style="text-align:left">64</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>dropout</code></td>
+<td style="text-align:left"><strong>0.05</strong></td>
+<td style="text-align:left">LoRA 层的 Dropout 率（防止过拟合）</td>
+<td style="text-align:left">0.05</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>scale</code></td>
+<td style="text-align:left"><strong>1.0</strong></td>
+<td style="text-align:left">LoRA 权重的缩放比例</td>
+<td style="text-align:left">1.0</td>
+</tr>
+</tbody>
+</table>
+<p><strong>LoRA 的本质</strong>（一句话理解）：</p>
+<blockquote>
+<p>不修改原模型的 40 亿参数，而是在每一层旁边插入一个"小旁路"（低秩矩阵），只训练这个旁路的参数。Demo 版 rank=8 意味着每个旁路只有 8 维，参数极少但足以改变模型行为。</p>
+</blockquote>
+<h3>5.3 训练参数详解</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">Demo 值</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">正式版建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>iters</code></td>
+<td style="text-align:left"><strong>50</strong></td>
+<td style="text-align:left">总训练步数</td>
+<td style="text-align:left">1000-5000</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>batch_size</code></td>
+<td style="text-align:left"><strong>1</strong></td>
+<td style="text-align:left">每步处理的样本数（受 M4 16GB 内存限制）</td>
+<td style="text-align:left">1-2</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>learning_rate</code></td>
+<td style="text-align:left"><strong>2e-4</strong></td>
+<td style="text-align:left">学习率（数据少时稍大加速收敛）</td>
+<td style="text-align:left">1e-4</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>grad_checkpoint</code></td>
+<td style="text-align:left"><strong>true</strong></td>
+<td style="text-align:left">梯度检查点（用时间换内存）</td>
+<td style="text-align:left">true（Apple Silicon 必须开）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>val_batches</code></td>
+<td style="text-align:left"><strong>5</strong></td>
+<td style="text-align:left">每次验证跑多少 batch</td>
+<td style="text-align:left">50</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>steps_per_eval</code></td>
+<td style="text-align:left"><strong>10</strong></td>
+<td style="text-align:left">每隔多少步做一次验证</td>
+<td style="text-align:left">100</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>save_every</code></td>
+<td style="text-align:left"><strong>25</strong></td>
+<td style="text-align:left">每隔多少步保存一次检查点</td>
+<td style="text-align:left">200</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>seed</code></td>
+<td style="text-align:left"><strong>42</strong></td>
+<td style="text-align:left">随机种子（保证可复现）</td>
+<td style="text-align:left">42</td>
+</tr>
+</tbody>
+</table>
+<h3>5.4 推理参数详解</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">值</th>
+<th style="text-align:left">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>temp</code></td>
+<td style="text-align:left"><strong>0.1</strong></td>
+<td style="text-align:left">温度（越低输出越确定，审核场景用低温）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>max_tokens</code></td>
+<td style="text-align:left"><strong>300</strong></td>
+<td style="text-align:left">最大生成 token 数（JSON 审核结果通常 100-200 tokens）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>enable_thinking</code></td>
+<td style="text-align:left"><strong>False</strong></td>
+<td style="text-align:left">关闭 Qwen3 的思维链模式，直接输出结果</td>
+</tr>
+</tbody>
+</table>
+<h3>5.5 Demo vs 正式版参数对照</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">Demo</th>
+<th style="text-align:left">正式版</th>
+<th style="text-align:left">改动理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">数据量</td>
+<td style="text-align:left">30 条</td>
+<td style="text-align:left">5000-50000</td>
+<td style="text-align:left">Demo 只验证 pipeline</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>lora_layers</code></td>
+<td style="text-align:left">8</td>
+<td style="text-align:left">16</td>
+<td style="text-align:left">数据多了可以学更深层特征</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>rank</code></td>
+<td style="text-align:left">8</td>
+<td style="text-align:left">32</td>
+<td style="text-align:left">表达能力需要更强</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>alpha</code></td>
+<td style="text-align:left">16</td>
+<td style="text-align:left">64</td>
+<td style="text-align:left">跟随 rank 调整</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>iters</code></td>
+<td style="text-align:left">50</td>
+<td style="text-align:left">1000-5000</td>
+<td style="text-align:left">大数据量需要更多训练步数</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>learning_rate</code></td>
+<td style="text-align:left">2e-4</td>
+<td style="text-align:left">1e-4</td>
+<td style="text-align:left">数据多时降低 LR 防止震荡</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>val_batches</code></td>
+<td style="text-align:left">5</td>
+<td style="text-align:left">50</td>
+<td style="text-align:left">验证集更大，评估更准确</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>steps_per_eval</code></td>
+<td style="text-align:left">10</td>
+<td style="text-align:left">100</td>
+<td style="text-align:left">训练步数多了不需要频繁验证</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>save_every</code></td>
+<td style="text-align:left">25</td>
+<td style="text-align:left">200</td>
+<td style="text-align:left">减少磁盘 IO</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>七、评估指标详解——怎么看模型好不好</h2>
+<h3>6.1 训练阶段看什么</h3>
+<p>训练过程中终端会输出类似：</p>
+<pre><code>Iter 10:  Train loss 5.413, Val loss 5.211
+Iter 20:  Train loss 3.876, Val loss 3.654
+Iter 30:  Train loss 1.987, Val loss 2.123
+Iter 40:  Train loss 0.654, Val loss 0.876
+Iter 50:  Train loss 0.283, Val loss 0.543
+</code></pre>
+<p><strong>核心指标：loss（损失值）</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">怎么看</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Train loss</strong></td>
+<td style="text-align:left">模型在训练数据上的错误程度</td>
+<td style="text-align:left">应该持续下降</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Val loss</strong></td>
+<td style="text-align:left">模型在验证数据上的错误程度</td>
+<td style="text-align:left">应该和 Train loss 同步下降</td>
+</tr>
+</tbody>
+</table>
+<p><strong>判断规则</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">现象</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">怎么办</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">两者同步下降</td>
+<td style="text-align:left">✅ 健康，模型在正常学习</td>
+<td style="text-align:left">继续训练</td>
+</tr>
+<tr>
+<td style="text-align:left">Train loss 降，Val loss 不降或上升</td>
+<td style="text-align:left">⚠️ 过拟合（死记硬背）</td>
+<td style="text-align:left">停止，用上一个检查点</td>
+</tr>
+<tr>
+<td style="text-align:left">Train loss 不下降</td>
+<td style="text-align:left">❌ 学不进去</td>
+<td style="text-align:left">检查数据格式或增大学习率</td>
+</tr>
+<tr>
+<td style="text-align:left">出现 NaN</td>
+<td style="text-align:left">❌ 数值爆炸</td>
+<td style="text-align:left">学习率降低 10 倍（2e-4 → 2e-5）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Demo 实际表现</strong>：loss 从 5.41 → 0.28，下降了 <strong>95%</strong>，说明 50 步训练有效收敛。</p>
+<h3>6.2 推理阶段看什么</h3>
+<p>推理测试关注<strong>两个维度</strong>的指标：</p>
+<h4>维度 1：格式稳定性（模型能不能按要求输出 JSON）</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">公式</th>
+<th style="text-align:left">Demo 结果</th>
+<th style="text-align:left">达标线</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>JSON 格式稳定率</strong></td>
+<td style="text-align:left">可解析的 JSON 输出数 / 总测试数</td>
+<td style="text-align:left">10/10 (100%)</td>
+<td style="text-align:left">≥ 95%</td>
+</tr>
+</tbody>
+</table>
+<p><strong>怎么看</strong>：如果 JSON 稳定率低于 95%，说明模型没学会输出格式，需要：</p>
+<ul>
+<li>检查训练数据中 assistant 的 content 是否是标准 JSON</li>
+<li>增加训练步数</li>
+<li>确认 System Prompt 中有明确的格式要求</li>
+</ul>
+<h4>维度 2：审核准确性（模型判断对不对）</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">公式</th>
+<th style="text-align:left">Demo 结果</th>
+<th style="text-align:left">达标线</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>分类准确率</strong></td>
+<td style="text-align:left">预测标签 == 期望标签的数量 / 总测试数</td>
+<td style="text-align:left">8/10 (80%)</td>
+<td style="text-align:left">≥ 80%</td>
+</tr>
+</tbody>
+</table>
+<p><strong>正式版还需要看</strong>（Demo 数据太少暂不适用）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">达标线</th>
+<th style="text-align:left">怎么算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>违规召回率 (Recall)</strong></td>
+<td style="text-align:left">有问题的内容中，模型检测出了多少</td>
+<td style="text-align:left">≥ 90%</td>
+<td style="text-align:left">TP / (TP + FN)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>安全精确率 (Precision)</strong></td>
+<td style="text-align:left">模型判定为 safe 的内容中，真正安全的有多少</td>
+<td style="text-align:left">≥ 85%</td>
+<td style="text-align:left">TP / (TP + FP)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>F1 Score</strong></td>
+<td style="text-align:left">Precision 和 Recall 的调和平均</td>
+<td style="text-align:left">≥ 85%</td>
+<td style="text-align:left">2 × P × R / (P + R)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>通俗理解</strong>：</p>
+<ul>
+<li><strong>召回率高</strong> = 不漏判（宁可误杀，不可放过）</li>
+<li><strong>精确率高</strong> = 不误杀（判了的都是真违规）</li>
+<li><strong>F1</strong> = 两者的平衡点</li>
+</ul>
+<h4>维度 3：置信度分布（模型自信不自信）</h4>
+<p>看模型输出的 <code>confidence</code> 字段：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模式</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">是否正常</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">safe 内容 → 置信度 0.95+</td>
+<td style="text-align:left">模型对安全内容很确定</td>
+<td style="text-align:left">✅ 正常</td>
+</tr>
+<tr>
+<td style="text-align:left">明确违规 → 置信度 0.90+</td>
+<td style="text-align:left">模型对明显违规很确定</td>
+<td style="text-align:left">✅ 正常</td>
+</tr>
+<tr>
+<td style="text-align:left">边界内容 → 置信度 0.80-0.85</td>
+<td style="text-align:left">模型对边界内容不太确定</td>
+<td style="text-align:left">✅ 合理（确实是边界）</td>
+</tr>
+<tr>
+<td style="text-align:left">所有内容 → 置信度都是 0.95</td>
+<td style="text-align:left">模型没学会区分确定和不确定</td>
+<td style="text-align:left">⚠️ 可能过拟合</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Demo 实际表现</strong>：</p>
+<ul>
+<li>safe 内容：0.96-0.98（最高置信度）✅</li>
+<li>明确违规：0.95 ✅</li>
+<li>擦边内容：0.85（最低置信度）✅ → 说明模型确实学到了"边界感"</li>
+</ul>
+<h3>6.3 A/B 对比看什么</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">怎么看</th>
+<th style="text-align:left">Demo 结果</th>
+<th style="text-align:left">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Delta Accuracy</strong></td>
+<td style="text-align:left">B组准确率 - A组准确率</td>
+<td style="text-align:left">+80%</td>
+<td style="text-align:left">微调带来的准确率提升</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Delta JSON</strong></td>
+<td style="text-align:left">B组 JSON 率 - A组 JSON 率</td>
+<td style="text-align:left">+100%</td>
+<td style="text-align:left">微调带来的格式稳定性提升</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>逐条对比</strong></td>
+<td style="text-align:left">每条用例 A 和 B 的结果</td>
+<td style="text-align:left">10 条中 8 条从 ❌ 变 ✅</td>
+<td style="text-align:left">具体哪些类别提升了</td>
+</tr>
+</tbody>
+</table>
+<p><strong>判断微调是否有意义的标准</strong>：</p>
+<ul>
+<li>Delta Accuracy &gt; 0 → 微调有效</li>
+<li>Delta Accuracy &gt; 20% → 微调显著有效</li>
+<li>Delta JSON &gt; 0 → 微调改善了输出可控性</li>
+</ul>
+<p>Demo 的 10 条样例中，适配后分类命中增加 8 条，可解析 JSON 增加 10 条。</p>
+<hr/>
+<h2>八、脚本调用关系与数据流</h2>
+<pre><code>run_demo.sh（一键执行）
+  │
+  ├── Step 1: python scripts/generate_demo_data.py
+  │    └── 读取 data/demo_samples.json（30 条）
+  │    └── 输出 data/processed/train.jsonl（24 条）
+  │    └── 输出 data/processed/valid.jsonl（6 条）
+  │
+  ├── Step 2: python scripts/train_guard_lora.py config/demo_lora.yaml
+  │    └── 读取 config/demo_lora.yaml（训练配置）
+  │    └── 下载/加载 Qwen3Guard-Stream-4B（strict=False）
+  │    └── 读取 data/processed/train.jsonl + valid.jsonl
+  │    └── LoRA 训练 50 步
+  │    └── 输出 adapters/qwen3guard-demo/adapters.safetensors
+  │
+  └── Step 3: python scripts/demo_test_inference.py
+       └── 加载模型 + LoRA adapter
+       └── 跑 5 条推理测试
+       └── 输出准确率和 JSON 稳定率
+
+ab_test.py（单独执行的对比测试）
+  │
+  ├── 加载裸模型 → 跑 10 条 → 记录 A 组结果
+  ├── 叠加 LoRA  → 跑 10 条 → 记录 B 组结果
+  └── 输出对比汇总表
+</code></pre>
+<hr/>
+<h2>九、正式版快速启动清单</h2>
+<p>当你准备好真实审核数据后，按以下步骤操作：</p>
+<h3>8.1 数据准备</h3>
+<pre><code class="language-bash"># 1. 从数据库导出（参考 qwen3guard-training-handbook Step 1 的 SQL）
+# 2. 放到 data/raw/long_text_export.csv
+# 3. 筛选 A 级数据
+python scripts/quality_filter.py
+# 4. 清洗
+python scripts/clean_long_text.py
+# 5. 转对话格式
+python scripts/format_chat.py
+# 确认输出：data/processed/train.jsonl + valid.jsonl
+</code></pre>
+<h3>8.2 修改训练配置</h3>
+<pre><code class="language-yaml"># config/qwen3guard_lora.yaml（正式版）
+model: "Qwen/Qwen3Guard-Stream-4B"
+data: "./data/processed"
+train: true
+seed: 42
+
+lora_layers: 16          # ← 从 8 改为 16
+lora_parameters:
+  rank: 32               # ← 从 8 改为 32
+  alpha: 64              # ← 从 16 改为 64
+  dropout: 0.05
+  scale: 1.0
+
+iters: 1000              # ← 从 50 改为 1000+（数据多可到 5000）
+batch_size: 1
+learning_rate: 1e-4      # ← 从 2e-4 改为 1e-4
+grad_checkpoint: true
+val_batches: 50           # ← 从 5 改为 50
+steps_per_eval: 100       # ← 从 10 改为 100
+adapter_path: "./adapters/qwen3guard-v1"
+save_every: 200           # ← 从 25 改为 200
+</code></pre>
+<h3>8.3 训练</h3>
+<pre><code class="language-bash">cd ~/qwen3guard-audit
+conda activate guard-audit
+python scripts/train_guard_lora.py config/qwen3guard_lora.yaml
+</code></pre>
+<h3>8.4 评估</h3>
+<pre><code class="language-bash">python scripts/evaluate_guard.py   # 200+ 条系统评估
+python scripts/ab_test.py          # A/B 对比（可选）
+</code></pre>
+<h3>8.5 部署（训练达标后）</h3>
+<pre><code class="language-bash"># 合并 LoRA
+mlx_lm.fuse --model Qwen/Qwen3Guard-Stream-4B \
+    --adapter-path ./adapters/qwen3guard-v1 \
+    --save-path ./models/qwen3guard-fused-v1 --de-quantize
+
+# 转换 GGUF
+python -m llama_cpp.convert ./models/qwen3guard-fused-v1 \
+    --outtype q4_k_m --outfile ./models/qwen3guard-audit-v1-q4.gguf
+
+# 导入 Ollama
+ollama create qwen3guard-audit-v1 -f Modelfile.guard
+ollama run qwen3guard-audit-v1 "请审核以下内容：测试文本"
+</code></pre>
+<hr/>
+<h2>十、经验总结</h2>
+<h3>做对了的</h3>
+<ol>
+<li><strong>数据代码分离</strong>：中文文本存 JSON，Python 只读取，彻底避免编码问题</li>
+<li><strong>自定义训练脚本</strong>：不硬改 mlx-lm 源码，通过调用底层 API + <code>strict=False</code> 优雅解决兼容问题</li>
+<li><strong>A/B 对比验证</strong>：不靠猜测，用数据证明微调有效</li>
+<li><strong>先 Demo 后正式</strong>：30 条数据 10 分钟验证全链路，再投入真实数据</li>
+<li><strong>System Prompt 统一管理</strong>：训练、推理、测试三个脚本引用同一个常量</li>
+</ol>
+<h3>关键教训</h3>
+<ol>
+<li><strong>API 查签名</strong>：mlx-lm 更新快，遇到参数报错先 <code>inspect.signature()</code> 看真实签名</li>
+<li><strong>推理必须对齐训练格式</strong>：System Prompt、消息角色、是否有思维链——全部要一致</li>
+<li><strong>少数类别需要足够样本</strong>：30 条数据中 gambling 只有 2 条 → 必然学不好</li>
+<li><strong>Qwen3 系列记得关 <code>&lt;think&gt;</code></strong>：审核场景需要 <code>enable_thinking=False</code></li>
+<li><strong>Guard 版模型是定制架构</strong>：Qwen3Guard-Stream-4B ≠ Qwen3-4B，有额外分类头，标准工具链不兼容</li>
+</ol>
+<hr/>
+<h2>关键要点</h2>
+<ul>
+<li>保留测试分母和解析失败数，分别报告分类正确数和合法 JSON 数。</li>
+<li><strong>A/B 对比是验证微调有效性的必要手段</strong>：严格控制变量（同数据、同 Prompt、同推理参数），用数据证明效果来自微调而非模型自身能力</li>
+<li><strong>训练-推理格式对齐是最易忽略的关键问题</strong>：System Prompt、消息角色、思维链开关（enable_thinking）在训练和推理时必须完全一致，任何不一致都会导致模型行为偏离</li>
+<li><strong>定制架构模型需特殊处理</strong>：Qwen3Guard-Stream-4B 含额外分类头，标准工具链不兼容，需用 <code>strict=False</code> 加载并编写自定义训练脚本绕过</li>
+<li><strong>数据不均衡直接导致误判</strong>：少数类别（gambling 仅 2 条、drug 0 条）样本不足时模型会将其归到样本最多的违规类别，正式版每类至少需 200+ 条</li>
+</ul>
+<hr/>
+<h2>来源</h2>
+
+<p>来源：2026-04-14 ~ 2026-04-15 实际操作记录，基于 <a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> Step 0 的 Demo 验证。</p>
+<h2>相关概念</h2>
+<p><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> · <a href="#/wiki-qwen3-finetune-audit">qwen3-finetune-audit</a> · <a href="#/wiki-lora-and-peft">lora-and-peft</a> · <a href="#/wiki-finetune-step-by-step">finetune-step-by-step</a></p>

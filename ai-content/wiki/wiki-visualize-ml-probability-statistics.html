@@ -1,0 +1,558 @@
+{
+  "id": "wiki-visualize-ml-probability-statistics",
+  "kind": "wiki",
+  "title": "Visualize-ML《概率统计不难》",
+  "group": "02 编程与数学",
+  "slug": "visualize-ml-probability-statistics",
+  "desc": "概率统计可视化，17 个 Notebook（早期阶段）",
+  "tags": "概率论 伯努利试验 二项分布 泊松分布 数学不难系列",
+  "links": [
+    "wiki-visualize-ml-book5-statistics",
+    "wiki-visualize-ml-series-overview"
+  ],
+  "order": 283
+}
+---
+<blockquote>
+<p>数学不难系列 | 作者：生姜 DrGinger | ⭐ 343（较新/较小众）| GitHub: Visualize-ML/Probability-and-Statistics-Made-Easy</p>
+</blockquote>
+<h2>概述</h2>
+<p>《概率统计不难》是「数学不难」系列的续作，定位是 <strong>概率论零基础入门</strong>，适合高中生或非理工科背景读者。目前仓库尚在<strong>早期建设阶段</strong>（仅 2 章、17 个 notebook），覆盖伯努利试验、二项分布、泊松分布、正态分布等基础内容。若后续补全期望/方差/大数定律/中心极限定理/假设检验，将成为 ML 数学基础的重要补充。</p>
+<h3>本书特色</h3>
+<ul>
+<li><strong>零基础入门</strong>：从最简单的随机试验（抛硬币）出发建立概率直觉</li>
+<li><strong>可视化驱动</strong>：每个概率分布都配有茎干图/直方图/PDF 图形</li>
+<li><strong>极简代码</strong>：<code>random.choice(['Head','Tail'])</code> 即可完成伯努利试验模拟</li>
+<li><strong>先理解原理，再调库</strong>：如 PS_02_07 先手写泊松 PMF 公式，再用 <code>scipy.stats.poisson.pmf()</code> 验证</li>
+</ul>
+<h3>适用人群</h3>
+<ul>
+<li>概率论零基础的初学者（高中生、非理工科背景）</li>
+<li>需要建立概率直觉的机器学习/深度学习初学者</li>
+<li>从事 AI 审核模型开发，但需要补强概率基础的工程师</li>
+<li>希望从零开始系统学习概率论的开发者</li>
+</ul>
+<h2>仓库规模</h2>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>数值</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Notebook (.ipynb)</td>
+<td><strong>17</strong></td>
+<td>仅 PS_01~PS_02 两章</td>
+</tr>
+<tr>
+<td>PDF 讲义</td>
+<td><strong>10</strong></td>
+<td>对应已完成的 notebook</td>
+</tr>
+<tr>
+<td>总文件数</td>
+<td><strong>~27</strong></td>
+<td>含 .git 内部文件</td>
+</tr>
+</tbody>
+</table>
+<p><strong>⚠️ 状态：早期阶段/未完成</strong>。相比《线性代数不难》的 15 章/158 文件，本仓库内容体量明显较小。</p>
+<h2>章节知识体系（当前仅 2 章）</h2>
+<h3>PS_01：随机试验与概率（4 个子主题，14 个 notebook）</h3>
+<table>
+<thead>
+<tr>
+<th>子主题</th>
+<th>Notebook 数量</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01 抛硬币（伯努利试验）</td>
+<td>4</td>
+<td>公平/不公平硬币、10 次/100 次模拟</td>
+</tr>
+<tr>
+<td>02 掷骰子（离散均匀分布）</td>
+<td>6</td>
+<td>单骰/双骰、条件概率可视化</td>
+</tr>
+<tr>
+<td>03 袋中摸球（古典概型）</td>
+<td>1</td>
+<td>组合数计算、超几何分布预热</td>
+</tr>
+<tr>
+<td>04 生日问题（概率悖论）</td>
+<td>1</td>
+<td>23 人生日重复概率 &gt; 50% 的可视化</td>
+</tr>
+</tbody>
+</table>
+<p><strong>本模块详解</strong>：</p>
+<ul>
+<li><strong>伯努利试验</strong>：单次随机试验，结果只有两种（成功/失败），概率 $P(X=1) = p$</li>
+<li><strong>大数定律直观</strong>：抛硬币次数越多，正面比例越接近 0.5</li>
+<li><strong>条件概率</strong>：$P(A|B) = \frac{P(A \cap B)}{P(B)}$，是贝叶斯公式的基础</li>
+<li><strong>生日悖论</strong>：23 人中至少有两人生日相同的概率 &gt; 50%，反直觉但真实</li>
+<li><strong>审核业务价值</strong>：理解概率直觉是理解机器学习的基础；条件概率是贝叶斯推断的基础</li>
+</ul>
+<h3>PS_02：概率分布（6 个子主题，6 个 notebook）</h3>
+<table>
+<thead>
+<tr>
+<th>子主题</th>
+<th>内容</th>
+<th>可视化方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01 二项分布（Binomial）</td>
+<td>PMF/CDF 可视化</td>
+<td>茎干图（stem plot）</td>
+</tr>
+<tr>
+<td>02 泊松分布近似</td>
+<td>泊松近似二项（λ=np）</td>
+<td>重叠 PMF 对比图</td>
+</tr>
+<tr>
+<td>03 正态分布（Normal/Gaussian）</td>
+<td>PDF 钟形曲线</td>
+<td>参数 μ/σ 交互调整</td>
+</tr>
+<tr>
+<td>05 指数分布（Exponential）</td>
+<td>无记忆性可视化</td>
+<td>生存函数图</td>
+</tr>
+<tr>
+<td>06 均匀分布（Uniform）</td>
+<td>基础连续分布</td>
+<td>直方图 + PDF 叠加</td>
+</tr>
+<tr>
+<td>07 泊松分布 PMF</td>
+<td>茎干图精细化</td>
+<td>纵轴严格 = 概率值</td>
+</tr>
+</tbody>
+</table>
+<p><strong>本模块详解</strong>：</p>
+<ul>
+<li><strong>二项分布</strong>：$P(X=k) = \binom{n}{k} p^k (1-p)^{n-k}$，n 次伯努利试验中成功 k 次的概率</li>
+<li><strong>泊松分布</strong>：$P(X=k) = \frac{\lambda^k e^{-\lambda}}{k!}$，单位时间内事件发生次数的概率</li>
+<li><strong>正态分布</strong>：$f(x) = \frac{1}{\sqrt{2\pi}\sigma} e^{-\frac{(x-\mu)^2}{2\sigma^2}}$，对称的钟形曲线</li>
+<li><strong>指数分布</strong>：$f(x) = \lambda e^{-\lambda x}$，描述泊松过程中事件间隔时间</li>
+<li><strong>均匀分布</strong>：$f(x) = \frac{1}{b-a}$，在区间 [a,b] 内概率密度恒定</li>
+<li><strong>审核业务价值</strong>：二项分布用于建模 n 条内容中有 k 条违规的概率；泊松分布用于建模单位时间内违规次数；正态分布用于建模审核分数的分布</li>
+</ul>
+<h2>教学风格（与《线性代数不难》完全一致）</h2>
+<ol>
+<li><strong>「LaTeX 推导 + 极简代码」模式</strong>：从最简单的随机试验（抛硬币）出发建立直觉</li>
+<li><strong>极简代码</strong>：<code>random.choice(['Head','Tail'])</code> 即可完成伯努利试验模拟</li>
+<li><strong>先理解原理，再调库</strong>：如 PS_02_07 先手写泊松 PMF 公式，再用 <code>scipy.stats.poisson.pmf()</code> 验证</li>
+<li><strong>可视化驱动</strong>：每个分布都配有茎干图/直方图/KDE 图形</li>
+</ol>
+<h2>概率统计核心概念与审核应用</h2>
+<p>虽然本仓库仍处于早期阶段，但其已覆盖的概率分布知识对审核系统有重要基础价值。以下补充这些分布在审核场景的具体应用。</p>
+<h3>常用概率分布在审核中的应用</h3>
+<table>
+<thead>
+<tr>
+<th>分布</th>
+<th>数学表达</th>
+<th>审核场景应用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>伯努利分布</strong></td>
+<td>$P(X=1)=p$</td>
+<td>单条内容「违规/安全」的二分类结果建模</td>
+</tr>
+<tr>
+<td><strong>二项分布</strong></td>
+<td>$B(n,p)$</td>
+<td>n 条内容中恰好 k 条违规的概率（批量审核质检）</td>
+</tr>
+<tr>
+<td><strong>泊松分布</strong></td>
+<td>$Poi(\lambda)$</td>
+<td>单位时间内收到的举报数建模（$\lambda$=平均举报率）</td>
+</tr>
+<tr>
+<td><strong>正态分布</strong></td>
+<td>$N(\mu,\sigma^2)$</td>
+<td>审核员标注一致性评分的分布、模型置信度分布</td>
+</tr>
+<tr>
+<td><strong>指数分布</strong></td>
+<td>$Exp(\lambda)$</td>
+<td>相邻两次违规事件的间隔时间建模（无记忆性）</td>
+</tr>
+<tr>
+<td><strong>均匀分布</strong></td>
+<td>$U(a,b)$</td>
+<td>随机采样审核样本时的基准分布</td>
+</tr>
+</tbody>
+</table>
+<h3>条件概率与贝叶斯思维</h3>
+<p>条件概率是审核系统决策的核心数学工具：</p>
+<ul>
+<li><strong>P(违规|模型标记)</strong> = 模型的精确率（Precision）</li>
+<li><strong>P(模型标记|违规)</strong> = 模型的召回率（Recall）</li>
+<li><strong>贝叶斯公式</strong>：$P(A|B) = \frac{P(B|A)P(A)}{P(B)}$<ul>
+<li>审核场景：已知某用户有特定行为特征，计算其违规的后验概率</li>
+<li>先验 P(违规) 通常很低（~1-5%），这解释了为什么即使模型 Precision 看起来不错，实际误杀量仍然很大</li>
+</ul>
+</li>
+</ul>
+<h3>在审核模型评估中的统计方法</h3>
+<p>以下统计方法虽未被本仓库当前内容覆盖，但属于审核模型评估的必备知识：</p>
+<ol>
+<li><strong>假设检验</strong>：A/B 测试判断新模型是否显著优于旧模型<ul>
+<li>$H_0$: 新模型 F1 ≤ 旧模型 F1</li>
+<li>用 t 检验或 bootstrap 检验，p &lt; 0.05 才能上线</li>
+</ul>
+</li>
+<li><strong>置信区间</strong>：报告模型指标时附带置信区间（如 F1 = 0.87 ± 0.02）</li>
+<li><strong>大数定律</strong>：解释为什么评估集足够大时，指标才稳定可靠</li>
+<li><strong>中心极限定理</strong>：解释为什么多次采样评估的平均 F1 近似正态分布</li>
+</ol>
+<h2>典型代码示例</h2>
+<h3>示例 1：抛硬币模拟（伯努利试验）（PS_01）</h3>
+<pre><code class="language-python">import random
+import numpy as np
+import matplotlib.pyplot as plt
+
+def coin_flip_simulation(n_flips, p_head=0.5):
+    """
+    模拟抛硬币试验
+    
+    Parameters:
+    - n_flips: 抛硬币次数
+    - p_head: 正面的概率（默认 0.5，公平硬币）
+    
+    Returns:
+    - heads_count: 正面次数
+    - heads_ratio: 正面比例
+    """
+    results = [random.choice(['Head', 'Tail'], p=[p_head, 1-p_head]) for _ in range(n_flips)]
+    heads_count = results.count('Head')
+    heads_ratio = heads_count / n_flips
+    
+    return heads_count, heads_ratio, results
+
+# 模拟 10 次、100 次、1000 次抛硬币
+for n in [10, 100, 1000, 10000]:
+    heads_count, heads_ratio, _ = coin_flip_simulation(n, p_head=0.5)
+    print(f"抛 {n} 次：正面 {heads_count} 次，比例 {heads_ratio:.4f}")
+
+# 可视化大数定律
+def visualize_law_of_large_numbers(max_flips=1000):
+    """可视化大数定律：抛硬币次数越多，正面比例越接近 0.5"""
+    ratios = []
+    for n in range(1, max_flips + 1):
+        _, ratio, _ = coin_flip_simulation(n, p_head=0.5)
+        ratios.append(ratio)
+    
+    plt.figure(figsize=(10, 6))
+    plt.plot(range(1, max_flips + 1), ratios, label='正面比例')
+    plt.axhline(y=0.5, color='r', linestyle='--', label='理论概率 0.5')
+    plt.xlabel('抛硬币次数')
+    plt.ylabel('正面比例')
+    plt.title('大数定律可视化')
+    plt.legend()
+    plt.show()
+
+# 运行可视化
+visualize_law_of_large_numbers(max_flips=1000)
+</code></pre>
+<h3>示例 2：二项分布 PMF 可视化（PS_02）</h3>
+<pre><code class="language-python">import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import binom
+
+def visualize_binomial_pmf(n, p):
+    """
+    可视化二项分布 PMF
+    
+    Parameters:
+    - n: 试验次数
+    - p: 成功概率
+    """
+    # 生成 x 轴（0 到 n）
+    x = np.arange(0, n + 1)
+    
+    # 计算 PMF
+    pmf = binom.pmf(x, n, p)
+    
+    # 可视化
+    plt.figure(figsize=(10, 6))
+    plt.stem(x, pmf, use_line_collection=True)
+    plt.xlabel('成功次数 k')
+    plt.ylabel('P(X=k)')
+    plt.title(f'二项分布 PMF (n={n}, p={p})')
+    plt.grid(True, alpha=0.3)
+    plt.show()
+    
+    return x, pmf
+
+# 示例使用：10 条内容，每条违规概率 5%，恰好 k 条违规的概率
+x, pmf = visualize_binomial_pmf(n=10, p=0.05)
+print(f"10 条内容中恰好 0 条违规的概率: {pmf[0]:.4f}")
+print(f"10 条内容中恰好 1 条违规的概率: {pmf[1]:.4f}")
+print(f"10 条内容中至少 1 条违规的概率: {1 - pmf[0]:.4f}")
+</code></pre>
+<h3>示例 3：泊松分布近似二项分布（PS_02）</h3>
+<pre><code class="language-python">import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import binom, poisson
+
+def compare_binomial_poisson(n, p):
+    """
+    比较二项分布和泊松分布（λ = np）
+    
+    Parameters:
+    - n: 二项分布试验次数
+    - p: 二项分布成功概率
+    """
+    lambda_poisson = n * p
+    
+    # 生成 x 轴
+    x = np.arange(0, n + 1)
+    
+    # 计算二项分布 PMF
+    pmf_binom = binom.pmf(x, n, p)
+    
+    # 计算泊松分布 PMF
+    pmf_poisson = poisson.pmf(x, lambda_poisson)
+    
+    # 可视化
+    plt.figure(figsize=(10, 6))
+    plt.stem(x, pmf_binom, linefmt='b-', markerfmt='bo', basefmt='b-', label='二项分布')
+    plt.stem(x, pmf_poisson, linefmt='r--', markerfmt='ro', basefmt='r--', label='泊松分布')
+    plt.xlabel('成功次数 k')
+    plt.ylabel('P(X=k)')
+    plt.title(f'二项分布 (n={n}, p={p}) vs 泊松分布 (λ={lambda_poisson})')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.show()
+    
+    return x, pmf_binom, pmf_poisson
+
+# 示例使用：n 很大，p 很小时，泊松分布近似二项分布
+compare_binomial_poisson(n=100, p=0.05)
+</code></pre>
+<h2>审核业务实战建议</h2>
+<h3>1. 使用二项分布建模审核质检</h3>
+<p>在审核系统中，可以使用二项分布建模批量审核的质检场景：</p>
+<pre><code class="language-python">from scipy.stats import binom
+
+# 场景：审核员每天审核 100 条内容，历史违规率 5%
+# 问题：某天发现 10 条违规，是否异常？
+n = 100  # 每天审核量
+p = 0.05  # 历史违规率
+
+# 计算恰好 10 条违规的概率
+prob_10 = binom.pmf(10, n, p)
+print(f"恰好 10 条违规的概率: {prob_10:.4f}")
+
+# 计算至少 10 条违规的概率（p-value）
+p_value = 1 - binom.cdf(9, n, p)
+print(f"至少 10 条违规的概率: {p_value:.4f}")
+
+if p_value &lt; 0.05:
+    print("警告：违规数异常高，可能需要检查是否有突发舆情")
+else:
+    print("违规数在正常范围内")
+</code></pre>
+<h3>2. 使用泊松分布建模举报数</h3>
+<p>在审核系统中，可以使用泊松分布建模单位时间内的举报数：</p>
+<pre><code class="language-python">from scipy.stats import poisson
+
+# 场景：平均每小时收到 5 个举报（λ=5）
+lambda_report = 5
+
+# 计算接下来 1 小时收到恰好 k 个举报的概率
+for k in [0, 1, 2, 5, 10]:
+    prob = poisson.pmf(k, lambda_report)
+    print(f"接下来 1 小时收到 {k} 个举报的概率: {prob:.4f}")
+
+# 计算接下来 1 小时收到超过 10 个举报的概率
+prob_over_10 = 1 - poisson.cdf(10, lambda_report)
+print(f"接下来 1 小时收到超过 10 个举报的概率: {prob_over_10:.4f}")
+
+if prob_over_10 &lt; 0.05:
+    print("警告：举报数异常高，可能需要扩容审核团队")
+</code></pre>
+<h3>3. 使用正态分布建模审核分数</h3>
+<p>在审核系统中，审核模型的置信度分数通常近似服从正态分布：</p>
+<pre><code class="language-python">from scipy.stats import norm
+
+# 场景：审核模型的置信度分数服从 N(0.95, 0.03^2)
+mu = 0.95
+sigma = 0.03
+
+# 计算置信度 &gt; 0.98 的概率
+prob_high = 1 - norm.cdf(0.98, loc=mu, scale=sigma)
+print(f"置信度 &gt; 0.98 的概率: {prob_high:.4f}")
+
+# 计算置信度 &lt; 0.90 的概率（可能误判）
+prob_low = norm.cdf(0.90, loc=mu, scale=sigma)
+print(f"置信度 &lt; 0.90 的概率: {prob_low:.4f}")
+
+# 可视化
+x = np.linspace(0.80, 1.00, 100)
+pdf = norm.pdf(x, loc=mu, scale=sigma)
+plt.figure(figsize=(10, 6))
+plt.plot(x, pdf, 'b-', label=f'正态分布 N({mu}, {sigma}^2)')
+plt.axvline(x=0.95, color='r', linestyle='--', label='均值 0.95')
+plt.xlabel('置信度分数')
+plt.ylabel('概率密度')
+plt.title('审核模型置信度分数分布')
+plt.legend()
+plt.grid(True, alpha=0.3)
+plt.show()
+</code></pre>
+<h2>当前缺失内容（待补全）</h2>
+<p>相比《统计至简》（Book5）的 25 章，本仓库缺少：</p>
+<table>
+<thead>
+<tr>
+<th>缺失主题</th>
+<th>Book5 对应章节</th>
+<th>重要性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>大数定律 / 中心极限定理</td>
+<td>Ch09~Ch10</td>
+<td>★★★★★（ML 理论基础）</td>
+</tr>
+<tr>
+<td>参数估计（MLE）/ 置信区间</td>
+<td>Ch11~Ch12</td>
+<td>★★★☆☆</td>
+</tr>
+<tr>
+<td>假设检验</td>
+<td>Ch13</td>
+<td>★★★★★（审核 A/B 测试）</td>
+</tr>
+<tr>
+<td>贝叶斯推断</td>
+<td>Ch14</td>
+<td>★★★☆☆（模型不确定性）</td>
+</tr>
+<tr>
+<td>线性回归 / PCA</td>
+<td>Ch17~Ch19</td>
+<td>★★☆☆☆</td>
+</tr>
+<tr>
+<td>协方差 / 相关性</td>
+<td>Ch24~Ch25</td>
+<td>★★☆☆☆</td>
+</tr>
+</tbody>
+</table>
+<h2>与三大主题的关联性（当前状态）</h2>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>关联强度</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>审核业务</td>
+<td>★★☆☆☆（当前）</td>
+<td>若补全假设检验/贝叶斯推断，可提升至 ★★★☆☆</td>
+</tr>
+<tr>
+<td>AI 工程</td>
+<td>★★☆☆☆（当前）</td>
+<td>概率分布是 GAN/扩散模型/VAE 的理论基础，但当前未触及</td>
+</tr>
+<tr>
+<td>机器学习数学基础</td>
+<td>★★☆☆☆（当前）</td>
+<td>需补全大数定律/中心极限定理/条件概率等核心内容</td>
+</tr>
+</tbody>
+</table>
+<p><strong>潜力评估</strong>：若仓库持续更新并补全上述缺失内容，<strong>关联性可全部提升至 ★★★☆☆ 以上</strong>。</p>
+<h2>学习路径建议（结合 Book5）</h2>
+<p>对于有 Java 后端经验的审核工程师，建议按以下顺序学习概率统计：</p>
+<ol>
+<li><strong>入门</strong>（本书 PS_01~PS_02）：通过抛硬币/掷骰子建立随机性直觉</li>
+<li><strong>系统学习</strong>（Book5 Ch01~Ch14）：覆盖大数定律、中心极限定理、假设检验等核心内容</li>
+<li><strong>应用实践</strong>：将学到的统计方法应用到审核数据分析（A/B 测试、模型评估、异常检测）</li>
+<li><strong>进阶</strong>（Book5 Ch15~Ch25）：贝叶斯推断、PCA、马氏距离等高级主题</li>
+</ol>
+<h3>Java 开发者的概率思维转换</h3>
+<p>| Java 确定性思维 | 概率统计思维 | 审核场景 |
+|---------------|------------|---------|
+| <code>if (score &gt; 0.5) block()</code> | $P(违规|score=0.5) = ?$ | 阈值选择需要 ROC 曲线分析 |
+| 单元测试 pass/fail | 置信区间 [0.83, 0.91] | 模型评估结果有不确定性 |
+| 异常 = Exception | 异常 = 超出 3σ 范围 | 统计异常检测替代硬编码规则 |
+| 遍历全量数据 | 抽样 + 推断 | 用统计抽样代替全量审核 |</p>
+<h2>关键要点</h2>
+<ul>
+<li><strong>当前定位</strong>：概率论「零基础第一轮学习」的辅助教材，适合配合《统计至简》（Book5）使用</li>
+<li><strong>学习建议</strong>：先读本书建立直觉（抛硬币/掷骰子）→ 再读 Book5（系统学习统计推断）</li>
+<li><strong>watch 建议</strong>：GitHub 上 watch 此仓库，跟踪后续更新（Chapter 03~ 预计覆盖条件概率/贝叶斯公式）</li>
+<li><strong>可直接复用</strong>：PS_01 抛硬币/掷骰子模拟代码（用于理解随机性）、PS_02 分布 PMF 可视化代码</li>
+</ul>
+<h2>学习路径建议</h2>
+<h3>快速入门路径（1 周）</h3>
+<ol>
+<li><strong>PS_01 随机试验与概率</strong>：通过抛硬币、掷骰子建立概率直觉</li>
+<li><strong>PS_02 概率分布</strong>：掌握二项分布、泊松分布、正态分布</li>
+</ol>
+<h3>系统学习路径（等待仓库更新）</h3>
+<ol>
+<li>完成本书 PS_01~PS_02（当前已完成）</li>
+<li>等待 PS_03~ 更新（预计覆盖条件概率/贝叶斯公式）</li>
+<li>配合《统计至简》（Book5）系统学习统计推断</li>
+</ol>
+<h3>审核工程师专项路径</h3>
+<ol>
+<li>PS_01~PS_02（概率基础）→ Book5 Ch09~Ch14（统计推断）→ Book5 Ch23（马氏距离）</li>
+</ol>
+<h2>常见问题解答</h2>
+<p><strong>Q1：本书和《统计至简》有什么区别？</strong></p>
+<p>A：《概率统计不难》是零基础概率论入门；《统计至简》是系统的概率论+统计推断教材。建议先读本书建立直觉，再读《统计至简》。</p>
+<p><strong>Q2：本书现在内容太少，值得学吗？</strong></p>
+<p>A：虽然内容少，但 PS_01~PS_02 的内容非常扎实，适合零基础建立概率直觉。建议配合《统计至简》一起学习。</p>
+<p><strong>Q3：泊松分布对审核业务真的有用吗？</strong></p>
+<p>A：非常有用。泊松分布用于建模单位时间内违规次数/举报数，可以帮助您理解审核数据的分布特征。</p>
+<p><strong>Q4：如何跟踪本书的更新？</strong></p>
+<p>A：在 GitHub 上 watch 此仓库，作者更新时会收到通知。预计会逐步补全条件概率、贝叶斯公式等内容。</p>
+<h2>更新记录</h2>
+<ul>
+<li>2026-04-26：扩充章节详细描述、添加代码示例、审核业务实战建议、公式直观解释</li>
+<li>2026-04-24：初始版本创建</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p><code>raw/Visualize-ML/Probability-and-Statistics-Made-Easy---Learn-with-Python-and-Visualization/</code> 全目录</p>
+</li>
+
+</ul>
+<h2>相关页面</h2>
+<ul>
+<li><a href="#/wiki-visualize-ml-book5-statistics">visualize-ml-book5-statistics</a></li>
+</ul>

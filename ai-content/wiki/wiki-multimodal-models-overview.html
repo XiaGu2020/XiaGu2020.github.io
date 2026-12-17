@@ -1,0 +1,565 @@
+{
+  "id": "wiki-multimodal-models-overview",
+  "kind": "wiki",
+  "title": "多模态模型全景",
+  "group": "08 多模态审核",
+  "slug": "multimodal-models-overview",
+  "desc": "CLIP/BLIP/Qwen-VL/LLaVA/Whisper/Sora 全图谱，VLM 选型",
+  "tags": "多模态 CLIP Whisper 视觉语言模型",
+  "links": [
+    "wiki-multimodal-content-audit",
+    "wiki-image-audit-techniques",
+    "wiki-video-audit-techniques",
+    "wiki-audio-audit-techniques",
+    "wiki-multimodal-rag",
+    "wiki-aigc-detection",
+    "wiki-vector-databases"
+  ],
+  "order": 374
+}
+---
+<h2>概述</h2>
+<p><strong>多模态模型 (Multimodal Models)</strong> 把文本、图像、音频、视频统一表示，让 AI 能"看图说话、听声辨意、看视频理解剧情"。这是审核业务从纯文本走向"图文/视频/音频"全面覆盖的技术底座。本页面对比 4 大类 20+ 主流模型，给出审核选型建议。</p>
+<hr/>
+<h2>1. 多模态模型四大类</h2>
+<pre><code>1. 视觉理解 (Image → Text)
+   CLIP / BLIP / Qwen-VL / LLaVA / GPT-4V / Gemini / InternVL
+   ↓
+2. 视觉生成 (Text → Image)
+   SD / FLUX / DALL-E / Midjourney / Imagen
+   ↓
+3. 视频生成/理解 (Text/Image → Video)
+   Sora / Veo / Runway / Pika / Wan / VideoLLaMA
+   ↓
+4. 音频理解/生成 (Audio ↔ Text)
+   Whisper / SenseVoice / FunASR / TTS (CosyVoice/EdgeTTS)
+</code></pre>
+<p>审核业务关注 <strong>类 1 (理解) + 类 4 (语音转文字)</strong>，类 2/3 主要用于"AIGC 检测对抗"。</p>
+<hr/>
+<h2>2. 视觉语言模型（VLM）核心架构</h2>
+<pre><code>图像 → Vision Encoder → 视觉 Token
+                            ↓
+                       Projector (MLP/Q-Former)
+                            ↓
+                       投影到 LLM 语义空间
+                            ↓
+文本 Token + 视觉 Token → LLM Decoder → 生成文本
+</code></pre>
+<p><strong>三大流派</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>流派</th>
+<th>代表</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CLIP 风格</strong>（双塔）</td>
+<td>CLIP / SigLIP</td>
+<td>图像/文本双 Encoder，对比学习，做检索/分类</td>
+</tr>
+<tr>
+<td><strong>Q-Former 风格</strong></td>
+<td>BLIP-2 / InstructBLIP</td>
+<td>视觉 Token 压缩为少量 Query，喂 LLM</td>
+</tr>
+<tr>
+<td><strong>直接投影</strong></td>
+<td>LLaVA / Qwen-VL / InternVL</td>
+<td>Vision Encoder + MLP 直连 LLM</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>3. 主流 VLM 对比（2026.4）</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>参数</th>
+<th>开源</th>
+<th>中文</th>
+<th>强项</th>
+<th>审核适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GPT-4o / 4.1</strong></td>
+<td>闭源</td>
+<td>❌</td>
+<td>强</td>
+<td>综合最强</td>
+<td>高准确，贵</td>
+</tr>
+<tr>
+<td><strong>Claude 4 Vision</strong></td>
+<td>闭源</td>
+<td>❌</td>
+<td>强</td>
+<td>长文本/OCR</td>
+<td>长章节配图</td>
+</tr>
+<tr>
+<td><strong>Gemini 2.5 Pro</strong></td>
+<td>闭源</td>
+<td>❌</td>
+<td>强</td>
+<td>视频理解</td>
+<td>视频审核</td>
+</tr>
+<tr>
+<td><strong>Qwen3-VL-72B</strong></td>
+<td>72B</td>
+<td>✅</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>中文 OCR/理解</td>
+<td><strong>首选</strong></td>
+</tr>
+<tr>
+<td><strong>Qwen3-VL-7B</strong></td>
+<td>7B</td>
+<td>✅</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>轻量</td>
+<td>边缘部署</td>
+</tr>
+<tr>
+<td><strong>InternVL3-78B</strong></td>
+<td>78B</td>
+<td>✅</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>高分辨率</td>
+<td>长图/复杂图</td>
+</tr>
+<tr>
+<td><strong>MiniCPM-V 2.6</strong></td>
+<td>8B</td>
+<td>✅</td>
+<td>⭐⭐⭐⭐</td>
+<td>端侧/手机</td>
+<td>端侧审核</td>
+</tr>
+<tr>
+<td><strong>LLaVA-NeXT</strong></td>
+<td>7~34B</td>
+<td>✅</td>
+<td>⭐⭐⭐</td>
+<td>学术基线</td>
+<td>研究</td>
+</tr>
+<tr>
+<td><strong>GLM-4.5V</strong></td>
+<td>9B/108B</td>
+<td>✅</td>
+<td>⭐⭐⭐⭐</td>
+<td>国产</td>
+<td>备选</td>
+</tr>
+<tr>
+<td><strong>DeepSeek-VL2</strong></td>
+<td>27B</td>
+<td>✅</td>
+<td>⭐⭐⭐⭐</td>
+<td>性价比</td>
+<td>备选</td>
+</tr>
+<tr>
+<td><strong>CLIP / SigLIP</strong></td>
+<td>0.4B</td>
+<td>✅</td>
+<td>弱</td>
+<td>图文检索</td>
+<td>图片去重/库比对</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务推荐</strong>：Qwen3-VL-7B（在线）+ Qwen3-VL-72B（疑难复核）+ CLIP/SigLIP（图片相似度库）。</p>
+<hr/>
+<h2>4. 图像生成模型（用于"对抗 AIGC"）</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>类型</th>
+<th>开源</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Stable Diffusion 3.5 / SDXL</strong></td>
+<td>Diffusion</td>
+<td>✅</td>
+<td>社区主流</td>
+</tr>
+<tr>
+<td><strong>FLUX.1 dev/pro</strong></td>
+<td>Flow Matching</td>
+<td>✅/❌</td>
+<td>当前最强开源</td>
+</tr>
+<tr>
+<td><strong>Midjourney v7</strong></td>
+<td>闭源</td>
+<td>❌</td>
+<td>美学顶级</td>
+</tr>
+<tr>
+<td><strong>DALL-E 3</strong></td>
+<td>闭源</td>
+<td>❌</td>
+<td>文本对齐好</td>
+</tr>
+<tr>
+<td><strong>Imagen 3</strong></td>
+<td>闭源</td>
+<td>❌</td>
+<td>Google</td>
+</tr>
+<tr>
+<td><strong>Wan 2.1</strong>（阿里）</td>
+<td>开源</td>
+<td>✅</td>
+<td>中文场景</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核侧关注</strong>：识别这些模型生成的图片，参考 <a href="#/wiki-aigc-detection">aigc-detection</a>。</p>
+<hr/>
+<h2>5. 视频模型</h2>
+<h3>5.1 视频生成</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>出品</th>
+<th>时长</th>
+<th>开源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sora 2</td>
+<td>OpenAI</td>
+<td>60s</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>Veo 3</td>
+<td>Google</td>
+<td>60s</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>Runway Gen-4</td>
+<td>Runway</td>
+<td>20s</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>Pika 2.0</td>
+<td>Pika</td>
+<td>10s</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>Wan 2.1</strong></td>
+<td>阿里</td>
+<td>5s</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>HunyuanVideo</strong></td>
+<td>腾讯</td>
+<td>13s</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>CogVideoX</strong></td>
+<td>智谱</td>
+<td>6s</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Mochi 1</strong></td>
+<td>Genmo</td>
+<td>5s</td>
+<td>✅</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 视频理解</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>强项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gemini 2.5 Pro</td>
+<td>长视频（1 小时）一次输入</td>
+</tr>
+<tr>
+<td><strong>Qwen3-VL</strong></td>
+<td>视频帧序列理解</td>
+</tr>
+<tr>
+<td><strong>Video-LLaMA 2</strong></td>
+<td>学术基线</td>
+</tr>
+<tr>
+<td><strong>VideoLLaVA</strong></td>
+<td>学术基线</td>
+</tr>
+<tr>
+<td><strong>InternVideo 2</strong></td>
+<td>视频检索/分类</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务</strong>：抽帧 → Qwen3-VL 理解；长视频 → Gemini API；详见 <a href="#/wiki-video-audit-techniques">video-audit-techniques</a>。</p>
+<hr/>
+<h2>6. 音频模型</h2>
+<h3>6.1 ASR（语音转文字）</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>强项</th>
+<th>中文</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Whisper Large v3</strong></td>
+<td>通用 ASR 标杆</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>SenseVoice</strong>（阿里）</td>
+<td>中文 + 情感识别</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>FunASR / Paraformer</strong></td>
+<td>中文工业级</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Qwen3-Audio</strong></td>
+<td>多任务（ASR+翻译+理解）</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<h3>6.2 TTS（文字转语音，用于"对抗 AI 配音"）</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>出品</th>
+<th>开源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CosyVoice 2</strong></td>
+<td>阿里</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>F5-TTS</strong></td>
+<td>社区</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>GPT-SoVITS</strong></td>
+<td>社区</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>EdgeTTS</strong></td>
+<td>微软</td>
+<td>❌（免费 API）</td>
+</tr>
+<tr>
+<td><strong>ElevenLabs</strong></td>
+<td>闭源</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务</strong>：ASR 把音频转文字 → 走文本审核流；详见 <a href="#/wiki-audio-audit-techniques">audio-audit-techniques</a>。</p>
+<hr/>
+<h2>7. 多模态 Embedding（跨模态检索）</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>维度</th>
+<th>中文</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CLIP ViT-L/14</strong></td>
+<td>768</td>
+<td>弱</td>
+<td>英文图文检索</td>
+</tr>
+<tr>
+<td><strong>SigLIP-2</strong></td>
+<td>1152</td>
+<td>⭐⭐⭐</td>
+<td>图文检索升级版</td>
+</tr>
+<tr>
+<td><strong>Chinese-CLIP</strong></td>
+<td>512/1024</td>
+<td>⭐⭐⭐⭐</td>
+<td>中文图文检索</td>
+</tr>
+<tr>
+<td><strong>Qwen3-Embedding 多模态</strong></td>
+<td>4096</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>跨模态统一向量</td>
+</tr>
+<tr>
+<td><strong>BGE-VL</strong></td>
+<td>1024</td>
+<td>⭐⭐⭐⭐</td>
+<td>智源多模态</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核场景</strong>：违规图库以 Chinese-CLIP 入向量库 → 新图查 Top-K 相似（参考 <a href="#/wiki-vector-databases">vector-databases</a>）。</p>
+<hr/>
+<h2>8. 部署方案对比</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>延迟</th>
+<th>成本</th>
+<th>隐私</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>本地 Qwen3-VL 7B + vLLM</strong></td>
+<td>200ms</td>
+<td>1 张 A100/月 ~ 1 万</td>
+<td>✅</td>
+<td>主力</td>
+</tr>
+<tr>
+<td><strong>本地 72B + 4× A100</strong></td>
+<td>500ms</td>
+<td>4 张 / 月 ~ 4 万</td>
+<td>✅</td>
+<td>疑难</td>
+</tr>
+<tr>
+<td><strong>API（GPT-4o/Gemini）</strong></td>
+<td>1~3s</td>
+<td>按量</td>
+<td>❌</td>
+<td>兜底</td>
+</tr>
+<tr>
+<td><strong>腾讯/阿里云推理服务</strong></td>
+<td>500ms</td>
+<td>按量</td>
+<td>⭐</td>
+<td>弹性</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 审核业务多模态战略路径</h2>
+<pre><code>Step 1：纯文本审核（现状） — RoBERTa + Qwen3Guard
+    ↓
+Step 2：图片接入 — Chinese-CLIP 库比对 + Qwen3-VL 7B 解读
+    ↓
+Step 3：视频接入 — 抽帧 + ASR + 多模态融合判定
+    ↓
+Step 4：跨模态对抗检测 — AIGC 图/视频/语音识别
+    ↓
+Step 5：多模态 RAG — 图文判例联合检索（[[multimodal-rag]]）
+</code></pre>
+<hr/>
+<h2>10. 评测基准</h2>
+<table>
+<thead>
+<tr>
+<th>基准</th>
+<th>类型</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MMBench / MMBench-CN</strong></td>
+<td>VLM 综合</td>
+<td>中文必看</td>
+</tr>
+<tr>
+<td><strong>MME / SEED-Bench</strong></td>
+<td>VLM 综合</td>
+<td>多任务</td>
+</tr>
+<tr>
+<td><strong>MMMU</strong></td>
+<td>大学考题</td>
+<td>高难推理</td>
+</tr>
+<tr>
+<td><strong>OCRBench</strong></td>
+<td>OCR 能力</td>
+<td>审核关键</td>
+</tr>
+<tr>
+<td><strong>Video-MME</strong></td>
+<td>视频理解</td>
+<td>视频审核</td>
+</tr>
+<tr>
+<td><strong>MMSafety</strong></td>
+<td>多模态安全</td>
+<td>越狱/对抗</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>VLM 选型看中文 + OCR + 部署成本</strong>，Qwen3-VL 是当前最佳开源</li>
+<li><strong>审核场景图文用 VLM，纯图相似度用 CLIP，二者职责不同</strong></li>
+<li><strong>音频先 ASR 转文字再走文本审核</strong>是最稳的工程路径</li>
+<li><strong>AIGC 对抗检测</strong>（图/视频/语音生成）将是未来 2 年审核重点</li>
+<li><strong>多模态 Embedding</strong> 让"判例库"可以跨图文检索</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-multimodal-content-audit">multimodal-content-audit</a> — 多模态审核架构</li>
+<li><a href="#/wiki-image-audit-techniques">image-audit-techniques</a> — 图像审核技术</li>
+<li><a href="#/wiki-video-audit-techniques">video-audit-techniques</a> — 视频审核技术</li>
+<li><a href="#/wiki-audio-audit-techniques">audio-audit-techniques</a> — 音频审核技术</li>
+<li><a href="#/wiki-multimodal-rag">multimodal-rag</a> — 多模态 RAG</li>
+<li><a href="#/wiki-aigc-detection">aigc-detection</a> — AIGC 检测</li>
+<li><a href="#/wiki-vector-databases">vector-databases</a> — 多模态向量库</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>业界 2026.4 模型情况</li>
+
+</ul>

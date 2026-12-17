@@ -1,0 +1,323 @@
+{
+  "id": "wiki-scale-strategies",
+  "kind": "wiki",
+  "title": "规模扩展策略",
+  "group": "C 知识库维护",
+  "slug": "scale-strategies",
+  "desc": "从 index.md 到向量检索",
+  "tags": "架构 扩展 进阶",
+  "links": [
+    "wiki-rag-vs-llm-wiki",
+    "wiki-three-layer-architecture",
+    "wiki-toolchain"
+  ],
+  "order": 465
+}
+---
+<h2>概述</h2>
+<p>LLM Wiki 在个人规模（&lt; 500 篇）下无需任何检索基础设施，但随着规模增长，需要分阶段引入搜索策略。终极方向是利用 Wiki 生成合成训练数据，微调领域专用小模型。对于 AI 内容审核知识库，规模扩展策略需要兼顾策略知识的精确性和案例数据的海量检索。</p>
+<h2>详细内容</h2>
+<h3>分级检索策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">规模</th>
+<th style="text-align:left">检索策略</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">&lt; 50 篇</td>
+<td style="text-align:left">index.md 即可</td>
+<td style="text-align:left">LLM 直接读全量索引</td>
+</tr>
+<tr>
+<td style="text-align:left">50-500 篇</td>
+<td style="text-align:left">index.md + 分类子索引</td>
+<td style="text-align:left">分主题建立子 index</td>
+</tr>
+<tr>
+<td style="text-align:left">500-5000 篇</td>
+<td style="text-align:left">BM25 搜索（qmd）</td>
+<td style="text-align:left">先搜索缩小范围再深读</td>
+</tr>
+<tr>
+<td style="text-align:left">&gt; 5000 篇</td>
+<td style="text-align:left">BM25 + 向量检索</td>
+<td style="text-align:left">引入轻量 RAG 辅助</td>
+</tr>
+</tbody>
+</table>
+<h3>各阶段详细实施方案</h3>
+<h4>第一阶段：纯索引（&lt; 50 篇）</h4>
+<p>最简单的方案，<code>index.md</code> 列出所有页面标题和一句话摘要，控制在 2000 tokens 以内。LLM 每次查询先读 index.md，再深读相关页面。适合个人知识库启动阶段。</p>
+<h4>第二阶段：分类子索引（50-500 篇）</h4>
+<p>当 index.md 膨胀超过 Token 预算时，引入主题分区：</p>
+<pre><code>wiki/
+├── index.md              # 主索引：仅列出各子索引链接 + 最近更新
+├── index-moderation.md   # 审核策略子索引
+├── index-nlp.md          # NLP 技术子索引
+├── index-compliance.md   # 合规法规子索引
+├── moderation/           # 审核策略页面目录
+├── nlp/                  # NLP 技术页面目录
+└── ...
+</code></pre>
+<p><strong>分区原则</strong>：按知识领域分区，每个子索引控制在 2000 tokens 以内，主索引仅保留导航和最近更新。</p>
+<h4>第三阶段：BM25 全文检索（500-5000 篇）</h4>
+<p>当分类子索引也无法高效定位知识时，引入轻量全文检索：</p>
+<p><strong>BM25 检索方案</strong>：</p>
+<pre><code>查询流程：
+1. 用户提问
+2. BM25 对全量 Wiki 页面执行关键词检索
+3. 返回 Top-K（通常 K=5-10）最相关页面
+4. LLM 深读这些页面
+5. 综合回答
+</code></pre>
+<p><strong>工具选择</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">特点</th>
+<th style="text-align:left">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>qmd</code>（Quick Markdown Search）</td>
+<td style="text-align:left">专为 Markdown 优化的 BM25</td>
+<td style="text-align:left">LLM Wiki 首选</td>
+</tr>
+<tr>
+<td style="text-align:left">Tantivy</td>
+<td style="text-align:left">Rust 实现，高性能</td>
+<td style="text-align:left">对性能要求高的场景</td>
+</tr>
+<tr>
+<td style="text-align:left">SQLite FTS5</td>
+<td style="text-align:left">内建全文索引</td>
+<td style="text-align:left">需要 SQL 查询灵活性的场景</td>
+</tr>
+<tr>
+<td style="text-align:left">Elasticsearch</td>
+<td style="text-align:left">企业级全文检索</td>
+<td style="text-align:left">超大规模、需要分布式的场景</td>
+</tr>
+</tbody>
+</table>
+<p><strong>集成方式</strong>：</p>
+<ul>
+<li>在 Schema 中定义搜索前置步骤</li>
+<li>LLM 先调用 BM25 获取候选页面列表</li>
+<li>再按常规流程深读和综合回答</li>
+<li>对 Java 后端开发者：可用 Lucene 库直接集成</li>
+</ul>
+<h4>第四阶段：混合检索（&gt; 5000 篇）</h4>
+<p>最大规模方案，结合 BM25 和向量检索：</p>
+<pre><code>┌──────────────────────────────────────────┐
+│              查询路由器                    │
+│  根据查询类型选择检索策略                  │
+├──────────┬───────────┬───────────────────┤
+│  精确查询 │  语义查询  │   混合查询        │
+│  BM25    │  向量检索  │  BM25 + 向量      │
+│          │           │  RRF 融合排序      │
+└────┬─────┴─────┬─────┴────────┬──────────┘
+     │           │              │
+     └───────────┴──────────────┘
+                 │
+          Top-K 页面 → LLM 深读 → 回答
+</code></pre>
+<p><strong>RRF（Reciprocal Rank Fusion）融合排序</strong>：</p>
+<p>将 BM25 和向量检索的结果列表合并：</p>
+<ul>
+<li>每个结果的分数 = 1 / (K + rank_BM25) + 1 / (K + rank_vector)</li>
+<li>K 通常设为 60</li>
+<li>取融合后的 Top-N 结果送入 LLM</li>
+</ul>
+<h3>分区方案</h3>
+<p>当知识库规模增长到需要分区管理时，可选择以下策略：</p>
+<p><strong>按领域分区（推荐）</strong>：</p>
+<pre><code>aikb/
+├── AGENTS.md                     # 全局 Schema
+├── domains/
+│   ├── text-moderation/          # 文本审核域
+│   │   ├── raw/
+│   │   ├── wiki/
+│   │   └── AGENTS-domain.md      # 域级 Schema 扩展
+│   ├── image-moderation/         # 图像审核域
+│   │   ├── raw/
+│   │   ├── wiki/
+│   │   └── AGENTS-domain.md
+│   └── compliance/               # 合规域
+│       ├── raw/
+│       ├── wiki/
+│       └── AGENTS-domain.md
+└── shared/                       # 跨域共享知识
+    ├── wiki/
+    └── index.md                  # 全局跨域索引
+</code></pre>
+<p><strong>按时间分区</strong>：</p>
+<p>适合策略频繁变更的审核场景：</p>
+<ul>
+<li><code>wiki/2026-q1/</code> — 2026 年 Q1 策略版本</li>
+<li><code>wiki/2026-q2/</code> — 2026 年 Q2 策略版本</li>
+<li><code>wiki/current/</code> — 软链接到最新季度</li>
+<li>历史版本只读，不再更新</li>
+</ul>
+<p><strong>按置信度分区</strong>：</p>
+<ul>
+<li><code>wiki/verified/</code> — 经人工审核确认的高置信度知识</li>
+<li><code>wiki/draft/</code> — LLM 自动编译的草稿知识</li>
+<li><code>wiki/deprecated/</code> — 已废弃但保留的历史知识</li>
+</ul>
+<h3>索引优化</h3>
+<p>索引是知识库检索性能的关键，需要持续优化：</p>
+<p><strong>索引分层架构</strong>：</p>
+<pre><code>Level 0: 主索引（index.md）
+         ├── 各子索引链接
+         ├── 最近更新列表
+         └── 知识库统计摘要
+
+Level 1: 主题子索引（index-{topic}.md）
+         ├── 该主题下所有页面列表
+         ├── 页面间关系图（文本描述）
+         └── 该主题核心概念总结
+
+Level 2: 页面内锚点索引
+         └── 各页面的 ## 章节标题（由 frontmatter 补充）
+</code></pre>
+<p><strong>索引维护策略</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">操作</th>
+<th style="text-align:left">触发时机</th>
+<th style="text-align:left">索引影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">新增页面</td>
+<td style="text-align:left">Ingest/Compile</td>
+<td style="text-align:left">追加条目到对应子索引</td>
+</tr>
+<tr>
+<td style="text-align:left">更新页面</td>
+<td style="text-align:left">Compile/Query回写</td>
+<td style="text-align:left">更新一句话摘要</td>
+</tr>
+<tr>
+<td style="text-align:left">删除页面</td>
+<td style="text-align:left">Lint 清理</td>
+<td style="text-align:left">移除条目，检查引用完整性</td>
+</tr>
+<tr>
+<td style="text-align:left">页面迁移</td>
+<td style="text-align:left">分区调整</td>
+<td style="text-align:left">更新路径，检查所有引用</td>
+</tr>
+<tr>
+<td style="text-align:left">全量重建</td>
+<td style="text-align:left">Schema 重大变更</td>
+<td style="text-align:left">重新扫描所有页面，生成全新索引</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Token 预算管理</strong>：</p>
+<ul>
+<li>主索引：&lt; 2000 tokens（仅导航）</li>
+<li>子索引：&lt; 3000 tokens（页面列表 + 一句话摘要）</li>
+<li>全量索引读取：&lt; 4000 tokens（主索引 + 1 个子索引）</li>
+<li>超出预算的应对：进一步拆分子索引 or 使用 BM25 替代全文索引</li>
+</ul>
+<h3>进阶方案</h3>
+<p><strong>Knowledge Engine（双层检索）</strong>：</p>
+<ul>
+<li>维基层：Markdown 格式，供人读</li>
+<li>Memvid 层：.mv2 内存文件，供机器查询（搜索速度 &lt; 5ms）</li>
+<li>桥接器：原子方式保持两者同步</li>
+</ul>
+<p><strong>多知识库联邦查询</strong>：当组织有多个独立知识库时，可构建联邦查询路由器，根据查询主题分发到对应 Wiki，跨 Wiki 查询时并行检索后合并结果。每个 Wiki 独立运行，有自己的 Schema 和索引。</p>
+<h3>与审核知识库的结合</h3>
+<p>AI 内容审核知识库的规模扩展有其特殊性：</p>
+<p><strong>审核知识的分类与规模预估</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">知识类型</th>
+<th style="text-align:left">预估规模</th>
+<th style="text-align:left">增长速度</th>
+<th style="text-align:left">推荐检索方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">审核策略文档</td>
+<td style="text-align:left">50-200 篇</td>
+<td style="text-align:left">低（月增 2-5 篇）</td>
+<td style="text-align:left">分类子索引</td>
+</tr>
+<tr>
+<td style="text-align:left">违规类型定义</td>
+<td style="text-align:left">100-500 条</td>
+<td style="text-align:left">中（季度更新）</td>
+<td style="text-align:left">BM25</td>
+</tr>
+<tr>
+<td style="text-align:left">典型案例库</td>
+<td style="text-align:left">1000-10000+ 条</td>
+<td style="text-align:left">高（日增 10-50 条）</td>
+<td style="text-align:left">BM25 + 向量</td>
+</tr>
+<tr>
+<td style="text-align:left">法规政策</td>
+<td style="text-align:left">50-100 篇</td>
+<td style="text-align:left">低（法规变更时）</td>
+<td style="text-align:left">分类子索引</td>
+</tr>
+<tr>
+<td style="text-align:left">模型评估报告</td>
+<td style="text-align:left">50-200 篇</td>
+<td style="text-align:left">中（每次迭代）</td>
+<td style="text-align:left">分类子索引</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核知识库扩展路线图</strong>：</p>
+<ol>
+<li><strong>启动期</strong>（0-100 篇）：纯 index.md，手动管理</li>
+<li><strong>成长期</strong>（100-500 篇）：引入主题子索引，按审核领域分区</li>
+<li><strong>成熟期</strong>（500-2000 篇）：部署 BM25，自动化 Lint</li>
+<li><strong>规模期</strong>（2000+ 篇）：混合检索，案例库独立为 RAG 系统</li>
+</ol>
+<h3>未来方向：个性化模型</h3>
+<p>Karpathy 提到的终极演进：</p>
+<ol>
+<li>利用 Wiki 生成<strong>合成训练数据</strong>（Q&amp;A 对）</li>
+<li>对基础模型进行 <strong>LoRA 微调</strong></li>
+<li>模型直接在权重中"知晓"这些知识</li>
+<li>从"上下文检索"升级为"权重内化"</li>
+</ol>
+<p><strong>审核领域的微调应用</strong>：</p>
+<ul>
+<li>基于策略 Wiki 生成审核判定 Q&amp;A 训练集</li>
+<li>微调小模型（如 Qwen-7B）作为初筛审核员</li>
+<li>Wiki 作为微调数据的权威来源，保证训练数据质量</li>
+<li>模型迭代时重新从 Wiki 生成训练数据，确保一致性</li>
+</ul>
+<h2>关键要点</h2>
+<ul>
+<li>不必一开始就考虑规模问题，从最简方案起步</li>
+<li>渐进式引入检索策略，需要时再加，避免过早复杂化</li>
+<li>分区方案选择：按领域分区最通用，按时间分区适合策略频繁变更的场景</li>
+<li>索引的 Token 预算管理是保持查询效率的核心</li>
+<li>审核知识库的策略知识和案例数据应采用不同的扩展路线</li>
+<li>微调是终极方向，但当前不是必要步骤</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-rag-vs-llm-wiki">rag-vs-llm-wiki</a> — RAG 在大规模下仍有价值</li>
+<li><a href="#/wiki-toolchain">toolchain</a> — 不同规模对应的工具选择</li>
+<li><a href="#/wiki-three-layer-architecture">three-layer-architecture</a> — 分区方案是三层架构的横向扩展</li>
+</ul>

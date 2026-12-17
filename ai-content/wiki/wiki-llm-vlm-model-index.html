@@ -1,0 +1,633 @@
+{
+  "id": "wiki-llm-vlm-model-index",
+  "kind": "wiki",
+  "title": "LLM 与 VLM 模型索引",
+  "group": "08 多模态审核",
+  "slug": "llm-vlm-model-index",
+  "desc": "对照历史模型条目和已核验的 Qwen 模型卡。",
+  "tags": "内容审核 大模型 数据工程",
+  "links": [
+    "wiki-llm-benchmarks",
+    "wiki-model-distillation",
+    "wiki-model-parameters-guide",
+    "wiki-three-model-cascade",
+    "wiki-llm-fundamentals",
+    "wiki-small-language-models-on-device",
+    "wiki-reasoning-models-and-test-time-compute",
+    "wiki-ai-landscape-2026-h2",
+    "wiki-roberta-short-text",
+    "wiki-qwen3guard-long-text",
+    "wiki-roberta-training-handbook",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-multimodal-content-audit",
+    "wiki-attention-variants"
+  ],
+  "order": 375
+}
+---
+<h2>概述</h2>
+<p>本页保留历年模型清单，并在 2026 年 11 月核对了五张 Qwen 模型卡。历史报价、星级和通用跑分仅供理解当时选型；业务效果需据本地评测记录判断。</p>
+<blockquote>
+<p>⚠️ <strong>审核选型建议</strong>：优先考虑中文能力、长文本支持、开源协议、以及是否支持本地部署（量化后能在 M4 Mac 上跑）。</p>
+</blockquote>
+<blockquote>
+<p><strong>2026-11-30 模型卡核对</strong>　Qwen3.5-4B、9B 和 Qwen3.8-27B 均有官方权重。候选模型按单个仓库记录；未来小尺寸产品规划仍待官方发布。Qwen3Guard 的 Gen 与 Stream 需按各自接口测试。</p>
+</blockquote>
+<hr/>
+<h2>一、2026 年 5-9 月最新模型（本轮新增）</h2>
+<blockquote>
+<p>下表保留 9 月选型笔记。其价格、排名和性能数据缺少同条件复测，仅作历史线索。近三个月已归档的进展见 <a href="#/wiki-ai-landscape-2026-h2">ai-landscape-2026-h2</a>。</p>
+</blockquote>
+<h3>开源/开放权重</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">机构</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">发布</th>
+<th style="text-align:left">审核适用性</th>
+<th style="text-align:left">关键特性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Qwen3.8-2.4T-A95B</strong></td>
+<td style="text-align:left">阿里</td>
+<td style="text-align:left">2.4T (激活 95B)</td>
+<td style="text-align:left">2026.08</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">首次 Max 级开源，FP8 双版本</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen3.8-27B</strong></td>
+<td style="text-align:left">阿里</td>
+<td style="text-align:left">27B</td>
+<td style="text-align:left">2026.08</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">27B 图文模型</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen3.5 全系</strong></td>
+<td style="text-align:left">阿里</td>
+<td style="text-align:left">0.8B~397B-A17B</td>
+<td style="text-align:left">2026.02</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐ <strong>端侧首选</strong></td>
+<td style="text-align:left">已核对 4B 和 9B 模型卡</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DeepSeek-V4-Pro</strong></td>
+<td style="text-align:left">DeepSeek</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2026.04</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">MIT，SWE-bench 80.6%，1M 上下文，纯文本</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DeepSeek-V4.1-Flash</strong></td>
+<td style="text-align:left">DeepSeek</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2026.09</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">9 月笔记记录输入价 $0.3/Mtok，当前报价待核</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Gemma 4</strong></td>
+<td style="text-align:left">Google</td>
+<td style="text-align:left">E2B~31B</td>
+<td style="text-align:left">2026.04</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left"><strong>Apache 2.0</strong>（Gemma 首次），31B dense + 26B-A3.8B MoE，256K 上下文，端侧 E2B &lt;1.5GB</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MiniCPM5-2B</strong></td>
+<td style="text-align:left">面壁</td>
+<td style="text-align:left">2B</td>
+<td style="text-align:left">2026.09</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">端侧中文新选择</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Kimi K3</strong></td>
+<td style="text-align:left">月之暗面</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2026.07</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">多模态，MoE</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Mistral Large 3</strong></td>
+<td style="text-align:left">Mistral</td>
+<td style="text-align:left">675B-A41B</td>
+<td style="text-align:left">2025.12</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">Apache 2.0 旗舰，256K，多语言</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>GLM-5.3 / 5.3-Flash</strong></td>
+<td style="text-align:left">智谱</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2026.08</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">国产全栈，安全对齐好</td>
+</tr>
+</tbody>
+</table>
+<h3>闭源旗舰（API）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">机构</th>
+<th style="text-align:left">发布</th>
+<th style="text-align:left">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>GPT-6 Astra</strong></td>
+<td style="text-align:left">OpenAI</td>
+<td style="text-align:left">版本见发布说明</td>
+<td style="text-align:left"><a href="https://openai.com/index/safety-overview-gpt-6-astra/" rel="noopener noreferrer" target="_blank">公开材料</a> 只支持其明示的评测范围</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Claude Opus 5 / Sonnet 5</strong></td>
+<td style="text-align:left">Anthropic</td>
+<td style="text-align:left">2026.07 / 06</td>
+<td style="text-align:left">Opus 5 为通用+编码旗舰</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Claude Fable 5.1 / Mythos 5.1</strong></td>
+<td style="text-align:left">Anthropic</td>
+<td style="text-align:left">2026.09</td>
+<td style="text-align:left">研究/通用变体</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Gemini 3.7 / 3.8 Flash (+Cyber/Live)</strong></td>
+<td style="text-align:left">Google</td>
+<td style="text-align:left">2026.08~09</td>
+<td style="text-align:left">Cyber 为网络安全专版</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Grok 4.5 / 4.6</strong></td>
+<td style="text-align:left">xAI</td>
+<td style="text-align:left">2026.07~08</td>
+<td style="text-align:left">500K 上下文（4.5）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Muse Spark 1.3 / Glimmer</strong></td>
+<td style="text-align:left">Meta</td>
+<td style="text-align:left">2026.09 / 08</td>
+<td style="text-align:left">Glimmer 主打本地化</td>
+</tr>
+</tbody>
+</table>
+<h3>小型模型的本地回放</h3>
+<p>先确认具体型号、量化文件和运行时是否兼容，再在目标硬件上记录显存或统一内存峰值、每章延迟和输出截断率。若要比较不同精度，保持输入、输出预算及采样配置一致，将格式解析失败与类别判错分别统计。官方模型卡入口见页末来源。</p>
+<hr/>
+<h2>二、2025 年重要模型</h2>
+<h3>顶级梯队</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">机构</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">发布</th>
+<th style="text-align:left">审核适用性</th>
+<th style="text-align:left">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>DeepSeek-V3.2-Speciale</strong></td>
+<td style="text-align:left">DeepSeek</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2025.12</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">GRPO 训练，推理强</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DeepSeek-R1</strong></td>
+<td style="text-align:left">DeepSeek</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2025.01</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">推理能力突破</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LLaMA 4</strong></td>
+<td style="text-align:left">Meta AI</td>
+<td style="text-align:left">17B Maverick</td>
+<td style="text-align:left">2025.04</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">多模态原生</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen3</strong></td>
+<td style="text-align:left">阿里</td>
+<td style="text-align:left">235B-A22B MoE</td>
+<td style="text-align:left">2025.05</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">你当前在用的系列</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Kimi K2</strong></td>
+<td style="text-align:left">月之暗面</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2025.07</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">MoE 架构</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Grok 2</strong></td>
+<td style="text-align:left">xAI</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2025.08</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">开源版可用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>GLM-4.6</strong></td>
+<td style="text-align:left">智谱</td>
+<td style="text-align:left">MoE</td>
+<td style="text-align:left">2025.10</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">国产安全对齐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>GLM-4.5</strong></td>
+<td style="text-align:left">智谱</td>
+<td style="text-align:left">MoE</td>
+<td style="text-align:left">2025.08</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">同上</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ERNIE-4.5</strong></td>
+<td style="text-align:left">百度</td>
+<td style="text-align:left">21B-A3B MoE</td>
+<td style="text-align:left">2025.06</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">中文能力强</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MiniCPM4</strong></td>
+<td style="text-align:left">面壁</td>
+<td style="text-align:left">8B</td>
+<td style="text-align:left">2025.06</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">端侧多模态</td>
+</tr>
+</tbody>
+</table>
+<h3>中坚力量</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">机构</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">发布</th>
+<th style="text-align:left">审核适用性</th>
+<th style="text-align:left">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Phi-4</strong></td>
+<td style="text-align:left">Microsoft</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2024.12</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">小模型标杆</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DeepSeek-V3</strong></td>
+<td style="text-align:left">DeepSeek</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2024.12</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">MoE + MLA</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen2.5</strong></td>
+<td style="text-align:left">阿里</td>
+<td style="text-align:left">72B</td>
+<td style="text-align:left">2024.12</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">成熟稳定</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LLaMA 3</strong></td>
+<td style="text-align:left">Meta AI</td>
+<td style="text-align:left">70B</td>
+<td style="text-align:left">2024.07</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">国际基准</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Mistral 7B</strong></td>
+<td style="text-align:left">Mistral</td>
+<td style="text-align:left">7B</td>
+<td style="text-align:left">2023.10</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">高效小模型</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Gemma 2</strong></td>
+<td style="text-align:left">Google</td>
+<td style="text-align:left">27B</td>
+<td style="text-align:left">2024.08</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">开放权重</td>
+</tr>
+</tbody>
+</table>
+<h3>国产模型完整列表</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">机构</th>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">发布</th>
+<th style="text-align:left">特色</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Hunyuan-A13B</strong></td>
+<td style="text-align:left">腾讯</td>
+<td style="text-align:left">13B</td>
+<td style="text-align:left">2025.07</td>
+<td style="text-align:left">腾讯混元</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Ling-1T</strong></td>
+<td style="text-align:left">蚂蚁</td>
+<td style="text-align:left">MoE</td>
+<td style="text-align:left">2025.10</td>
+<td style="text-align:left">金融领域</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Seed-OSS</strong></td>
+<td style="text-align:left">字节</td>
+<td style="text-align:left">36B</td>
+<td style="text-align:left">2025.08</td>
+<td style="text-align:left">字节 Seed 系列</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Klear</strong></td>
+<td style="text-align:left">快手</td>
+<td style="text-align:left">46B-A2.5B</td>
+<td style="text-align:left">2025.09</td>
+<td style="text-align:left">视频理解</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LongCat-Flash</strong></td>
+<td style="text-align:left">美团</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">2025.09</td>
+<td style="text-align:left">超长文本</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>360Zhinao</strong></td>
+<td style="text-align:left">360</td>
+<td style="text-align:left">7B</td>
+<td style="text-align:left">2024.05</td>
+<td style="text-align:left">搜索增强</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ChatGLM3</strong></td>
+<td style="text-align:left">智谱</td>
+<td style="text-align:left">6B</td>
+<td style="text-align:left">2024.01</td>
+<td style="text-align:left">对话优化</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Yi 34B</strong></td>
+<td style="text-align:left">零一万物</td>
+<td style="text-align:left">34B</td>
+<td style="text-align:left">2024.03</td>
+<td style="text-align:left">双语能力</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>InternLM 2</strong></td>
+<td style="text-align:left">上海 AI Lab</td>
+<td style="text-align:left">20B</td>
+<td style="text-align:left">2024.03</td>
+<td style="text-align:left">数学推理</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Baichuan 2</strong></td>
+<td style="text-align:left">百川</td>
+<td style="text-align:left">13B</td>
+<td style="text-align:left">2023.09</td>
+<td style="text-align:left">工业应用</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>三、VLM（视觉语言模型）索引</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">机构</th>
+<th style="text-align:left">发布</th>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Qwen3-VL</strong></td>
+<td style="text-align:left">阿里</td>
+<td style="text-align:left">2025.09</td>
+<td style="text-align:left">30B-A3B</td>
+<td style="text-align:left">图片审核（未来方向）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>InternVL3.5</strong></td>
+<td style="text-align:left">上海 AI Lab</td>
+<td style="text-align:left">2025.08</td>
+<td style="text-align:left">241B-A28B</td>
+<td style="text-align:left">多图理解</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MiniCPM-V 4.5</strong></td>
+<td style="text-align:left">面壁</td>
+<td style="text-align:left">2025.08</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">端侧部署</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>GLM-4.5V</strong></td>
+<td style="text-align:left">智谱</td>
+<td style="text-align:left">2025.07</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">图文理解</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DeepSeek-VL2</strong></td>
+<td style="text-align:left">DeepSeek</td>
+<td style="text-align:left">2024.12</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">OCR + 理解</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen2.5-VL</strong></td>
+<td style="text-align:left">阿里</td>
+<td style="text-align:left">2025.02</td>
+<td style="text-align:left">72B</td>
+<td style="text-align:left">成熟稳定</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Phi-4-Multimodal</strong></td>
+<td style="text-align:left">Microsoft</td>
+<td style="text-align:left">2025.03</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">轻量多模态</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LLaVA</strong></td>
+<td style="text-align:left">UW-Madison</td>
+<td style="text-align:left">2023.07</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">学术基准</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen-VL</strong></td>
+<td style="text-align:left">阿里</td>
+<td style="text-align:left">2023.08</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">初代 VL</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>💡 <strong>VLM 与审核的关系</strong>：当前你的审核系统主要处理文本，但如果需要审核用户上传的图片（如封面、插图），VLM 就是必需的。Qwen3-VL 是目前最推荐的国产选择。</p>
+</blockquote>
+<hr/>
+<h2>四、审核选型决策树</h2>
+<pre><code>你需要选择一个模型用于:
+  
+├─ 文本审核（当前需求）
+│  ├─ 本地部署 (M4 Mac 16GB)?
+│  │  └─ YES → Qwen3.5 小尺寸 Q4（用目标设备实测）
+│  │         或 Qwen3Guard-4B（审核专项）
+│  │         备选: Gemma-4-E4B-Q4（Apache 2.0 端侧）, MiniCPM5-2B
+│  │
+│  └─ GPU服务器?
+│     ├─ &lt;24 GiB → 优先验证小尺寸模型。27B FP8 若全量驻留，仅权重估算约 25.1 GiB。
+│     ├─ 24–80 GiB → 按设备重算常驻参数、缓存与训练状态，记录卸载、分片或再量化条件。
+│     └─ &gt;80GB → Qwen3.5-397B-A17B（A17B 活跃）/ Qwen3.8-2.4T-A95B
+│
+├─ 长文本审核 (&gt;10k tokens/章)
+│  └─ 推荐: Qwen3.5 (262K~1M) / DeepSeek-V4 (1M) / Qwen3.8 (1M hosted)
+│
+├─ 图片/视频内容审核（未来）
+│  └─ 推荐: Qwen3.5 全系原生多模态 / Qwen3.8-Omni-Flash / Gemma 4
+│
+└─ 想尝试前沿技术
+   └─ DeepSeek-V4.1-Flash（性价比）/ Qwen3.8-Flash-Next（Qwen4 架构预览）
+</code></pre>
+<hr/>
+<h2>五、模型格式与获取方式</h2>
+<p>每个模型通常提供三种资源：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">资源</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">获取</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">📕 <strong>Paper</strong></td>
+<td style="text-align:left">技术报告/论文 PDF</td>
+<td style="text-align:left">arxiv.org</td>
+</tr>
+<tr>
+<td style="text-align:left">📁 <strong>Code</strong></td>
+<td style="text-align:left">推理/微调代码</td>
+<td style="text-align:left">HuggingFace Transformers</td>
+</tr>
+<tr>
+<td style="text-align:left">⚙️ <strong>Config &amp; Models</strong></td>
+<td style="text-align:left">预训练权重 + 配置</td>
+<td style="text-align:left">HuggingFace Hub</td>
+</tr>
+</tbody>
+</table>
+<p>示例（Qwen3）：</p>
+<ul>
+<li>Paper: <code>arxiv.org/pdf/2505.09388</code></li>
+<li>Code: <code>transformers/models/qwen3_moe</code></li>
+<li>Model: <code>huggingface.co/Qwen/Qwen3-235B-A22B-Thinking-2507</code></li>
+</ul>
+<hr/>
+<h2>六、知识库中的模型使用</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">知识库页面</th>
+<th style="text-align:left">使用的模型</th>
+<th style="text-align:left">用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><a href="#/wiki-roberta-short-text">roberta-short-text</a></td>
+<td style="text-align:left">RoBERTa-110M</td>
+<td style="text-align:left">短文本分类（&lt;10ms）</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="#/wiki-qwen3guard-long-text">qwen3guard-long-text</a></td>
+<td style="text-align:left">Qwen3Guard-4B</td>
+<td style="text-align:left">长文本审核（2-5s）</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a></td>
+<td style="text-align:left">RoBERTa-Large</td>
+<td style="text-align:left">从零训练审核分类器</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a></td>
+<td style="text-align:left">Qwen3Guard-4B</td>
+<td style="text-align:left">LoRA 微调审核大模型</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="#/wiki-three-model-cascade">three-model-cascade</a></td>
+<td style="text-align:left">RoBERTa → Qwen3Guard → Qwen3-8B</td>
+<td style="text-align:left">三模型级联架构</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>审核选型优先看中文能力、长文本支持和本地部署能力</strong> — 不要盲目追求通用基准分数</li>
+<li>端侧候选可从 Qwen3.5-4B 和 9B 起步，按设备内存、任务召回和响应延迟筛选。</li>
+<li>在同一批审核样本上分开测误报与漏报，再比较吞吐、许可证和策略适配成本。</li>
+<li>固定输出预算比较量化前后的截断率，并单列解析失败。</li>
+<li>按实际部署方式核对许可证、审计和数据处理要求。</li>
+<li>升级前固定策略、模型版本和回归集，保留回滚条件。</li>
+</ol>
+<h2>来源</h2>
+<ul>
+
+<li><p>（2026-04 基线）</p>
+</li>
+<li><p>2026-09-20 刷新信源：qwen.ai 官方博客 / huggingface.co/Qwen / capitalandcompute.net 模型发布日历 / orcarouter.ai 开源横评 / hivebook.wiki Qwen 条目（2026-09-02 复核）</p>
+</li>
+<li><p>更新频率：仓库持续更新 + 本知识库季度复核（下次建议 2026-12）</p>
+</li>
+</ul>
+<h2>相关页面</h2>
+<ul>
+<li><a href="#/wiki-multimodal-content-audit">multimodal-content-audit</a></li>
+<li><a href="#/wiki-attention-variants">attention-variants</a></li>
+</ul>

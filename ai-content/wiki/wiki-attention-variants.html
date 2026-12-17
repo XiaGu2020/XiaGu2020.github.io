@@ -1,0 +1,286 @@
+{
+  "id": "wiki-attention-variants",
+  "kind": "wiki",
+  "title": "注意力效率优化（GQA/MQA/MLA）",
+  "group": "03 模型原理",
+  "slug": "attention-variants",
+  "desc": "MHA→GQA→MQA→MLA 四种变体对比，KV-Cache 优化",
+  "tags": "注意力 GQA MQA MLA MHA KV-Cache 效率优化",
+  "links": [
+    "wiki-attention-mechanism",
+    "b3-42",
+    "wiki-transformer-architecture",
+    "wiki-precision-and-quantization"
+  ],
+  "order": 294
+}
+---
+<h2>概述</h2>
+<p>标准的多头注意力（MHA）在推理时需要缓存每一层每个头的 K/V 向量，<strong>KV-Cache 是大模型推理的最大显存瓶颈</strong>。GQA/MQA/MLA 通过减少 KV 头数或压缩 KV 维度来解决这个问题。理解这些变体能帮助你明白"为什么 Qwen3 能处理 128K 长文本"以及"为什么 DeepSeek 推理那么快"。</p>
+<blockquote>
+<p>📖 内容参考 <a href="https://github.com/changyeyu/LLM-RL-Visualized" rel="noopener noreferrer" target="_blank">LLM-RL-Visualized</a> Part 10。</p>
+</blockquote>
+<hr/>
+<h2>为什么需要优化注意力</h2>
+<h3>KV-Cache 的显存压力</h3>
+<pre><code>标准推理过程（自回归生成）：
+
+生成第 1 个 token: 计算 Q₁K₁V₁
+生成第 2 个 token: 计算 Q₂[K₁K₂][V₁V₂]  ← K₁V₁ 重复了！
+生成第 3 个 token: 计算 Q₃[K₁K₂K₃][V₁V₂V₃]  ← K₁V₁K₂V₂ 重复了！
+...
+生成第 N 个 token: 需要全部 N-1 个 KV 对
+
+解决：缓存已计算的 KV → KV-Cache
+  → 每生成一个 token 只需计算新的 K/V，历史 KV 直接从缓存读
+
+单序列未量化的完整缓存字节数 = 2 × 层数 × KV 头数 × 每头维度 × 已存位置数 × 每个数的字节数
+</code></pre>
+<h3>KV-Cache 大小计算</h3>
+<table>
+<thead>
+<tr>
+<th>配置</th>
+<th style="text-align:right">层</th>
+<th style="text-align:right">KV 头</th>
+<th style="text-align:right">头维</th>
+<th style="text-align:right">1024 个位置</th>
+<th style="text-align:right">32768 个位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3-4B</td>
+<td style="text-align:right">36</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">128</td>
+<td style="text-align:right">144 MiB</td>
+<td style="text-align:right">4.5 GiB</td>
+</tr>
+<tr>
+<td>Qwen3-8B</td>
+<td style="text-align:right">36</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">128</td>
+<td style="text-align:right">144 MiB</td>
+<td style="text-align:right">4.5 GiB</td>
+</tr>
+<tr>
+<td>教学 MHA</td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">128</td>
+<td style="text-align:right">512 MiB</td>
+<td style="text-align:right">16 GiB</td>
+</tr>
+<tr>
+<td>同维度改 GQA</td>
+<td style="text-align:right">32</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">128</td>
+<td style="text-align:right">128 MiB</td>
+<td style="text-align:right">4 GiB</td>
+</tr>
+</tbody>
+</table>
+<p>按批量 1、FP16、无分页浪费、完整保留各层 KV 估算。第一行用 2×36×8×128×1024×2 ÷ 2²⁰ = 144 MiB。两个模型即使权重规模不同也可以有相同的 KV 形状。权重、临时张量、并发和分配器另算。<a href="https://huggingface.co/Qwen/Qwen3-4B/blob/main/config.json" rel="noopener noreferrer" target="_blank">原配置 4B</a> · <a href="https://huggingface.co/Qwen/Qwen3-8B/blob/main/config.json" rel="noopener noreferrer" target="_blank">8B</a> · <a href="#/b3-42">手算第 42 讲</a></p>
+<hr/>
+<h2>四种注意力变体</h2>
+<h3>MHA（Multi-Head Attention — 标准多头注意力）</h3>
+<pre><code>原始 Transformer 的注意力方式：
+
+每个头独立拥有 Q、K、V 三组投影：
+
+  Head 1: Q₁ K₁ V₁
+  Head 2: Q₂ K₂ V₂
+  Head 3: Q₃ K₃ V₃
+  ...
+  Head h: Qₕ Kₕ Vₕ
+
+KV-Cache: h 组 (K, V)
+参数量: 最多
+表达力: 最强
+
+代表模型: GPT-2, BERT, RoBERTa
+
+问题: KV-Cache 随头数线性增长 → 长文本推理显存爆炸
+</code></pre>
+<h3>MQA（Multi-Query Attention — 多查询注意力）</h3>
+<pre><code>所有 Q 头共享同一组 K 和 V：
+
+  Head 1: Q₁ ─┐
+  Head 2: Q₂ ─┤── 共享 K₁ V₁
+  Head 3: Q₃ ─┤
+  ...         │
+  Head h: Qₕ ─┘
+
+KV-Cache: 只有 1 组 (K, V) → 减少 h 倍！
+参数量: 最少
+表达力: 最弱（信息瓶颈）
+
+代表模型: PaLM, Falcon
+
+优势: KV-Cache 极小，推理极快
+劣势: 表达力损失明显，训练效果下降 2-5%
+</code></pre>
+<h3>GQA（Grouped-Query Attention — 分组查询注意力）</h3>
+<pre><code>MHA 和 MQA 的折中方案：将 Q 头分成 g 组，每组共享一组 KV：
+
+  Head 1 ─┐                     Head 5 ─┐
+  Head 2 ─┤── 共享 K₁ V₁       Head 6 ─┤── 共享 K₂ V₂
+  Head 3 ─┤                     Head 7 ─┤
+  Head 4 ─┘                     Head 8 ─┘
+
+  g=2 组，每组 4 个 Q 头共享 1 组 KV
+  
+与 h 个 Q 头的 MHA 比，KV 占用为 g/h，h=8 且 g=2 时占四分之一。
+参数量: 中等
+质量差异需在同一任务上测量。
+
+代表模型: LLaMA 2/3, Qwen3, Mistral
+
+为什么 GQA 成为主流?
+  ✅ KV-Cache 减少 4-8 倍
+  ✅ 推理速度提升 2-3 倍
+  ✅ 表达力损失 &lt;1%（实验验证）
+  ✅ 长文本支持更好
+</code></pre>
+<h3>MLA（Multi-head Latent Attention — DeepSeek 独创）</h3>
+<pre><code>DeepSeek 的创新：不减少 KV 头数，而是压缩 KV 维度
+
+标准: K shape = (seq_len, num_heads, head_dim)
+MLA:  K shape = (seq_len, 1, compressed_dim)  + 升维矩阵
+
+  完整 KV → 低秩压缩 → 缓存压缩版 → 推理时升维还原
+  
+  类比：JPEG 压缩图片
+    原图 10MB → 压缩 1MB → 显示时解压 → 视觉几乎无损
+    KV 10MB → 压缩 1MB → 推理时解压 → 注意力几乎无损
+
+KV-Cache: 压缩到原来的 5-10%
+参数量: 中等（多了压缩/解压矩阵）
+表达力: 接近 MHA
+
+代表模型: DeepSeek-V2, DeepSeek-V3, DeepSeek-R1
+
+为什么 MLA 这么强?
+  ✅ KV-Cache 减少 93%（比 GQA 还省）
+  保留查询头数量不代表表达能力和效果完全相同。
+  ❌ 实现复杂度高，目前仅 DeepSeek 使用
+</code></pre>
+<hr/>
+<h2>四种方案对比</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">MHA</th>
+<th style="text-align:left">MQA</th>
+<th style="text-align:left">GQA</th>
+<th style="text-align:left">MLA</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>KV 头数</strong></td>
+<td style="text-align:left">h（全部）</td>
+<td style="text-align:left">1（最少）</td>
+<td style="text-align:left">g（分组）</td>
+<td style="text-align:left">h（全部，但压缩）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>KV-Cache 大小</strong></td>
+<td style="text-align:left">1</td>
+<td style="text-align:left">1/h</td>
+<td style="text-align:left">g/h</td>
+<td style="text-align:left">由压缩和位置维度决定</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>表达力</strong></td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐⭐½</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>实际速度</strong></td>
+<td style="text-align:left">基线</td>
+<td style="text-align:left">依硬件和带宽</td>
+<td style="text-align:left">依内核与负载</td>
+<td style="text-align:left">依解压和投影实现</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>实现复杂度</strong></td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">高</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>代表模型</strong></td>
+<td style="text-align:left">GPT-2, BERT</td>
+<td style="text-align:left">PaLM</td>
+<td style="text-align:left"><strong>Qwen3, LLaMA</strong></td>
+<td style="text-align:left"><strong>DeepSeek</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>2026 年主流度</strong></td>
+<td style="text-align:left">仅小模型</td>
+<td style="text-align:left">较少</td>
+<td style="text-align:left"><strong>最主流</strong></td>
+<td style="text-align:left">DeepSeek 专属</td>
+</tr>
+</tbody>
+</table>
+<h3>审核系统中的注意力选择</h3>
+<pre><code>你用的模型：
+  RoBERTa-110M  → MHA（小模型用 MHA 足够）
+  Qwen3-4B/8B   → GQA（Qwen3 系列标配）
+  DeepSeek-V3   → MLA（如果选 DeepSeek 作为备选）
+
+选择建议：
+  不需要你手动选择 → 模型架构已经内置了
+  但理解这些概念帮助你：
+  1. 理解为什么 Qwen3 能处理 128K 长文本 → GQA 省了 KV-Cache
+  2. 评估不同模型的推理成本 → MLA 的 DeepSeek 推理最便宜
+  3. 判断长文本审核的可行性 → KV-Cache 大小直接影响最大序列长度
+</code></pre>
+<hr/>
+<h2>Flash Attention — 计算层面的优化</h2>
+<pre><code>上面讨论的是"减少 KV 数量"，Flash Attention 是"加速计算过程"：
+
+标准 Attention:
+  1. 计算 QK^T → 大矩阵（存入 HBM 显存）
+  2. Softmax → 读回 + 写回 HBM
+  3. 乘以 V → 读回 + 写回 HBM
+  → 3 次 HBM 读写，带宽瓶颈
+
+Flash Attention:
+  1. 将 Q/K/V 分块加载到 SRAM（片上高速缓存）
+  2. 分块更新每行的最大值、归一化分母与加权和
+  3. 避免在外存完整物化分数矩阵。块仍可能多次读取，实际速度需要在同一输入、精度、硬件条件下实测。
+  实践中先确认执行后端，再看峰值显存和吞吐。
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>GQA 是 2026 年的主流方案</strong> — Qwen3/LLaMA/Mistral 都在用，平衡了速度和效果</li>
+<li><strong>MLA 是 DeepSeek 的独有创新</strong> — KV-Cache 压缩 93%，推理成本业界最低</li>
+<li><strong>理解 KV-Cache 帮你判断长文本可行性</strong> — 128K 文本的 KV-Cache 可能就占好几 GB</li>
+<li><strong>你不需要选择注意力变体</strong> — 模型已经内置，但理解原理帮你做模型选型决策</li>
+<li><strong>Flash Attention 是免费午餐</strong> — PyTorch 2.0+ 自动启用</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-attention-mechanism">attention-mechanism</a> — 注意力机制基础（Self-Attention/Multi-Head/Cross-Attention）</li>
+<li><a href="#/wiki-transformer-architecture">transformer-architecture</a> — Transformer 整体架构</li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> — KV-Cache 的精度选择影响显存占用</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>来源：<code>raw/LLM-RL-Visualized</code> Part 10（MHA/GQA/MQA/MLA）</p>
+</li>
+<li><p>参考论文：GQA (Google 2023)、DeepSeek-V2 Technical Report (MLA)</p>
+</li>
+</ul>

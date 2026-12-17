@@ -1,0 +1,225 @@
+{
+  "id": "wiki-context-compression",
+  "kind": "wiki",
+  "title": "上下文压缩三层防线",
+  "group": "B Claude Code 工程案例",
+  "slug": "context-compression",
+  "desc": "Micro/Auto/Reactive Compact",
+  "tags": "性能 上下文管理 大模型 Claude-Code",
+  "links": [
+    "wiki-asyncgenerator-pipeline",
+    "wiki-deferred-decision",
+    "wiki-fault-taxonomy"
+  ],
+  "order": 435
+}
+---
+<h2>概述</h2>
+<p>Claude Code 的上下文管理采用三层递进的压缩策略，从微观的逐条清理到紧急的 API 拒绝后回退，确保长对话始终可控。压缩后有完善的恢复机制，保证关键信息不丢失。</p>
+<p>对 LLM 应用开发者来说，上下文窗口是最稀缺的资源——它决定了模型能"看到"多少信息，直接影响输出质量。上下文管理的本质是一个<strong>资源调度问题</strong>：如何在有限的 token 预算内，保留最有价值的信息、丢弃冗余信息。</p>
+<h3>四种核心压缩策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">信息保留度</th>
+<th style="text-align:left">计算成本</th>
+<th style="text-align:left">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>截断</strong></td>
+<td style="text-align:left">按位置/长度直接丢弃</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">零</td>
+<td style="text-align:left">紧急降级、超长输入</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>摘要</strong></td>
+<td style="text-align:left">LLM 生成总结替换原文</td>
+<td style="text-align:left">中高</td>
+<td style="text-align:left">高（需 LLM 调用）</td>
+<td style="text-align:left">长对话历史压缩</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>优先级</strong></td>
+<td style="text-align:left">按重要性排序，低优先级先丢弃</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">工具结果、文件内容</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>分层</strong></td>
+<td style="text-align:left">不同类型信息用不同策略</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">综合场景</td>
+</tr>
+</tbody>
+</table>
+<p>Claude Code 的三层防线正是这四种策略的组合应用：MicroCompact 用优先级策略（只删除可压缩的旧工具结果），AutoCompact 用摘要策略（LLM 总结替换），ReactiveCompact 是紧急截断+摘要的组合。</p>
+<h2>三层防线</h2>
+<pre><code>┌─────────────────────────────────────────┐
+│ MicroCompact (每轮)                      │ ← 不调用 LLM，删除冗余 tool_result
+├─────────────────────────────────────────┤
+│ AutoCompact (token &gt; threshold)          │ ← LLM 总结替换早期消息
+│   压缩阈值 = 有效上下文窗口 - 13K        │
+│   断路器: 连续失败 3 次后永久关闭          │
+├─────────────────────────────────────────┤
+│ ReactiveCompact (API 返回 prompt-too-long)│ ← 紧急回退压缩
+└─────────────────────────────────────────┘
+</code></pre>
+<h3>MicroCompact — 零 LLM 调用的精巧节省</h3>
+<p>只删除旧的可压缩工具结果（FileRead/Bash/Grep/Glob/WebSearch/WebFetch/FileEdit/FileWrite），图片统一按 2000 token 估算，整体估算乘 4/3 保守系数。</p>
+<h3>AutoCompact — analysis-then-summary</h3>
+<p>要求 LLM 先生成 <code>&lt;analysis&gt;</code> 草稿再生成 <code>&lt;summary&gt;</code>，然后 <code>formatCompactSummary()</code> 剥离 analysis。额外 30% output token 成本换来更高质量摘要——如果摘要差导致后续需 re-read 文件，消耗的 input token 远超 30%。</p>
+<p><strong>analysis-then-summary 的设计哲理</strong>：这是一个"先思考再输出"的模式。LLM 在 analysis 阶段识别哪些信息是关键的，然后在 summary 阶段精炼输出。最终只保留 summary，analysis 被丢弃。这与人类阅读长文档时"先标记重点再写笔记"的过程一致。</p>
+<h3>压缩后恢复机制</h3>
+<ul>
+<li>保留最近 5 个文件（每个 ≤5K tokens，总预算 50K tokens）</li>
+<li>注入运行中/已完成的后台代理状态</li>
+<li>保留当前计划文件</li>
+<li>保留已调用的技能（总预算 25K tokens）</li>
+<li>重新公告完整的工具列表、代理列表和 MCP 指令</li>
+</ul>
+<h2>Token 预算管理</h2>
+<p>上下文管理的核心是 token 预算的精细分配。Claude Code 的预算管理体现了几个关键设计决策：</p>
+<h3>预算分配策略</h3>
+<pre><code>总上下文窗口（如 200K tokens）
+    │
+    ├── System Prompt 预留        ~10K tokens（固定）
+    ├── 工具列表 + MCP 指令       ~15K tokens（按需）
+    ├── 压缩后恢复信息预留        ~75K tokens
+    │     ├── 最近文件缓存        50K tokens
+    │     ├── 技能上下文          25K tokens
+    │     └── 代理状态            按需
+    ├── AutoCompact 阈值          有效窗口 - 13K tokens
+    └── 可用对话空间              剩余 tokens
+</code></pre>
+<h3>预算管理的三个原则</h3>
+<ol>
+<li><strong>保守估算</strong>——图片统一按 2000 token 估算，整体乘 4/3 保守系数。宁可提前压缩，不可让 API 拒绝</li>
+<li><strong>优先级分层</strong>——不是所有信息同等重要。最近编辑的文件 &gt; 早期文件，当前计划 &gt; 历史对话</li>
+<li><strong>预算上限硬约束</strong>——每个类别有独立上限（文件缓存 50K、技能 25K），防止单一类别占用过多空间</li>
+</ol>
+<h3>Java 中的类比：JVM 内存管理</h3>
+<p>Token 预算管理与 JVM 的内存分代管理有深层相似性：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">JVM 内存管理</th>
+<th style="text-align:left">Token 预算管理</th>
+<th style="text-align:left">共同原理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Young Gen（新生代）</td>
+<td style="text-align:left">最近对话</td>
+<td style="text-align:left">高频访问，优先保留</td>
+</tr>
+<tr>
+<td style="text-align:left">Old Gen（老年代）</td>
+<td style="text-align:left">早期对话摘要</td>
+<td style="text-align:left">低频访问，压缩存储</td>
+</tr>
+<tr>
+<td style="text-align:left">Minor GC</td>
+<td style="text-align:left">MicroCompact</td>
+<td style="text-align:left">频繁、轻量、不暂停</td>
+</tr>
+<tr>
+<td style="text-align:left">Major GC</td>
+<td style="text-align:left">AutoCompact</td>
+<td style="text-align:left">较少、重量级、需要 LLM 调用</td>
+</tr>
+<tr>
+<td style="text-align:left">Full GC</td>
+<td style="text-align:left">ReactiveCompact</td>
+<td style="text-align:left">紧急、全量、API 拒绝后触发</td>
+</tr>
+<tr>
+<td style="text-align:left">-Xmx 上限</td>
+<td style="text-align:left">上下文窗口大小</td>
+<td style="text-align:left">硬约束，超出则报错</td>
+</tr>
+</tbody>
+</table>
+<h2>在审核长文本处理中的应用</h2>
+<p>内容审核系统经常需要处理超长文本（长篇文章、视频字幕、评论串），而 LLM 审核模型的上下文窗口有限。Claude Code 的上下文压缩策略对此有直接指导意义。</p>
+<h3>长文本审核的分段策略</h3>
+<pre><code>超长文本（如 50K tokens 的文章）
+    │
+    ▼
+Step 1: 预检分流
+    ├── 短文本（&lt; 4K tokens）→ 直接审核
+    ├── 中等文本（4K-32K）→ 单次审核 + 摘要
+    └── 超长文本（&gt; 32K）→ 分段审核管线
+    │
+    ▼
+Step 2: 智能分段（非简单截断）
+    ├── 按段落/章节边界切分
+    ├── 段间保留重叠上下文（避免边界处漏审）
+    └── 每段附加全文摘要作为上下文
+    │
+    ▼
+Step 3: 分段审核结果聚合
+    ├── 任一段违规 → 整文标记
+    ├── 多段低置信度 → 综合判断
+    └── 全部通过 → 整文通过
+</code></pre>
+<h3>审核上下文的优先级压缩</h3>
+<p>借鉴 Claude Code 的 MicroCompact 策略，审核系统可以对输入上下文做优先级压缩：</p>
+<pre><code class="language-java">public class ModerationContextCompressor {
+
+    // 按优先级分层保留审核上下文
+    public CompressedContext compress(ModerationContext ctx, int tokenBudget) {
+        var builder = CompressedContext.builder(tokenBudget);
+
+        // P0: 待审核内容本身（必须保留）
+        builder.mustRetain(ctx.getContent());
+
+        // P1: 审核标准和策略（几乎必须）
+        builder.highPriority(ctx.getPolicyRules());
+
+        // P2: 用户历史违规记录（重要参考）
+        builder.mediumPriority(ctx.getUserHistory());
+
+        // P3: 同类内容的审核先例（有则更好）
+        builder.lowPriority(ctx.getSimilarCaseExamples());
+
+        // P4: 全局统计信息（可压缩为摘要）
+        builder.optional(ctx.getGlobalStats());
+
+        return builder.build(); // 按预算自动裁剪低优先级内容
+    }
+}
+</code></pre>
+<h3>审核场景中的 analysis-then-summary 应用</h3>
+<p>Claude Code 的 AutoCompact 采用"先分析再摘要"的两步法，这在审核场景中同样有价值：</p>
+<pre><code>审核 prompt 设计：
+  Step 1 (&lt;analysis&gt;): 逐段分析内容，标注可能违规的段落和原因
+  Step 2 (&lt;judgment&gt;): 基于分析结果，给出最终审核结论
+
+优势：
+  - 减少直觉性误判（强制模型"先看证据再下结论"）
+  - analysis 部分可用于人工复审的参考
+  - 最终只保留 judgment 部分进入结果库（节省存储）
+</code></pre>
+<h2>关键要点</h2>
+<ul>
+<li>压缩不是丢弃，而是<strong>有选择的保留</strong></li>
+<li>AutoCompact 断路器永不恢复——结构性故障重试只是浪费（见 <a href="#/wiki-fault-taxonomy">fault-taxonomy</a>）</li>
+<li>XML 标签让输出可被代码精确分割——可编程性 vs 自然性的权衡</li>
+<li>Token 预算管理类似 JVM 内存分代：不同"年龄"的信息用不同压缩策略</li>
+<li>保守估算优于精确估算——提前压缩的代价远小于 API 拒绝后的紧急压缩</li>
+<li>审核长文本应按段落边界智能分段，段间保留重叠上下文避免边界漏审</li>
+<li>analysis-then-summary 模式可直接应用于审核场景：先逐段分析再综合判断</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-asyncgenerator-pipeline">asyncgenerator-pipeline</a> — 压缩发生在管线的不同层级</li>
+<li><a href="#/wiki-deferred-decision">deferred-decision</a> — ReactiveCompact 是延迟到 API 拒绝才触发的压缩</li>
+</ul>

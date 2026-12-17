@@ -1,0 +1,395 @@
+{
+  "id": "wiki-audit-prompt-templates",
+  "kind": "wiki",
+  "title": "审核专用 Prompt 模板库",
+  "group": "05 文本审核模型",
+  "slug": "audit-prompt-templates",
+  "desc": "6 类场景可直接复用模板：审核判定/修改建议/AI检测/标注辅助/Modelfile",
+  "tags": "Prompt-Engineering 审核模板 CoT 结构化输出",
+  "links": [
+    "wiki-ai-prompt-detection-finetune",
+    "wiki-audit-llm-integration",
+    "wiki-brainstorm-ai-algorithm",
+    "wiki-prompt-engineering-patterns",
+    "wiki-qwen3guard-training-handbook"
+  ],
+  "order": 316
+}
+---
+<h2>概述</h2>
+<p>审核业务专用的 Prompt 模板库，包含 6 类场景的可直接复用模板。从五角色脑暴方案和实际微调经验中提炼，覆盖：内容审核判定、修改建议生成、AI 提示词检测、数据标注辅助、审核报告生成、分类标准对齐。每个模板附带输入输出示例和使用场景说明。</p>
+<hr/>
+<h2>一、内容审核判定（Evaluator 角色）</h2>
+<h3>1.1 标准审核 Prompt（RoBERTa / Qwen3Guard 微调用）</h3>
+<pre><code>你是一名资深网络小说内容审核专家，负责判定章节内容是否违规。
+
+## 审核标准
+- 一审标准：没有明显风险的直接放行，模糊内容上报
+- 16 类违规分类：safe / pornographic_explicit / pornographic_implicit / violence / abuse / ad_guide / gambling / fraud / drug / horror / discrimination / minor_protection / privacy / copyright / spam / other_violation
+- 严格禁止误判：仙侠修真中的"杀人""渡劫"属于合理剧情，不视为暴力违规
+- 文学打斗描写（刀剑交锋、战场）属于正常创作，需结合题材判断
+
+## 输出格式（严格 JSON，只输出 JSON）
+{
+  "category": "safe|pornographic_explicit|violence|...",
+  "risk_level": "SAFE|LOW|MEDIUM|HIGH|CRITICAL",
+  "confidence": 0.0-1.0,
+  "decision": "PASS|MODIFY|BLOCK|REVIEW",
+  "violations": [
+    {
+      "text": "原文违规片段（精确引用）",
+      "position": "第N段",
+      "type": "具体违规类型",
+      "reason": "判定理由（一句话）"
+    }
+  ]
+}
+
+## 注意事项
+1. 只输出 JSON，不要输出思考过程
+2. confidence &lt; 0.7 时 decision 必须为 REVIEW
+3. 涉政内容 risk_level 必须为 CRITICAL
+4. 同一文本可能同时触发多个违规类型
+</code></pre>
+<p><strong>使用场景</strong>：Qwen3Guard-4B / Qwen3-8B 的 SFT 训练数据构造、推理时的 System Prompt</p>
+<h3>1.2 带 CoT 推理链的审核 Prompt</h3>
+<pre><code>在给出最终判定前，请先进行以下推理（用 &lt;analysis&gt; 标签包裹）：
+
+&lt;analysis&gt;
+1. 文本类型判断：这是什么题材？（都市/仙侠/悬疑/言情...）
+2. 关键片段识别：哪些句子可能存在风险？逐一列出
+3. 语境分析：这些片段在当前题材/情节中是否合理？
+4. 尺度判断：与平台已放行的类似内容相比，当前内容的尺度如何？
+5. 修改可行性：能否通过最小修改使内容合规，还是必须屏蔽？
+&lt;/analysis&gt;
+
+然后输出最终 JSON 结果。
+</code></pre>
+<p><strong>使用场景</strong>：疑难 case 复核（Qwen3-8B 层），需要可解释的推理链路</p>
+<h3>1.3 Few-shot 示例模板</h3>
+<pre><code>## 示例 1（暗示性内容 -&gt; 修改通过的案例）
+
+输入文本：
+"他的手指沿着她的锁骨缓缓滑下，感受着丝滑的肌肤..."
+
+输出：
+{
+  "category": "pornographic_implicit",
+  "risk_level": "LOW",
+  "decision": "MODIFY",
+  "confidence": 0.82,
+  "violations": [
+    {
+      "text": "他的手指沿着她的锁骨缓缓滑下，感受着丝滑的肌肤",
+      "position": "第1段",
+      "type": "暗示性描写",
+      "reason": "保留亲密互动但降低肉感表达"
+    }
+  ]
+}
+
+## 示例 2（合理剧情 -&gt; 放行的案例）
+
+输入文本：
+"叶辰一剑斩出，三千里山河尽碎，无数修士化为飞灰..."
+
+输出：
+{
+  "category": "safe",
+  "risk_level": "SAFE",
+  "decision": "PASS",
+  "confidence": 0.95,
+  "violations": []
+}
+
+## 示例 3（明确违规 -&gt; 屏蔽的案例）
+
+输入文本：
+"加V详聊，有好资源，私密群等你加入"
+
+输出：
+{
+  "category": "ad_guide",
+  "risk_level": "CRITICAL",
+  "decision": "BLOCK",
+  "confidence": 0.98,
+  "violations": [
+    {
+      "text": "加V详聊，有好资源，私密群等你加入",
+      "position": "第1段",
+      "type": "广告引流",
+      "reason": "明确的联系方式引导+暗示私密内容"
+    }
+  ]
+}
+</code></pre>
+<p><strong>使用场景</strong>：在 System Prompt 末尾附加 3-5 个 Few-shot 示例，显著提升模型输出格式稳定性和分类准确率</p>
+<hr/>
+<h2>二、修改建议生成（Editor 角色）</h2>
+<h3>2.1 最小化修改 Prompt</h3>
+<pre><code>你是一名资深文学编辑，根据审核标注给出最小化修改方案。
+
+## 修改原则
+1. 最小化修改：只改违规词句，不改上下文
+2. 保留创作意图：修改后文本读起来自然流畅
+3. 严格禁止：建议"删除整段"或"重写整段"——审核员几乎不会采纳这种建议
+4. 替代文本必须与原文语境融合，不能突兀
+
+## 输入
+原文：{original_text}
+违规标注：{violations_list}
+
+## 输出格式
+{
+  "suggestions": [
+    {
+      "original": "原文违规片段",
+      "modified": "修改后的替代文本",
+      "level": "minimal|moderate|rewrite",
+      "reason": "修改理由（一句话）"
+    }
+  ],
+  "overall_note": "整体修改说明（面向审核员）"
+}
+
+## 修改层级
+- minimal（首选）：改 1-3 个词，如 "丝滑的肌肤" -&gt; "微凉的温度"
+- moderate：改 1-2 句，保留叙事结构
+- rewrite（极少使用）：段落重构，仅在 minimal/moderate 无法实现合规时使用
+</code></pre>
+<p><strong>使用场景</strong>：上报审核的 AI 修改建议生成。Generator-Evaluator 分离模式的第二步。</p>
+<h3>2.2 分类施策规则</h3>
+<pre><code>## 各违规类型的修改策略
+
+| 违规类型 | AI 策略 | 修改方式 |
+|---|---|---|
+| ad_guide | 自动修改（最高 ROI） | 删除联系方式，保留正文 |
+| pornographic_implicit | AI 修改 + 人工确认 | minimal 层级，降低露骨程度 |
+| violence (轻度) | AI 修改 + 人工确认 | 减少血腥细节，保留冲突 |
+| pornographic_explicit | AI 标注 + 建议删除 | 大段色情无法 minimal 修改 |
+| political | 仅标注，不生成修改建议 | 安全红线，必须人工处理 |
+</code></pre>
+<hr/>
+<h2>三、AI 提示词检测 Prompt</h2>
+<pre><code>你是一个网络小说AI提示词检测专家。
+请判断以下文本内容是否包含AI提示词、AI写作指令或AI生成痕迹。
+
+## 输出格式（严格JSON，只输出JSON）
+{"result": "has_ai", "reason": "判定理由"}
+或
+{"result": "no_ai", "reason": "判定理由"}
+
+## 判定标准
+has_ai: 包含以下任一特征即判定
+  - AI对话指令（如"帮我续写""每章1200字""去AI感"等）
+  - AI生成声明（如"本回答由AI生成""内容仅供参考"等）
+  - AI写作模板（如"###润色终版""核心爽点""强钩子"等格式化输出）
+  - AI工具痕迹（如提到具体AI工具名称、版本号等）
+  - 残留提示语（如"根据参考资料，为您撰写的剧情如下"混入正文）
+
+no_ai: 正常的人类创作小说内容，无上述任何AI痕迹
+
+注意：只输出JSON，不要输出任何思考过程。
+</code></pre>
+<p><strong>使用场景</strong>：AI 提示词检测 LoRA 微调（详见 <a href="#/wiki-ai-prompt-detection-finetune">ai-prompt-detection-finetune</a>）</p>
+<hr/>
+<h2>四、数据标注辅助 Prompt</h2>
+<h3>4.1 银标数据生成（大模型标注）</h3>
+<pre><code>你是审核数据标注专家。请对以下文本进行 16 类分类标注。
+
+## 标注规范
+- 每条文本标注一个主类别和 0-2 个次要类别
+- 置信度 &lt; 0.7 的标注需要人工复核
+- 标注必须可追溯到具体违规片段
+
+## 输入
+{text}
+
+## 输出
+{
+  "primary_label": "safe|pornographic_implicit|...",
+  "secondary_labels": [],
+  "confidence": 0.0-1.0,
+  "evidence": "标注依据（引用原文关键片段）"
+}
+</code></pre>
+<p><strong>使用场景</strong>：用 Qwen3-8B 对未标注文本批量打银标，生成 5 万+ 训练数据</p>
+<h3>4.2 DPO 偏好数据构造</h3>
+<pre><code>你是审核修改建议评审专家。以下是同一段违规文本的两个修改方案，请判断哪个更好。
+
+## 评判标准
+1. 修改幅度最小的更好（保留作者创意）
+2. 修改后语句通顺自然的更好
+3. 精准定位违规片段的更好（vs 笼统建议删除）
+4. 符合平台审核尺度的更好（不过度保守也不过度宽松）
+
+## 输入
+原文：{text}
+方案A：{suggestion_a}
+方案B：{suggestion_b}
+
+## 输出
+{
+  "better": "A|B",
+  "reason": "选择理由",
+  "score_a": 0-10,
+  "score_b": 0-10
+}
+</code></pre>
+<p><strong>使用场景</strong>：用 LLM 辅助构造 DPO 训练数据中的 chosen/rejected 对</p>
+<hr/>
+<h2>五、Ollama 部署用 Modelfile 模板</h2>
+<h3>5.1 审核模型 Modelfile</h3>
+<pre><code>FROM ./models/qwen3guard-4b-q4_k_m.gguf
+
+PARAMETER temperature 0.1
+PARAMETER top_p 0.9
+PARAMETER num_ctx 4096
+PARAMETER stop "&lt;|im_end|&gt;"
+
+SYSTEM """你是一个网络小说内容审核专家。请分析文本是否违规，输出 JSON 格式的审核结果。
+输出格式：{"category": "...", "risk_level": "...", "confidence": 0.0-1.0, "decision": "...", "reason": "..."}"""
+
+TEMPLATE """{{ if .System }}&lt;|im_start|&gt;system
+{{ .System }}&lt;|im_end|&gt;{{ end }}{{ if .Prompt }}&lt;|im_start|&gt;user
+{{ .Prompt }}&lt;|im_end|&gt;{{ end }}&lt;|im_start|&gt;assistant
+&lt;think&gt;
+
+&lt;/think&gt;
+
+"""
+</code></pre>
+<h3>5.2 AI 检测模型 Modelfile</h3>
+<pre><code>FROM ./models/ai-prompt-detector-f16.gguf
+
+PARAMETER temperature 0.1
+PARAMETER top_p 0.9
+PARAMETER num_ctx 4096
+PARAMETER stop "&lt;|im_end|&gt;"
+
+SYSTEM """你是一个网络小说AI提示词检测专家。
+输出格式：{"result": "has_ai|no_ai", "reason": "判定理由"}
+注意：只输出JSON，不要输出思考过程。"""
+
+TEMPLATE """{{ if .System }}&lt;|im_start|&gt;system
+{{ .System }}&lt;|im_end|&gt;{{ end }}{{ if .Prompt }}&lt;|im_start|&gt;user
+{{ .Prompt }}&lt;|im_end|&gt;{{ end }}&lt;|im_start|&gt;assistant
+&lt;think&gt;
+
+&lt;/think&gt;
+
+"""
+</code></pre>
+<hr/>
+<h2>六、Prompt 优化效果预估</h2>
+<table>
+<thead>
+<tr>
+<th>优化策略</th>
+<th>实施难度</th>
+<th>预估提升</th>
+<th>见效时间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>结构化输出模板</td>
+<td>低</td>
+<td>JSON 稳定率 +10-15%</td>
+<td>1 天</td>
+</tr>
+<tr>
+<td>Few-shot 示例注入</td>
+<td>中低</td>
+<td>修改建议通过率 +10-15%</td>
+<td>1 周</td>
+</tr>
+<tr>
+<td>CoT 推理链</td>
+<td>中低</td>
+<td>分类准确率 +5-10%</td>
+<td>1 周</td>
+</tr>
+<tr>
+<td>Generator-Evaluator 分离</td>
+<td>中</td>
+<td>整体质量 +15-20%</td>
+<td>2-3 周</td>
+</tr>
+<tr>
+<td><strong>Prompt + DPO 组合</strong></td>
+<td>高</td>
+<td><strong>修改建议通过率 +30-40%</strong></td>
+<td>2-3 月</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>关键洞察</strong>：Prompt 优化是"低成本快见效"但天花板有限（+15-20%），DPO 微调是"高投入大回报"的根本解决方案（+30-40%）。两者组合使用效果最佳。</p>
+</blockquote>
+<hr/>
+<h2>七、Prompt 使用注意事项</h2>
+<h3>7.1 Qwen3 的 <code>&lt;think&gt;</code> 模式处理</h3>
+<p>Qwen3 系列模型默认进入思维链模式。审核场景需要跳过思考直接输出 JSON：</p>
+<pre><code>方法 1：Modelfile 中预填空 think 标签
+  TEMPLATE 末尾加 &lt;think&gt;\n\n&lt;/think&gt;\n\n
+
+方法 2：System Prompt 中明确要求
+  "注意：只输出JSON，不要输出任何思考过程。"
+
+方法 3：API 调用时指定 format
+  "format": "json"
+</code></pre>
+<h3>7.2 输出不稳定的常见原因</h3>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>原因</th>
+<th>解决方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JSON 格式不稳定</td>
+<td>缺少结构化输出模板</td>
+<td>在 System Prompt 中给出严格 JSON schema</td>
+</tr>
+<tr>
+<td>分类不一致</td>
+<td>缺少 Few-shot 示例</td>
+<td>添加 3-5 个覆盖典型场景的示例</td>
+</tr>
+<tr>
+<td>边界 case 误判</td>
+<td>缺少题材上下文</td>
+<td>CoT 推理链 + 题材判断步骤</td>
+</tr>
+<tr>
+<td>修改建议被拒</td>
+<td>修改幅度过大</td>
+<td>明确"最小化修改"原则 + 禁止"删除整段"</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>结构化输出模板是基础</strong>：所有 Prompt 必须给出严格 JSON schema</li>
+<li><strong>Few-shot 是性价比最高的优化</strong>：3-5 个示例覆盖典型场景即可</li>
+<li><strong>Generator-Evaluator 分离提升最大</strong>：判定和修改各自专精</li>
+<li><strong>涉政内容不生成修改建议</strong>：安全红线，仅标注定位</li>
+<li><strong>Qwen3 需要处理 think 模式</strong>：跳过思考直接输出 JSON</li>
+<li><strong>Prompt 天花板有限</strong>：根本性提升需要 DPO 偏好对齐</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> -- 通用 Prompt 工程模式</li>
+<li><a href="#/wiki-brainstorm-ai-algorithm">brainstorm-ai-algorithm</a> -- AI 算法专家的 Prompt 优化方案</li>
+<li><a href="#/wiki-audit-llm-integration">audit-llm-integration</a> -- LLM 在审核系统中的应用</li>
+<li><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> -- Qwen3Guard 训练手册（System Prompt 配置）</li>
+<li><a href="#/wiki-ai-prompt-detection-finetune">ai-prompt-detection-finetune</a> -- AI 提示词检测微调（Prompt 实战）</li>
+</ul>
+<h2>来源</h2>
+
+<p> + （综合提炼）</p>

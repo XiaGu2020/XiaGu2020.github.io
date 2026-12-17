@@ -26,3 +26,6 @@ pnpm-debug.log*
 .env
 .env.local
 .env.*.local
+
+# 研习录自动生成的正文与索引
+/docs/public/ai/data/

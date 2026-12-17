@@ -1,0 +1,340 @@
+{
+  "id": "wiki-python-env-setup",
+  "kind": "wiki",
+  "title": "Python 环境搭建指南",
+  "group": "02 编程与数学",
+  "slug": "python-env-setup",
+  "desc": "conda/pyenv/pip-tools/Jupyter/MPS 加速一站式配置",
+  "tags": "Python 环境 conda venv pip 开发环境 端侧",
+  "links": [
+    "wiki-fastapi-audit-service",
+    "wiki-finetune-step-by-step",
+    "wiki-java-to-python-ai",
+    "wiki-precision-and-quantization",
+    "wiki-visualize-ml-book1-programming"
+  ],
+  "order": 274
+}
+---
+<h2>概述</h2>
+<p>面向 Java 后端开发者的 Python 开发环境一站式搭建指南。覆盖 Python 安装、环境隔离（venv/conda）、包管理（pip/conda）、IDE 配置、以及 AI/ML 特有的依赖安装技巧。目标是让你在 macOS 上从零开始 30 分钟内拥有可用的 Python AI 开发环境。</p>
+<h2>Python 版本选择</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">版本</th>
+<th style="text-align:left">状态</th>
+<th style="text-align:left">推荐度</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Python 3.12</td>
+<td style="text-align:left">✅ 推荐</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">性能优化 + 生态兼容性好</td>
+</tr>
+<tr>
+<td style="text-align:left">Python 3.11</td>
+<td style="text-align:left">✅ 稳定</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">大多数 ML 框架已适配</td>
+</tr>
+<tr>
+<td style="text-align:left">Python 3.10</td>
+<td style="text-align:left">✅ 保守</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">某些老库兼容性最佳</td>
+</tr>
+<tr>
+<td style="text-align:left">Python 3.9 及以下</td>
+<td style="text-align:left">❌ 不推荐</td>
+<td style="text-align:left">⭐</td>
+<td style="text-align:left">安全补丁即将结束</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>建议</strong>：安装 3.12，如遇兼容问题降级到 3.11。千万别用 2.x。</p>
+</blockquote>
+<h3>macOS 安装方式</h3>
+<pre><code class="language-bash"># 方式一：Homebrew（推荐）
+brew install python@3.12
+
+# 方式二：pyenv（多版本管理，AI 开发推荐）
+brew install pyenv
+pyenv install 3.12.0
+pyenv global 3.12.0
+
+# 验证
+python --version    # 应显示 Python 3.12.x
+pip --version       # 应显示 pip 24.x
+</code></pre>
+<blockquote>
+<p><strong>pyenv 的优势</strong>：可以同时安装多个 Python 版本并在项目间切换，类似 Java 的 SDKMAN。</p>
+</blockquote>
+<h2>环境隔离：为什么必须有</h2>
+<p>Java 有 Maven/Gradle 管理依赖，Python 的包是<strong>全局安装</strong>的——如果不隔离，项目 A 用的 PyTorch 2.1 和项目 B 用的 2.0 会互相覆盖。环境隔离就是 Python 的"依赖沙箱"。</p>
+<h3>venv vs conda 对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">venv</th>
+<th style="text-align:left">conda</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">来源</td>
+<td style="text-align:left">Python 内置</td>
+<td style="text-align:left">第三方（Anaconda/Miniconda）</td>
+</tr>
+<tr>
+<td style="text-align:left">管理 Python 版本</td>
+<td style="text-align:left">❌ 只能隔离包</td>
+<td style="text-align:left">✅ 可以装不同 Python 版本</td>
+</tr>
+<tr>
+<td style="text-align:left">安装非 Python 依赖</td>
+<td style="text-align:left">❌</td>
+<td style="text-align:left">✅ CUDA、FFmpeg 等</td>
+</tr>
+<tr>
+<td style="text-align:left">体积</td>
+<td style="text-align:left">轻量（~10MB）</td>
+<td style="text-align:left">较重（含 Python 副本）</td>
+</tr>
+<tr>
+<td style="text-align:left">适合场景</td>
+<td style="text-align:left">纯 Python 项目</td>
+<td style="text-align:left">AI/ML 项目（需要 CUDA 等）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>审核项目建议</strong>：用 conda。因为 PyTorch + CUDA + FFmpeg（视频审核）这类非 Python 依赖，conda 一条命令搞定，venv 需要自己折腾系统级安装。</p>
+</blockquote>
+<h3>Conda 安装与使用</h3>
+<pre><code class="language-bash"># 安装 Miniconda（轻量版，不含预装包）
+brew install --cask miniconda
+
+# 初始化（选 zsh）
+conda init zsh
+source ~/.zshrc
+
+# 创建审核项目环境
+conda create -n audit-ai python=3.12 -y
+conda activate audit-ai
+
+# 常用命令
+conda env list              # 列出所有环境
+conda deactivate            # 退出当前环境
+conda remove -n audit-ai --all  # 删除环境
+</code></pre>
+<h3>venv 使用（轻量替代）</h3>
+<pre><code class="language-bash"># 创建
+python -m venv .venv
+
+# 激活
+source .venv/bin/activate   # macOS/Linux
+
+# 退出
+deactivate
+</code></pre>
+<h2>包管理：pip 与 pip-tools</h2>
+<h3>基础用法</h3>
+<pre><code class="language-bash"># 安装单个包
+pip install torch
+
+# 从 requirements.txt 安装
+pip install -r requirements.txt
+
+# 查看已安装包
+pip list
+
+# 导出依赖（类似 mvn dependency:tree）
+pip freeze &gt; requirements.txt
+</code></pre>
+<h3>pip-tools：锁定依赖版本</h3>
+<p>类似 Java 的 <code>pom.xml</code> 精确版本锁定，避免"在我机器上能跑"：</p>
+<pre><code class="language-bash">pip install pip-tools
+
+# 创建 requirements.in（只写顶层依赖）
+echo "torch&gt;=2.1\nfastapi&gt;=0.100\ntransformers&gt;=4.36" &gt; requirements.in
+
+# 编译出精确版本（生成 requirements.txt）
+pip-compile requirements.in
+
+# 安装精确版本
+pip-sync
+</code></pre>
+<h3>AI/ML 常用包速查</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">用途</th>
+<th style="text-align:left">包名</th>
+<th style="text-align:left">安装命令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">深度学习框架</td>
+<td style="text-align:left">PyTorch</td>
+<td style="text-align:left"><code>pip install torch</code></td>
+</tr>
+<tr>
+<td style="text-align:left">HuggingFace 模型</td>
+<td style="text-align:left">transformers</td>
+<td style="text-align:left"><code>pip install transformers</code></td>
+</tr>
+<tr>
+<td style="text-align:left">数据处理</td>
+<td style="text-align:left">pandas/numpy</td>
+<td style="text-align:left"><code>pip install pandas numpy</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Web 框架</td>
+<td style="text-align:left">FastAPI</td>
+<td style="text-align:left"><code>pip install fastapi uvicorn</code></td>
+</tr>
+<tr>
+<td style="text-align:left">模型微调</td>
+<td style="text-align:left">peft/trl</td>
+<td style="text-align:left"><code>pip install peft trl</code></td>
+</tr>
+<tr>
+<td style="text-align:left">本地推理</td>
+<td style="text-align:left">ollama-python</td>
+<td style="text-align:left"><code>pip install ollama</code></td>
+</tr>
+<tr>
+<td style="text-align:left">中文分词</td>
+<td style="text-align:left">jieba</td>
+<td style="text-align:left"><code>pip install jieba</code></td>
+</tr>
+</tbody>
+</table>
+<h3>macOS M 系列芯片特殊配置</h3>
+<pre><code class="language-bash"># PyTorch Apple Silicon 版（Metal GPU 加速）
+pip install torch torchvision torchaudio
+
+# MLX 框架（Apple 原生 AI 框架，微调 4B 模型首选）
+pip install mlx
+pip install mlx-lm        # LLM 微调/推理
+pip install mlx-embedding  # Embedding 模型
+
+# 验证 Metal 是否可用
+python -c "import torch; print(torch.backends.mps.is_available())"
+# 应输出 True
+</code></pre>
+<h2>IDE 配置</h2>
+<h3>VS Code（推荐）</h3>
+<pre><code class="language-bash"># 安装 Python 扩展
+code --install-extension ms-python.python
+code --install-extension ms-python.vscode-pylance
+code --install-extension ms-toolsai.jupyter  # Jupyter Notebook 支持
+</code></pre>
+<p><strong>关键配置</strong>（<code>.vscode/settings.json</code>）：</p>
+<pre><code class="language-json">{
+  "python.defaultInterpreterPath": "~/miniconda3/envs/audit-ai/bin/python",
+  "python.linting.enabled": true,
+  "python.linting.pylintEnabled": true,
+  "python.formatting.provider": "black",
+  "editor.formatOnSave": true,
+  "jupyter.askForKernelRestart": false
+}
+</code></pre>
+<h3>PyCharm（Java 开发者友好）</h3>
+<ul>
+<li>Community 版免费，Professional 付费</li>
+<li>conda 环境自动识别</li>
+<li>调试器体验接近 IntelliJ</li>
+</ul>
+<h2>Jupyter Notebook：AI 开发的 REPL</h2>
+<p>Jupyter 是 AI 开发的标配——类似 Java 的 Scratch 文件，但能逐段运行、即时可视化。</p>
+<pre><code class="language-bash">pip install jupyter
+
+# 启动
+jupyter notebook
+# 或更现代的 JupyterLab
+pip install jupyterlab
+jupyter lab
+</code></pre>
+<p><strong>Java 开发者类比</strong>：</p>
+<ul>
+<li>Jupyter Notebook ≈ IntelliJ 的 Scratch File + 即时运行</li>
+<li>每个单元格（Cell）≈ 一个独立的 <code>public static void main</code></li>
+<li>但变量跨单元格共享（就像同一个类的字段）</li>
+</ul>
+<h2>常见问题排查</h2>
+<h3>问题 1：pip 安装超时</h3>
+<pre><code class="language-bash"># 使用国内镜像
+pip install -i https://pypi.tuna.tsinghua.edu.cn/simple 包名
+
+# 永久配置
+pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+</code></pre>
+<h3>问题 2：conda 下载慢</h3>
+<pre><code class="language-bash"># 配置清华镜像
+conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main
+conda config --set show_channel_urls yes
+</code></pre>
+<h3>问题 3：MPS 不可用</h3>
+<pre><code class="language-bash"># 检查 macOS 版本（需 12.3+）
+sw_vers
+
+# 检查 PyTorch 版本（需 2.0+）
+python -c "import torch; print(torch.__version__)"
+
+# 回退到 CPU
+device = "mps" if torch.backends.mps.is_available() else "cpu"
+</code></pre>
+<h3>问题 4：虚拟环境找不到</h3>
+<pre><code class="language-bash"># conda 环境位置
+conda env list
+
+# 如果环境丢失，重新创建
+conda create -n audit-ai python=3.12 -y
+conda activate audit-ai
+pip install -r requirements.txt
+</code></pre>
+<h2>环境目录结构（推荐）</h2>
+<pre><code>audit-ai-project/
+├── .venv/                  # 或由 conda 管理
+├── requirements.in         # 顶层依赖（类似 pom.xml）
+├── requirements.txt        # 锁定版本（pip-compile 生成）
+├── notebooks/              # Jupyter 实验笔记
+│   └── 01_data_exploration.ipynb
+├── src/                    # 生产代码
+│   ├── __init__.py
+│   ├── models/             # 模型推理
+│   └── api/                # FastAPI 服务
+├── data/                   # 数据文件
+│   ├── raw/
+│   └── processed/
+└── tests/                  # 测试
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>conda &gt; venv</strong>：AI 项目涉及非 Python 依赖（CUDA、FFmpeg），conda 省心</li>
+<li><strong>pyenv 管版本 + conda 管环境</strong>：两者配合最佳实践</li>
+<li><strong>pip-tools 锁版本</strong>：避免"在我机器上能跑"问题，类似 Maven 的版本锁定</li>
+<li><strong>MPS 加速</strong>：M 系列芯片用 <code>device="mps"</code> 获得免费 GPU 加速</li>
+<li><strong>Jupyter 必装</strong>：AI 开发没有 Jupyter 就像 Java 没有 IDE</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-java-to-python-ai">java-to-python-ai</a> — Java 转 Python 的差异化补课清单</li>
+<li><a href="#/wiki-finetune-step-by-step">finetune-step-by-step</a> — 微调实操需要本页搭建的环境</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> — FastAPI 服务开发依赖本页环境</li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> — 量化部署需要理解 MPS/CUDA 设备选择</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>综合  中的环境管理建议</p>
+</li>
+</ul>

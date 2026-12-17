@@ -1,0 +1,448 @@
+{
+  "id": "wiki-ccbp-tips-82",
+  "kind": "wiki",
+  "title": "Claude Code 82 条社区 Tips 精炼",
+  "group": "B Claude Code 工程案例",
+  "slug": "ccbp-tips-82",
+  "desc": "Boris/Thariq/Cat 15 类 tips，Top 5 速度/质量/成本榜",
+  "tags": "Claude-Code",
+  "links": [
+    "wiki-ccbp-overview",
+    "wiki-ccbp-orchestration-workflow",
+    "wiki-ccbp-2026-features",
+    "wiki-claude-code-best-practices",
+    "wiki-ai-prompting-methodology",
+    "wiki-multi-agent-coordination",
+    "wiki-ms-aafb-12-context-engineering",
+    "wiki-context-compression",
+    "wiki-layered-distrust",
+    "wiki-ms-aafb-09-metacognition",
+    "wiki-deferred-decision",
+    "wiki-memory-system-design",
+    "wiki-knowledge-compounding"
+  ],
+  "order": 444
+}
+---
+<h2>概述</h2>
+<p>shanraisshan 仓库收录了来自 <strong>Boris Cherny（Claude Code 创建者）/ Thariq（Anthropic）/ Cat Wu / Dex / 社区 Power Users</strong> 的 <strong>82 条实战 tips</strong>，按 <strong>15 大类</strong> 组织。本页是高密度精炼版，每类挑出最有价值的 1~3 条 + 来源 + 实操要点。<strong>🚫👶 = "do not babysit"</strong>（别手把手干预，让 Claude 自己干）。</p>
+<hr/>
+<h2>1. Prompting（3 条）</h2>
+<table>
+<thead>
+<tr>
+<th>Tip</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>挑战 Claude</strong>：让它"挑战这些改动 + diff main 与你的 branch + 通过测试再开 PR" 🚫👶</td>
+<td>Boris</td>
+</tr>
+<tr>
+<td><strong>重做触发</strong>：差强人意时说"知道了你现在知道的一切，把这个推倒重做一个优雅方案" 🚫👶</td>
+<td>Boris</td>
+</tr>
+<tr>
+<td><strong>修 bug 别微管</strong>：粘 bug → 说"fix" → 别管它怎么修 🚫👶</td>
+<td>Boris</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心思想</strong>：<strong>信任 Claude，少干预</strong>。</p>
+<hr/>
+<h2>2. Planning/Specs（6 条）</h2>
+<table>
+<thead>
+<tr>
+<th>Tip</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>总是从 plan mode 起步</strong></td>
+<td>Boris</td>
+</tr>
+<tr>
+<td><strong>让 Claude 反问你</strong>：用 AskUserQuestion → 形成 spec → 新会话执行</td>
+<td>Thariq</td>
+</tr>
+<tr>
+<td><strong>分阶段 gated plan</strong>：每阶段含 unit/automation/integration 多重测试</td>
+<td>Dex</td>
+</tr>
+<tr>
+<td><strong>第二个 Claude 当 staff engineer 评审</strong>你的 plan，或用 cross-model 评审</td>
+<td>Boris</td>
+</tr>
+<tr>
+<td><strong>写详细 spec</strong>，模糊度越低输出越好</td>
+<td>Boris</td>
+</tr>
+<tr>
+<td><strong>prototype &gt; PRD</strong>：构建成本低，写 20-30 个版本而不是写 spec</td>
+<td>Boris</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心</strong>：Plan-first + 多评审 + 多原型。</p>
+<hr/>
+<h2>3. Context（5 条）⭐⭐⭐⭐⭐ 最关键</h2>
+<table>
+<thead>
+<tr>
+<th>Tip</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1M context 模型在 ~300-400k tokens 后开始 context rot</strong>——智力敏感任务别让会话漂出此值</td>
+<td>Thariq</td>
+</tr>
+<tr>
+<td><strong>dumb zone 在 ~40% context 触发</strong>——新手 &lt; 40%，超 60% 收尾；老手积极保持 &lt; 30% 🚫👶</td>
+<td>Dex</td>
+</tr>
+<tr>
+<td><strong>Rewind &gt; Correct</strong>：双 Esc 或 <code>/rewind</code> 回退到失败前重写 prompt，比留着失败 + 修正污染 context 强 🚫👶</td>
+<td>Thariq</td>
+</tr>
+<tr>
+<td><strong><code>/compact</code> 加提示</strong>（如 "/compact focus on auth refactor, drop the test debugging"）比 autocompact 强</td>
+<td>Thariq</td>
+</tr>
+<tr>
+<td><strong>用 subagent 管 context</strong>——问"我还需要这些工具输出吗？只要结论吗？"，20 次 read + 12 次 grep + 3 次死路留在子 context，只回最终报告 🚫👶</td>
+<td>Thariq</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心</strong>：<strong>Context 健康度比 prompt 内容更重要</strong>。</p>
+<hr/>
+<h2>4. Session Management（6 条）</h2>
+<table>
+<thead>
+<tr>
+<th>Tip</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>每个 turn 是分支点</strong>：在 Continue / <code>/rewind</code> / <code>/clear</code> / <code>/compact</code> / Subagent 间选</td>
+<td>Thariq</td>
+</tr>
+<tr>
+<td><strong>新任务 = 新会话</strong>——相关任务可复用，真正新任务开 fresh session</td>
+<td>Thariq</td>
+</tr>
+<tr>
+<td><strong>rewind 前先"summarize from here"</strong>——给前一个自己写交接</td>
+<td>Thariq</td>
+</tr>
+<tr>
+<td><strong><code>/compact</code> vs <code>/clear</code></strong>：compact 有损但 momentum 友好；clear+brief 工作量大但精准</td>
+<td>Thariq</td>
+</tr>
+<tr>
+<td><strong>长会话用 recaps</strong>——回来时看简短总结，可在 <code>/config</code> 关</td>
+<td>Boris</td>
+</tr>
+<tr>
+<td><strong><code>/rename</code> 重要会话</strong>+<code>/resume</code>，多 Claude 并行时用 label 区分</td>
+<td>Cat</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心</strong>：<strong>会话 = 资源</strong>，每个 turn 都是分支决策。</p>
+<hr/>
+<h2>5. CLAUDE.md + .claude/rules（8 条）</h2>
+<table>
+<thead>
+<tr>
+<th>Tip</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CLAUDE.md 目标 &lt; 200 行</strong>（humanlayer 60 行最佳，仍非 100% 守规）</td>
+<td>Boris / Dex</td>
+</tr>
+<tr>
+<td><strong>.claude/rules/*.md 自动加载</strong>到每会话；用 paths YAML frontmatter 仅在 Claude 触相关文件时 lazy-load</td>
+<td>Claude 官方</td>
+</tr>
+<tr>
+<td>其余 6 条：CLAUDE.md 规范、@path 导入、auto-memory 调优等</td>
+<td>多源</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心</strong>：<strong>rules 越精越短</strong>，靠 paths 按需加载避免污染。</p>
+<hr/>
+<h2>6. Agents（4 条）</h2>
+<ul>
+<li>用 Agent 做长任务，让你不用盯着</li>
+<li>Agent 有自己 context，结果汇总要明确</li>
+<li>给 Agent 只必需的 tools（最小权限）</li>
+<li>Subagent 实现并行（参考 <a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a>）</li>
+</ul>
+<hr/>
+<h2>7. Commands（3 条）</h2>
+<ul>
+<li>Command 是"用户级 prompt 模板"</li>
+<li>命名要短，描述要清</li>
+<li>把高频流程封成 Command（如 /tdd / /review）</li>
+</ul>
+<hr/>
+<h2>8. Skills（9 条）</h2>
+<ul>
+<li>Skill 是"可复用知识包"，不是 Agent</li>
+<li>大 mono-repo 用 Skill 做"可发现的能力图"</li>
+<li>Agent Skill（preloaded）vs Skill（直调）严格区分（参考 <a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a>）</li>
+<li><code>/simplify</code> + <code>/batch</code> 是内置精品 Skill</li>
+</ul>
+<hr/>
+<h2>9. Hooks（5 条）</h2>
+<ul>
+<li>PostToolUse 可改写工具输出（v2.1.121+）</li>
+<li>Hooks 跑在 agentic loop 之外，安全</li>
+<li>用 Hooks 做：自动 lint / 提交校验 / 通知</li>
+<li>Hooks 可以是脚本/HTTP/MCP/prompt/agent</li>
+</ul>
+<hr/>
+<h2>10. Workflows（5 条）+ Advanced（9 条）</h2>
+<table>
+<thead>
+<tr>
+<th>Tip</th>
+<th>价值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Plan → Execute → Review → Ship</strong> 是所有 workflows 的共同骨架</td>
+<td>11 大开源 workflow 都遵循</td>
+</tr>
+<tr>
+<td><strong>/loop 跑长任务</strong>（最多 7 天）+ Monitor tool 自调速</td>
+<td>Scheduled Tasks</td>
+</tr>
+<tr>
+<td><strong>Git Worktree 隔离 Subagent</strong> 并行（subagent 加 isolation:"worktree" frontmatter, v2.1.106+）</td>
+<td>并行加速</td>
+</tr>
+<tr>
+<td><strong>Compound Engineering</strong>：每次迭代复利提升</td>
+<td>EveryInc</td>
+</tr>
+<tr>
+<td><strong>Ralph Wiggum Loop</strong>：autonomous 长任务循环</td>
+<td>ghuntley</td>
+</tr>
+<tr>
+<td>其余 8 条：Cross-model / Spec Kit / BMAD 等具体方法论选择</td>
+<td>多源</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>11. Git / PR（5 条）</h2>
+<ul>
+<li><strong>PR 前让 Claude 自己 review</strong> 一遍</li>
+<li><strong>diff main vs branch</strong> 让 Claude 看自己改了什么</li>
+<li>用 <code>gh</code> CLI 让 Claude 直接管 PR</li>
+<li>提交信息让 Claude 写，自己 review</li>
+</ul>
+<hr/>
+<h2>12. Debugging（6 条）</h2>
+<ul>
+<li>让 Claude <strong>打印中间状态</strong>而非纯逻辑推</li>
+<li>"重现 → 隔离 → 修复 → 验证" 4 步</li>
+<li>复杂 bug 用 Subagent 隔离调查</li>
+<li>日志/error 直接喂 Claude，别加工</li>
+</ul>
+<hr/>
+<h2>13. Utilities（5 条）</h2>
+<ul>
+<li><code>/usage</code> 看用量（v2.1.118 合并 /cost + /stats）</li>
+<li><code>/voice</code> 推话即说</li>
+<li><code>/powerup</code> 互动学功能</li>
+<li><code>/fast</code> 快 2.5× 但贵</li>
+<li>Status Line 自定义状态栏</li>
+</ul>
+<hr/>
+<h2>14. Daily（2 条）</h2>
+<ul>
+<li>每天先 <code>/clear</code> 开新会话，避免 yesterday rot</li>
+<li>收工前留 recap → 明天继续</li>
+</ul>
+<hr/>
+<h2>15. 三大 Tip 输出者档案</h2>
+<h3>Boris Cherny（Claude Code 创建者）⭐⭐⭐⭐⭐</h3>
+<ul>
+<li>Twitter @bcherny</li>
+<li>平均 1-2 周一波 tips</li>
+<li>最值得跟踪</li>
+<li>经典语录：<strong>"don't babysit"</strong></li>
+</ul>
+<h3>Thariq（Anthropic）⭐⭐⭐⭐⭐</h3>
+<ul>
+<li>Twitter @trq212</li>
+<li>偏 Skills + Session Management</li>
+<li>最深度 context 管理 tips</li>
+<li>经典语录：<strong>"every turn is a branching point"</strong></li>
+</ul>
+<h3>Cat Wu（社区资深用户）⭐⭐⭐⭐</h3>
+<ul>
+<li>Every Podcast 嘉宾</li>
+<li>/rename + /resume 多 Claude 实践</li>
+<li>经典语录：<strong>"label everything"</strong></li>
+</ul>
+<h3>Dex（MLOps Community）⭐⭐⭐⭐</h3>
+<ul>
+<li>HumanLayer 创始人</li>
+<li>偏 phase-wise plan + context 量化</li>
+<li>经典语录：<strong>"shoot for &lt; 40% context"</strong></li>
+</ul>
+<hr/>
+<h2>16. Tip 应用速查</h2>
+<h3>提升速度的 Top 5</h3>
+<ol>
+<li>总是从 plan mode 起步</li>
+<li>&lt; 40% context 保持</li>
+<li>Subagent 管 context</li>
+<li>/loop 跑长任务别盯</li>
+<li>Git worktree 并行</li>
+</ol>
+<h3>提升质量的 Top 5</h3>
+<ol>
+<li>让 Claude 挑战自己</li>
+<li>第二个 Claude 评审 plan</li>
+<li>/rewind 而非 correct</li>
+<li>CLAUDE.md &lt; 200 行</li>
+<li>PR 前自我 review</li>
+</ol>
+<h3>节省成本的 Top 5</h3>
+<ol>
+<li>用 haiku 跑简单任务</li>
+<li>/compact 加 hint 而非 autocompact</li>
+<li>Subagent 把噪音留在子 context</li>
+<li>/clear 新任务</li>
+<li>用 Skill 共享知识，不要 system prompt 重复</li>
+</ol>
+<hr/>
+<h2>17. 与本知识库交叉</h2>
+<table>
+<thead>
+<tr>
+<th>Tip</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plan-first</td>
+<td><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> 五阶段</td>
+</tr>
+<tr>
+<td>Context Management</td>
+<td><a href="#/wiki-ms-aafb-12-context-engineering">ms-aafb-12-context-engineering</a> / <a href="#/wiki-context-compression">context-compression</a></td>
+</tr>
+<tr>
+<td>Subagent context isolation</td>
+<td><a href="#/wiki-layered-distrust">layered-distrust</a> / <a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a></td>
+</tr>
+<tr>
+<td>Compound Engineering</td>
+<td><a href="#/wiki-ms-aafb-09-metacognition">ms-aafb-09-metacognition</a> 元认知</td>
+</tr>
+<tr>
+<td>/rewind &gt; correct</td>
+<td><a href="#/wiki-deferred-decision">deferred-decision</a> 延迟决策</td>
+</tr>
+<tr>
+<td>CLAUDE.md 短而精</td>
+<td><a href="#/wiki-memory-system-design">memory-system-design</a></td>
+</tr>
+<tr>
+<td>Don't babysit</td>
+<td><a href="#/wiki-knowledge-compounding">knowledge-compounding</a> 知识复利</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>18. 审核业务的 Tip 借鉴</h2>
+<table>
+<thead>
+<tr>
+<th>Boris/Thariq tip</th>
+<th>审核业务对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>总是 plan mode 起步</td>
+<td>大批量审核任务必先出 plan</td>
+</tr>
+<tr>
+<td>&lt; 40% context</td>
+<td>审核 prompt 控制在 4k tokens 内</td>
+</tr>
+<tr>
+<td>Subagent 管 context</td>
+<td>审核员细问 → Subagent 调；主流程只看结论</td>
+</tr>
+<tr>
+<td>/rewind &gt; correct</td>
+<td>误判后回退 + 重判，别堆叠纠正</td>
+</tr>
+<tr>
+<td>让 Claude 挑战自己</td>
+<td>判定后让 Claude self-review "依据是否充分"</td>
+</tr>
+<tr>
+<td>CLAUDE.md &lt; 200</td>
+<td>审核 system prompt 控制在 1500 字内</td>
+</tr>
+<tr>
+<td>Git worktree 并行</td>
+<td>多本书并行审核用 worktree 隔离</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Boris/Thariq 是当前最值得跟踪的 2 位 Claude Code 思想者</strong></li>
+<li><strong>🚫👶 "Don't babysit" 是核心心法</strong>——信任 Claude，少干预</li>
+<li><strong>Context 管理（&lt; 40%）</strong> 是 2026 最重要的 Claude Code 工程实践</li>
+<li><strong>每个 turn 是分支点</strong>：Continue/Rewind/Clear/Compact/Subagent 5 选 1</li>
+<li><strong>CLAUDE.md 短而精 + .claude/rules 按需加载</strong> 是正确的 memory 设计</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ccbp-overview">ccbp-overview</a> — 资源总览</li>
+<li><a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a> — 编排架构</li>
+<li><a href="#/wiki-ccbp-2026-features">ccbp-2026-features</a> — 2026.4 新特性</li>
+<li><a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a> — Anthropic 原版 69 条</li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> — 记忆系统</li>
+<li><a href="#/wiki-context-compression">context-compression</a> — 上下文压缩</li>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> — 多 Agent 协调</li>
+<li><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> — 五阶段提问</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>（TIPS AND TRICKS 章节）</p>
+</li>
+<li><p>raw/claude-code-best-practice-shanraisshan/tips/（9 篇时间序整理）</p>
+</li>
+<li><p>原始来源：Boris @bcherny / Thariq @trq212 / Cat / Dex 等推特</p>
+</li>
+</ul>

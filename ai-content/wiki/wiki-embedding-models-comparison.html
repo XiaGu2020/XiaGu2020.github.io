@@ -1,0 +1,485 @@
+{
+  "id": "wiki-embedding-models-comparison",
+  "kind": "wiki",
+  "title": "Embedding 模型选型与对比",
+  "group": "06 检索与规则更新",
+  "slug": "embedding-models-comparison",
+  "desc": "bge-m3/Qwen3-Embedding/CLIP 全对比，中文/多语/多模态",
+  "tags": "Embedding BGE Qwen3 CLIP 向量化",
+  "links": [
+    "wiki-embedding-and-encoding",
+    "wiki-vector-databases",
+    "wiki-rag-engineering",
+    "wiki-multimodal-rag",
+    "wiki-ann-algorithms"
+  ],
+  "order": 344
+}
+---
+<h2>概述</h2>
+<p><strong>Embedding 模型</strong> 把文本/图像/音频转为定长向量，是 RAG / 检索 / 聚类 / 语义匹配的基础。选错模型会让整个 RAG/审核判例库的召回效果上不去。本页面给出 2026.4 主流文本/多模态 Embedding 模型对比、MTEB/CMTEB 排行榜参考、审核业务推荐方案。</p>
+<hr/>
+<h2>1. Embedding 五大用途</h2>
+<table>
+<thead>
+<tr>
+<th>用途</th>
+<th>关键指标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>语义检索 (Retrieval)</strong></td>
+<td>NDCG@10</td>
+</tr>
+<tr>
+<td><strong>语义相似度 (STS)</strong></td>
+<td>Spearman 相关</td>
+</tr>
+<tr>
+<td><strong>分类 (Classification)</strong></td>
+<td>F1</td>
+</tr>
+<tr>
+<td><strong>聚类 (Clustering)</strong></td>
+<td>V-Measure</td>
+</tr>
+<tr>
+<td><strong>重排 (Reranking)</strong></td>
+<td>MRR</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 文本 Embedding 主流模型（2026.4）</h2>
+<h3>2.1 中文 + 多语</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>维度</th>
+<th>上下文</th>
+<th>中文 MTEB</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Qwen3-Embedding-8B</strong></td>
+<td>4096</td>
+<td>32k</td>
+<td>81+</td>
+<td>阿里最新，<strong>当前最强</strong></td>
+</tr>
+<tr>
+<td><strong>Qwen3-Embedding-4B</strong></td>
+<td>2560</td>
+<td>32k</td>
+<td>79</td>
+<td>性价比</td>
+</tr>
+<tr>
+<td><strong>Qwen3-Embedding-0.6B</strong></td>
+<td>1024</td>
+<td>32k</td>
+<td>75</td>
+<td>端侧</td>
+</tr>
+<tr>
+<td><strong>BGE-M3</strong></td>
+<td>1024</td>
+<td>8k</td>
+<td>76</td>
+<td><strong>社区主流</strong>，多语 + 多粒度</td>
+</tr>
+<tr>
+<td><strong>bge-large-zh-v1.5</strong></td>
+<td>1024</td>
+<td>512</td>
+<td>70</td>
+<td>短文本中文</td>
+</tr>
+<tr>
+<td><strong>bge-base-zh-v1.5</strong></td>
+<td>768</td>
+<td>512</td>
+<td>67</td>
+<td>性价比</td>
+</tr>
+<tr>
+<td><strong>m3e-large</strong></td>
+<td>1024</td>
+<td>512</td>
+<td>65</td>
+<td>老牌中文</td>
+</tr>
+<tr>
+<td><strong>GTE-Qwen2-7B</strong></td>
+<td>3584</td>
+<td>32k</td>
+<td>75</td>
+<td>阿里</td>
+</tr>
+<tr>
+<td><strong>multilingual-e5-large</strong></td>
+<td>1024</td>
+<td>512</td>
+<td>68</td>
+<td>微软多语</td>
+</tr>
+<tr>
+<td><strong>stella_en_400M_v5</strong></td>
+<td>1024</td>
+<td>512</td>
+<td>73 (英文)</td>
+<td>英文小模型</td>
+</tr>
+</tbody>
+</table>
+<h3>2.2 闭源</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>维度</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OpenAI text-embedding-3-large</strong></td>
+<td>3072</td>
+<td>通用强</td>
+</tr>
+<tr>
+<td><strong>OpenAI text-embedding-3-small</strong></td>
+<td>1536</td>
+<td>性价比</td>
+</tr>
+<tr>
+<td><strong>Cohere embed-multilingual-v3</strong></td>
+<td>1024</td>
+<td>多语</td>
+</tr>
+<tr>
+<td><strong>Voyage AI embed-3</strong></td>
+<td>1024</td>
+<td>高准确</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>3. Reranker 模型（搭配使用）</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>类型</th>
+<th>中文</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>bge-reranker-v2-m3</strong></td>
+<td>Cross-Encoder</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>主流首选</td>
+</tr>
+<tr>
+<td><strong>Qwen3-Reranker</strong></td>
+<td>Cross-Encoder</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>阿里最新</td>
+</tr>
+<tr>
+<td><strong>bge-reranker-large</strong></td>
+<td>Cross-Encoder</td>
+<td>⭐⭐⭐⭐</td>
+<td>老牌</td>
+</tr>
+<tr>
+<td><strong>Cohere Rerank 3</strong></td>
+<td>API</td>
+<td>⭐⭐⭐⭐</td>
+<td>闭源</td>
+</tr>
+<tr>
+<td><strong>Jina Reranker v2</strong></td>
+<td>Cross-Encoder</td>
+<td>⭐⭐⭐⭐</td>
+<td>多语</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>配比经验</strong>：召回 100 → Rerank → 取 Top 5~10。</p>
+</blockquote>
+<hr/>
+<h2>4. 多模态 Embedding</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>模态</th>
+<th>维度</th>
+<th>中文</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CLIP ViT-L/14</strong></td>
+<td>图文</td>
+<td>768</td>
+<td>弱</td>
+<td>英文标杆</td>
+</tr>
+<tr>
+<td><strong>SigLIP-2</strong></td>
+<td>图文</td>
+<td>1152</td>
+<td>⭐⭐⭐</td>
+<td>CLIP 升级</td>
+</tr>
+<tr>
+<td><strong>Chinese-CLIP</strong></td>
+<td>图文</td>
+<td>512/1024</td>
+<td>⭐⭐⭐⭐</td>
+<td>中文图文检索</td>
+</tr>
+<tr>
+<td><strong>CN-CLIP</strong>（OFA）</td>
+<td>图文</td>
+<td>512</td>
+<td>⭐⭐⭐⭐</td>
+<td>阿里达摩</td>
+</tr>
+<tr>
+<td><strong>Qwen3-VL Embedding</strong></td>
+<td>图文</td>
+<td>4096</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>跨模态最强</td>
+</tr>
+<tr>
+<td><strong>BGE-VL</strong></td>
+<td>图文</td>
+<td>1024</td>
+<td>⭐⭐⭐⭐</td>
+<td>智源</td>
+</tr>
+<tr>
+<td><strong>JinaCLIP-v2</strong></td>
+<td>图文</td>
+<td>1024</td>
+<td>⭐⭐⭐</td>
+<td>多语</td>
+</tr>
+<tr>
+<td><strong>CLAP</strong></td>
+<td>音频文本</td>
+<td>512</td>
+<td>弱</td>
+<td>音频检索</td>
+</tr>
+<tr>
+<td><strong>VideoCLIP</strong></td>
+<td>视频文本</td>
+<td>512</td>
+<td>弱</td>
+<td>视频检索</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>5. 选型决策矩阵</h2>
+<pre><code>你的语言？
+├─ 中文为主
+│   ├─ 短文本（&lt; 512） → bge-large-zh-v1.5 (开源轻量)
+│   ├─ 长文本（&lt; 8k） → bge-m3 ⭐
+│   ├─ 极长文本（&gt; 8k） → Qwen3-Embedding
+│   └─ 端侧 → bge-base-zh-v1.5 / Qwen3-Embedding-0.6B
+├─ 多语
+│   ├─ 通用 → bge-m3
+│   └─ 准确率优先 → Qwen3-Embedding-8B
+└─ 仅英文 → stella / OpenAI 3-large
+
+你的部署？
+├─ 本地 GPU → bge-m3 / Qwen3-Embedding（开源）
+├─ Mac MPS → bge-m3（兼容好）
+├─ CPU 推理 → bge-base / fastembed (ONNX)
+└─ 云 API → Qwen Embedding API / OpenAI / Cohere
+</code></pre>
+<hr/>
+<h2>6. 审核业务推荐方案</h2>
+<table>
+<thead>
+<tr>
+<th>用途</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>法规/判例文本检索</td>
+<td><strong>bge-m3</strong> + bge-reranker-v2-m3</td>
+</tr>
+<tr>
+<td>章节相似检索（长文）</td>
+<td><strong>Qwen3-Embedding-4B</strong></td>
+</tr>
+<tr>
+<td>短文本（标题/作者画像）</td>
+<td>bge-large-zh-v1.5</td>
+</tr>
+<tr>
+<td>违规图相似检索</td>
+<td><strong>Chinese-CLIP</strong></td>
+</tr>
+<tr>
+<td>图文多模态判例库</td>
+<td><strong>Qwen3-VL Embedding</strong></td>
+</tr>
+<tr>
+<td>端侧/边缘</td>
+<td>bge-base-zh-v1.5 ONNX</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. MTEB / CMTEB 排行榜</h2>
+<ul>
+<li><strong>MTEB</strong> (英文)：https://huggingface.co/spaces/mteb/leaderboard</li>
+<li><strong>CMTEB</strong> (中文)：https://huggingface.co/spaces/mteb/leaderboard?domain=zh</li>
+<li><strong>MMTEB</strong> (多模态)：https://huggingface.co/spaces/mteb/mmteb-leaderboard</li>
+</ul>
+<p><strong>注意</strong>：榜单刷分严重，<strong>业务上线必须自建评测集</strong>对比，别信榜单数。</p>
+<hr/>
+<h2>8. 自建评测集（关键）</h2>
+<pre><code class="language-python"># 1. 准备 (query, positive_doc, negative_docs) 三元组 100~500 条
+# 2. 用候选模型分别 embed 并查 Top-K
+# 3. 计算 Hit@K, MRR, NDCG
+# 4. 综合速度/显存/效果决策
+</code></pre>
+<p><strong>审核业务必备评测集</strong>：</p>
+<ul>
+<li>200 条章节 query → 各自标注 5 条相关判例</li>
+<li>100 条违规图 → 各自标注 5 条相似图</li>
+<li>300 条法规问询 → 各自标注 3 条相关条款</li>
+</ul>
+<hr/>
+<h2>9. 实战部署示例</h2>
+<h3>9.1 sentence-transformers</h3>
+<pre><code class="language-python">from sentence_transformers import SentenceTransformer
+model = SentenceTransformer("BAAI/bge-m3")
+embeddings = model.encode(["审核场景文本1", "文本2"], normalize_embeddings=True)
+</code></pre>
+<h3>9.2 vLLM Embedding Server（高并发）</h3>
+<pre><code class="language-bash">python -m vllm.entrypoints.openai.api_server \
+  --model BAAI/bge-m3 \
+  --task embed \
+  --port 8001
+</code></pre>
+<p>然后用 OpenAI SDK 直接调。</p>
+<h3>9.3 ONNX Runtime（CPU/边缘）</h3>
+<pre><code class="language-python">from fastembed import TextEmbedding
+model = TextEmbedding("BAAI/bge-base-zh-v1.5")
+embeddings = list(model.embed(["text1", "text2"]))
+</code></pre>
+<hr/>
+<h2>10. 常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>没归一化</strong></td>
+<td>encode 时 <code>normalize_embeddings=True</code></td>
+</tr>
+<tr>
+<td><strong>维度对不上向量库</strong></td>
+<td>建库前固定</td>
+</tr>
+<tr>
+<td><strong>混用不同 Embedding</strong></td>
+<td>一个库只用一个模型</td>
+</tr>
+<tr>
+<td><strong>句子太长被截断</strong></td>
+<td>模型 max_seq_length 注意</td>
+</tr>
+<tr>
+<td><strong>中文用纯英文模型</strong></td>
+<td>中文场景必须中文/多语模型</td>
+</tr>
+<tr>
+<td><strong>Embedding 跑得比 LLM 慢</strong></td>
+<td>Batch + GPU + ONNX</td>
+</tr>
+<tr>
+<td><strong>多模态向量空间未对齐</strong></td>
+<td>同一 CLIP，不混用</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>11. Embedding 质量调优技巧</h2>
+<table>
+<thead>
+<tr>
+<th>技巧</th>
+<th>收益</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>InstructEmbedding</strong></td>
+<td>加 "为这段文本生成检索向量：" 前缀</td>
+</tr>
+<tr>
+<td><strong>HyDE</strong></td>
+<td>用 LLM 生成假答案再 embed</td>
+</tr>
+<tr>
+<td><strong>Query Expansion</strong></td>
+<td>同义词扩展</td>
+</tr>
+<tr>
+<td><strong>Domain Adaption</strong></td>
+<td>用业务数据微调 embedding 模型</td>
+</tr>
+<tr>
+<td><strong>Late Interaction (ColBERT)</strong></td>
+<td>Token 级匹配，更精细</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>bge-m3 是 2026 中文 RAG 的事实标准</strong></li>
+<li><strong>Qwen3-Embedding 是当前最强</strong>，资源够选它</li>
+<li><strong>必须配 Reranker</strong>，纯向量召回上限受限</li>
+<li><strong>多模态用 Chinese-CLIP / Qwen3-VL Embedding</strong></li>
+<li><strong>自建评测集 &gt; 公开榜单分数</strong></li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-embedding-and-encoding">embedding-and-encoding</a> — Embedding 原理</li>
+<li><a href="#/wiki-vector-databases">vector-databases</a> — 向量库</li>
+<li><a href="#/wiki-rag-engineering">rag-engineering</a> — RAG 工程</li>
+<li><a href="#/wiki-multimodal-rag">multimodal-rag</a> — 多模态 RAG</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>MTEB / CMTEB 排行榜（2026.4）</li>
+<li>BGE / Qwen3-Embedding 官方文档</li>
+
+</ul>

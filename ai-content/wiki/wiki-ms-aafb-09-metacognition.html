@@ -1,0 +1,347 @@
+{
+  "id": "wiki-ms-aafb-09-metacognition",
+  "kind": "wiki",
+  "title": "L09 Metacognition：思考自己的思考",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-09-metacognition",
+  "desc": "元认知 4 大表现、Reflexion/Self-Refine/CRITIC 落地",
+  "tags": "Metacognition 元认知 自反思 Agent",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-ms-aafb-05-agentic-rag",
+    "wiki-agent-engineering-practice",
+    "wiki-ms-aafb-13-agent-memory",
+    "wiki-audit-data-flywheel"
+  ],
+  "order": 363
+}
+---
+<h2>概述</h2>
+<p><strong>Metacognition = 思考自己的思考</strong>。让 AI Agent 不仅完成任务，还能<strong>评估自己怎么完成的、为何选这条路径、哪步可能有问题、下次怎么做更好</strong>。本课是从"工具型 Agent"到"反思型 Agent"的关键升级，配套完整 Travel Agent 代码示例（1434 行的最长课程）。</p>
+<blockquote>
+<p><strong>核心</strong>：真正的元认知 = AI <strong>显式推理自己的推理</strong>。</p>
+</blockquote>
+<hr/>
+<h2>1. 元认知 4 大价值</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Transparency</strong></td>
+<td>Agent 能解释自己的推理和决策</td>
+</tr>
+<tr>
+<td><strong>Reasoning</strong></td>
+<td>综合多源信息做合理决策</td>
+</tr>
+<tr>
+<td><strong>Adaptation</strong></td>
+<td>适应新环境和变化条件</td>
+</tr>
+<tr>
+<td><strong>Perception</strong></td>
+<td>准确识别和解释环境数据</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 元认知的 4 大表现</h2>
+<blockquote>
+<p>不是普通的 self-correction，而是更深层的"思考自己怎么思考"</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>表现</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Self-Reflection</strong></td>
+<td>"我优先选了便宜机票……可能漏了直飞，让我重检查"</td>
+</tr>
+<tr>
+<td><strong>Adaptability</strong></td>
+<td>改决策<strong>策略</strong>而非只改最终推荐</td>
+</tr>
+<tr>
+<td><strong>Error Correction</strong></td>
+<td>自主检测+纠错</td>
+</tr>
+<tr>
+<td><strong>Resource Management</strong></td>
+<td>优化时间/算力使用</td>
+</tr>
+</tbody>
+</table>
+<p>例：</p>
+<blockquote>
+<p>"Whenever I see the user mention 'too crowded', I should not only remove certain attractions but also reflect that <strong>my method of picking 'top attractions' is flawed</strong> if I always rank by popularity."</p>
+</blockquote>
+<hr/>
+<h2>3. AI Agent 三要素（本课视角）</h2>
+<pre><code>Agent = Persona + Tools + Skills
+</code></pre>
+<p>三者组合 = "expertise unit"。</p>
+<ul>
+<li><strong>Persona</strong>：人格、风格</li>
+<li><strong>Tools</strong>：能调用的能力</li>
+<li><strong>Skills</strong>：知识 + 专业</li>
+</ul>
+<hr/>
+<h2>4. 元认知在 Travel Agent 的应用</h2>
+<h3>4.1 当前任务</h3>
+<p>帮用户规划巴黎之行。</p>
+<h3>4.2 步骤</h3>
+<ol>
+<li>Gather Preferences</li>
+<li>Retrieve Information</li>
+<li>Generate Recommendations</li>
+<li>Adjust Based on Feedback</li>
+</ol>
+<h3>4.3 元认知体现</h3>
+<table>
+<thead>
+<tr>
+<th>元认知</th>
+<th>具体动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分析用户反馈</td>
+<td>看哪些推荐受欢迎，调整未来推荐策略</td>
+</tr>
+<tr>
+<td>Adaptability</td>
+<td>用户曾说"不喜欢拥挤" → 不再推荐高峰期热门景点</td>
+</tr>
+<tr>
+<td>Error Correction</td>
+<td>上次订到满房酒店 → 现在订前必查可用性</td>
+</tr>
+</tbody>
+</table>
+<h3>4.4 简化代码示例</h3>
+<pre><code class="language-python">class Travel_Agent:
+    def __init__(self):
+        self.user_preferences = {}
+        self.experience_data = []  # ★ 元认知的"经验池"
+
+    def adjust_based_on_feedback(self, feedback):
+        self.experience_data.append(feedback)
+        # ★ 分析反馈，调整偏好
+        self.user_preferences = adjust_preferences(self.user_preferences, feedback)
+</code></pre>
+<hr/>
+<h2>5. Planning + Metacognition 9 步范式</h2>
+<table>
+<thead>
+<tr>
+<th>步</th>
+<th>动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Gather User Preferences</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Retrieve Information</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Generate Recommendations</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Present Itinerary</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Collect Feedback</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Adjust Based on Feedback</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Final Confirmation</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Book and Confirm</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Provide Ongoing Support</td>
+</tr>
+</tbody>
+</table>
+<p>每步都可以加元认知：完成后自评"是否合理 / 哪些假设站不住"。</p>
+<hr/>
+<h2>6. 元认知的 3 个落地技术</h2>
+<h3>6.1 Reflexion（语言强化学习）</h3>
+<ul>
+<li>失败后写"反思笔记"</li>
+<li>下次推理把笔记加入 Context</li>
+<li>论文：Shinn et al., 2303.11366</li>
+</ul>
+<h3>6.2 Self-Refine（自精炼）</h3>
+<ul>
+<li>输出 → 自评 → 改写 → 再自评</li>
+<li>论文：Madaan et al., 2303.17651</li>
+</ul>
+<h3>6.3 CRITIC（工具辅助自纠错）</h3>
+<ul>
+<li>用工具（搜索/代码）核实自己的输出</li>
+<li>论文：Gou et al., 2305.11738</li>
+</ul>
+<p>参考 <a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> Reflexion 模式。</p>
+<hr/>
+<h2>7. 与本知识库映射</h2>
+<table>
+<thead>
+<tr>
+<th>本课概念</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metacognition</td>
+<td>全新概念，本页是基础</td>
+</tr>
+<tr>
+<td>Self-Reflection</td>
+<td><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> Reflexion</td>
+</tr>
+<tr>
+<td>Experience Pool</td>
+<td><a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a> Episodic Memory</td>
+</tr>
+<tr>
+<td>Self-Refine + CRITIC</td>
+<td><a href="#/wiki-ms-aafb-05-agentic-rag">ms-aafb-05-agentic-rag</a></td>
+</tr>
+<tr>
+<td>Adaptability</td>
+<td>数据飞轮 <a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. 审核业务的元认知应用</h2>
+<h3>8.1 三个层级</h3>
+<ol>
+<li><strong>回合级</strong>：每次判定后自评"信心多少？是否需查更多？"</li>
+<li><strong>会话级</strong>：处理完一章节，反思"用了哪些工具？哪个最关键？"</li>
+<li><strong>长期级</strong>：每周复盘，"哪类案件我最容易判错？"</li>
+</ol>
+<h3>8.2 具体落地</h3>
+<pre><code>章节判定后：
+1. Verdict + Confidence
+2. Self-Reflection LLM 调用：
+   "我刚才判 [屏蔽]，理由是 [...]。
+    检查：
+    - 法规依据是否充分？
+    - 是否有相反证据？
+    - 我的方法（看关键词）是否有偏差？"
+3. 若 self-reflection 发现问题 → re-judge / 加查证据 / HITL
+</code></pre>
+<h3>8.3 长期元认知（数据飞轮支撑）</h3>
+<ul>
+<li>每周分析"AI 判定 vs 人审最终判定"差异</li>
+<li>找系统性偏差（如"AI 总把诗歌型敏感词漏放"）</li>
+<li>→ 调整训练数据 / Prompt / 工具</li>
+</ul>
+<hr/>
+<h2>9. 元认知 vs Agentic RAG vs Reflexion</h2>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>关注点</th>
+<th>范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Agentic RAG</strong></td>
+<td>数据获取的循环</td>
+<td>信息层</td>
+</tr>
+<tr>
+<td><strong>Reflexion</strong></td>
+<td>行动失败后的反思</td>
+<td>单轮</td>
+</tr>
+<tr>
+<td><strong>Metacognition</strong></td>
+<td>思考自己的思考策略</td>
+<td>跨任务/会话</td>
+</tr>
+</tbody>
+</table>
+<p>三者递进：Agentic RAG ⊂ Reflexion ⊂ Metacognition。</p>
+<hr/>
+<h2>10. 元认知陷阱</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>表现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>过度反思</strong></td>
+<td>每步都自评 → 慢 + 贵</td>
+</tr>
+<tr>
+<td><strong>反思幻觉</strong></td>
+<td>LLM 反思也可能错 → 信不过</td>
+</tr>
+<tr>
+<td><strong>死循环反思</strong></td>
+<td>反思自己的反思的反思……要设上限</td>
+</tr>
+<tr>
+<td><strong>没有反思数据落地</strong></td>
+<td>反思了不存就是浪费</td>
+</tr>
+</tbody>
+</table>
+<p><strong>对策</strong>：限定反思频率（每 N 步或低置信度时）；反思要能影响下次决策；存到 Episodic Memory。</p>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>元认知 = 思考自己怎么思考</strong>，比 Reflexion 更深一层</li>
+<li><strong>Persona + Tools + Skills = expertise unit</strong></li>
+<li><strong>3 大落地技术</strong>：Reflexion / Self-Refine / CRITIC</li>
+<li><strong>审核业务</strong>：回合级自评 + 长期偏差分析双管齐下</li>
+<li><strong>数据飞轮的本质就是系统级元认知</strong></li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-ms-aafb-05-agentic-rag">ms-aafb-05-agentic-rag</a> — Agentic RAG（信息层反思）</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Reflexion 模式</li>
+<li><a href="#/wiki-ms-aafb-13-agent-memory">ms-aafb-13-agent-memory</a> — Episodic Memory（反思的存储）</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> — 业务级元认知</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（1434 行，本课程最长）</li>
+<li>关联论文：Reflexion / Self-Refine / CRITIC</li>
+</ul>

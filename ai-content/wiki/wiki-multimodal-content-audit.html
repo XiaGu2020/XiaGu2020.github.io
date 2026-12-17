@@ -1,0 +1,479 @@
+{
+  "id": "wiki-multimodal-content-audit",
+  "kind": "wiki",
+  "title": "多模态内容审核",
+  "group": "08 多模态审核",
+  "slug": "multimodal-content-audit",
+  "desc": "图文联合审核/视频审核/音频审核架构",
+  "tags": "多模态 图像审核 视频审核 音频审核 OCR CLIP 封面审核",
+  "links": [
+    "wiki-audit-anti-evasion",
+    "wiki-audit-four-layer-funnel",
+    "wiki-llm-vlm-model-index",
+    "wiki-three-model-cascade"
+  ],
+  "order": 376
+}
+---
+<h2>概述</h2>
+<p>当前审核系统以文本审核为核心（RoBERTa + Qwen3Guard 三模型级联），但网络小说平台的内容形态正在扩展：封面插画、漫画、有声书、短视频推广等。多模态审核需要在文本审核基础上，增加图像理解、视频分析、音频识别能力。本文从网文平台的实际需求出发，规划多模态审核的技术路线。</p>
+<h2>网文平台多模态审核需求</h2>
+<h3>内容形态 × 审核需求矩阵</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">内容形态</th>
+<th style="text-align:left">当前覆盖</th>
+<th style="text-align:left">审核重点</th>
+<th style="text-align:left">日均量级</th>
+<th style="text-align:left">优先级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>章节正文</strong></td>
+<td style="text-align:left">✅ 已有</td>
+<td style="text-align:left">涉黄/涉政/暴力/广告</td>
+<td style="text-align:left">~10 万条</td>
+<td style="text-align:left">已完成</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>书名/简介</strong></td>
+<td style="text-align:left">✅ 已有</td>
+<td style="text-align:left">标题党/引流/违规</td>
+<td style="text-align:left">~1 万条</td>
+<td style="text-align:left">已完成</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>封面图片</strong></td>
+<td style="text-align:left">❌ 缺失</td>
+<td style="text-align:left">色情封面/暴力图片/广告图</td>
+<td style="text-align:left">~5000 张/天</td>
+<td style="text-align:left"><strong>P0</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>章节插画</strong></td>
+<td style="text-align:left">❌ 缺失</td>
+<td style="text-align:left">漫画中的色情/暴力画面</td>
+<td style="text-align:left">~2000 张/天</td>
+<td style="text-align:left"><strong>P1</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>评论区图片</strong></td>
+<td style="text-align:left">❌ 缺失</td>
+<td style="text-align:left">用户上传的违规图片</td>
+<td style="text-align:left">~3000 张/天</td>
+<td style="text-align:left"><strong>P1</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>有声书音频</strong></td>
+<td style="text-align:left">❌ 缺失</td>
+<td style="text-align:left">语音中的违规内容</td>
+<td style="text-align:left">~500 条/天</td>
+<td style="text-align:left"><strong>P2</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>短视频推广</strong></td>
+<td style="text-align:left">❌ 缺失</td>
+<td style="text-align:left">视频中的违规画面/语音</td>
+<td style="text-align:left">~200 条/天</td>
+<td style="text-align:left"><strong>P2</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>多模态的独特挑战</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">挑战</th>
+<th style="text-align:left">文本审核</th>
+<th style="text-align:left">多模态审核</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>隐蔽性</strong></td>
+<td style="text-align:left">谐音/拼音可检测</td>
+<td style="text-align:left">图片中的隐晦内容难以规则匹配</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>计算成本</strong></td>
+<td style="text-align:left">RoBERTa &lt;10ms</td>
+<td style="text-align:left">图像模型 ~100ms，视频 ~1-5s</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>存储成本</strong></td>
+<td style="text-align:left">文本轻量</td>
+<td style="text-align:left">图片/视频/音频存储成本高</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>标注成本</strong></td>
+<td style="text-align:left">文本标注相对容易</td>
+<td style="text-align:left">图像/视频标注需要专业标注员</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>跨模态</strong></td>
+<td style="text-align:left">单模态即可</td>
+<td style="text-align:left">封面+标题组合才能判断是否违规</td>
+</tr>
+</tbody>
+</table>
+<h2>图像审核技术方案</h2>
+<h3>三层图像审核架构</h3>
+<pre><code>图片输入
+    │
+    ▼
+[第一层：哈希去重 + 黑名单比对]  → &lt;5ms
+    │ 命中 → 直接拦截
+    │ 未命中 ↓
+    ▼
+[第二层：分类模型快筛]  → ~50-100ms
+    │ 使用 NSFW 分类模型
+    │ 输出：安全/色情/暴力/广告/... + 置信度
+    │
+    │ 高置信度安全 → 通过
+    │ 高置信度违规 → 拦截
+    │ 灰区 ↓
+    ▼
+[第三层：VLM 深度理解]  → ~1-3s
+    │ 使用视觉语言模型（如 Qwen-VL）
+    │ 理解图片内容 + 文字语境
+    │ 输出：结构化审核报告
+    │
+    └→ 仍不确定 → 人工审核
+</code></pre>
+<h3>关键技术选型</h3>
+<h4>图像分类模型</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">速度</th>
+<th style="text-align:left">适用场景</th>
+<th style="text-align:left">推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>CLIP (OpenAI)</strong></td>
+<td style="text-align:left">400M</td>
+<td style="text-align:left">~50ms</td>
+<td style="text-align:left">通用图文匹配</td>
+<td style="text-align:left">零样本分类</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>NSFW Detector</strong></td>
+<td style="text-align:left">50-100M</td>
+<td style="text-align:left">~30ms</td>
+<td style="text-align:left">色情内容检测</td>
+<td style="text-align:left">封面审核首选</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen-VL-2B</strong></td>
+<td style="text-align:left">2B</td>
+<td style="text-align:left">~200ms</td>
+<td style="text-align:left">图文理解</td>
+<td style="text-align:left">灰区复核</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>InternVL-4B</strong></td>
+<td style="text-align:left">4B</td>
+<td style="text-align:left">~500ms</td>
+<td style="text-align:left">多模态推理</td>
+<td style="text-align:left">深度理解</td>
+</tr>
+</tbody>
+</table>
+<h4>OCR + 文字审核联动</h4>
+<pre><code class="language-python">class ImageTextAudit:
+    """图片中的文字审核：OCR 提取 → 文本审核管道"""
+    
+    def __init__(self):
+        self.ocr_engine = PaddleOCR(use_angle_cls=True, lang='ch')
+        self.text_auditor = RoBERTaService()  # 复用现有文本审核
+    
+    async def audit_image_text(self, image_path: str) -&gt; dict:
+        # 1. OCR 识别图片中的文字
+        ocr_result = self.ocr_engine.ocr(image_path)
+        texts = [line[1][0] for line in ocr_result[0] if line[1][1] &gt; 0.8]
+        
+        if not texts:
+            return {"text_in_image": False}
+        
+        # 2. 将提取的文字送入文本审核管道
+        combined_text = " ".join(texts)
+        text_audit = self.text_auditor.predict(combined_text)
+        
+        return {
+            "text_in_image": True,
+            "extracted_text": combined_text,
+            "text_audit_result": text_audit,
+            "ocr_confidence": min(line[1][1] for line in ocr_result[0])
+        }
+</code></pre>
+<h3>封面审核专项方案</h3>
+<pre><code class="language-python">class CoverAuditPipeline:
+    """封面审核管道：图片分类 + OCR + 图文一致性"""
+    
+    async def audit_cover(self, image: bytes, book_title: str, book_genre: str) -&gt; dict:
+        # 并行执行三项检查
+        nsfw_result, ocr_result, clip_result = await asyncio.gather(
+            self.nsfw_classify(image),              # 色情/暴力检测
+            self.ocr_text_audit(image),             # 图中文字审核
+            self.clip_consistency(image, book_title) # 封面与书名一致性
+        )
+        
+        # 综合决策
+        if nsfw_result["nsfw_score"] &gt; 0.9:
+            return {"label": "porn", "confidence": nsfw_result["nsfw_score"]}
+        
+        if ocr_result.get("text_audit_result", {}).get("label") != "safe":
+            return {"label": ocr_result["text_audit_result"]["label"],
+                    "source": "text_in_image"}
+        
+        if clip_result["consistency"] &lt; 0.3:
+            return {"label": "review", "reason": "封面与书名严重不匹配"}
+        
+        return {"label": "safe", "confidence": 0.9}
+</code></pre>
+<h2>视频审核技术方案</h2>
+<h3>视频审核流程</h3>
+<pre><code>视频输入
+    │
+    ▼
+[预处理] 
+    ├── 关键帧提取（每秒 1-2 帧 或 场景切换检测）
+    ├── 音频轨分离
+    └── 字幕/弹幕提取
+    │
+    ├── 关键帧 → 图像审核管道（复用）
+    ├── 音频轨 → ASR 转文字 → 文本审核管道（复用）
+    └── 字幕 → 文本审核管道（复用）
+    │
+    ▼
+[结果聚合]
+    ├── 任一模态违规 → 标记违规 + 定位时间戳
+    ├── 多模态交叉验证
+    └── 综合置信度计算
+</code></pre>
+<h3>关键帧提取策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">帧率</th>
+<th style="text-align:left">适用场景</th>
+<th style="text-align:left">成本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>均匀采样</strong></td>
+<td style="text-align:left">1 fps</td>
+<td style="text-align:left">通用，简单高效</td>
+<td style="text-align:left">低</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>场景切换检测</strong></td>
+<td style="text-align:left">动态</td>
+<td style="text-align:left">避免重复帧，提高效率</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>运动检测</strong></td>
+<td style="text-align:left">动态</td>
+<td style="text-align:left">关注动作变化大的片段</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>全帧分析</strong></td>
+<td style="text-align:left">原始帧率</td>
+<td style="text-align:left">极高要求场景</td>
+<td style="text-align:left">高（不推荐）</td>
+</tr>
+</tbody>
+</table>
+<h2>音频审核技术方案</h2>
+<h3>ASR + 文本审核联动</h3>
+<pre><code class="language-python">class AudioAuditPipeline:
+    """音频审核：ASR 转文字 → 文本审核"""
+    
+    def __init__(self):
+        # Whisper 或 FunASR 做语音识别
+        self.asr_model = whisper.load_model("medium")
+        self.text_auditor = TextAuditPipeline()
+    
+    async def audit_audio(self, audio_path: str) -&gt; dict:
+        # 1. ASR 语音转文字
+        result = self.asr_model.transcribe(
+            audio_path, language="zh",
+            word_timestamps=True  # 保留时间戳用于定位
+        )
+        
+        # 2. 分段送入文本审核
+        segments_audit = []
+        for segment in result["segments"]:
+            text_result = await self.text_auditor.audit(segment["text"])
+            if text_result["label"] != "safe":
+                segments_audit.append({
+                    "start": segment["start"],
+                    "end": segment["end"],
+                    "text": segment["text"],
+                    "audit_result": text_result
+                })
+        
+        # 3. 声纹/情绪分析（进阶）
+        # emotion = self.emotion_detect(audio_path)
+        
+        return {
+            "full_transcript": result["text"],
+            "violations": segments_audit,
+            "label": "violation" if segments_audit else "safe"
+        }
+</code></pre>
+<h3>音频特有的审核挑战</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">挑战</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">应对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>方言/口音</strong></td>
+<td style="text-align:left">ASR 对方言识别率低</td>
+<td style="text-align:left">使用多方言 ASR 或标记低置信度转人审</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>背景噪音</strong></td>
+<td style="text-align:left">影响 ASR 准确率</td>
+<td style="text-align:left">降噪预处理 + 置信度过滤</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>音效/语气</strong></td>
+<td style="text-align:left">"啊啊啊" 可能是打斗也可能是色情</td>
+<td style="text-align:left">结合上下文（有声书章节信息）判断</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>多说话人</strong></td>
+<td style="text-align:left">角色对话中的违规内容</td>
+<td style="text-align:left">说话人分离 + 角色标注</td>
+</tr>
+</tbody>
+</table>
+<h2>跨模态融合审核</h2>
+<h3>图文联合审核</h3>
+<p>网文平台的核心跨模态场景：<strong>封面 + 书名 + 简介</strong> 的组合审核。</p>
+<pre><code>单独看各部分：
+  封面：一个穿着暴露的女性角色 → 灰区（可能是正常 CG 插画）
+  书名："都市之夜" → 安全
+  简介："深夜的城市，暧昧的故事..." → 灰区
+
+组合审核：
+  封面（暴露） + 书名（暗示） + 简介（暧昧） = 综合判定色情擦边
+  
+  → 这就是跨模态融合审核的价值
+</code></pre>
+<h3>融合策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">方法</th>
+<th style="text-align:left">优势</th>
+<th style="text-align:left">劣势</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>决策层融合</strong></td>
+<td style="text-align:left">各模态独立审核 → 加权投票</td>
+<td style="text-align:left">简单可解释</td>
+<td style="text-align:left">无法捕捉跨模态关联</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>特征层融合</strong></td>
+<td style="text-align:left">提取各模态特征 → 拼接 → 统一分类器</td>
+<td style="text-align:left">能学习跨模态关联</td>
+<td style="text-align:left">需要训练数据</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>VLM 端到端</strong></td>
+<td style="text-align:left">直接用 VLM 理解图文组合</td>
+<td style="text-align:left">最强理解能力</td>
+<td style="text-align:left">成本高，速度慢</td>
+</tr>
+</tbody>
+</table>
+<p><strong>推荐路径</strong>：先用<strong>决策层融合</strong>（简单有效，不需要额外训练数据），后期升级到 <strong>VLM 端到端</strong>。</p>
+<h2>落地路线图</h2>
+<h3>三阶段规划</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">时间</th>
+<th style="text-align:left">目标</th>
+<th style="text-align:left">核心工作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>阶段一</strong></td>
+<td style="text-align:left">1-2 月</td>
+<td style="text-align:left">封面图片审核上线</td>
+<td style="text-align:left">NSFW 分类 + OCR + CLIP</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>阶段二</strong></td>
+<td style="text-align:left">3-4 月</td>
+<td style="text-align:left">评论区图片 + 插画审核</td>
+<td style="text-align:left">扩展图像审核覆盖范围</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>阶段三</strong></td>
+<td style="text-align:left">5-6 月</td>
+<td style="text-align:left">有声书音频审核</td>
+<td style="text-align:left">ASR + 文本审核联动</td>
+</tr>
+</tbody>
+</table>
+<h3>阶段一详细计划</h3>
+<pre><code>Week 1：调研 + 选型
+├── 评测 3-5 个 NSFW 分类模型在网文封面数据上的表现
+├── 选择 OCR 引擎（PaddleOCR vs EasyOCR）
+└── 准备 1000 张标注封面数据（安全/违规/灰区）
+
+Week 2-3：开发 + 集成
+├── 封面审核 FastAPI 服务
+├── 与现有审核管道集成
+└── 管理后台添加图片审核结果展示
+
+Week 4：测试 + 上线
+├── 影子模式运行 3 天
+├── 人工抽检 500 张评估准确率
+└── 金丝雀发布 → 全量
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>从封面审核入手</strong> — 量不大（~5000/天）、需求明确（NSFW 检测）、技术成熟</li>
+<li><strong>最大化复用现有管道</strong> — OCR 提取文字后走现有文本审核管道，不重复建设</li>
+<li><strong>跨模态组合是核心价值</strong> — 单模态判灰区，组合起来才能判定</li>
+<li><strong>视频=图片+音频</strong> — 关键帧送图像管道，音频 ASR 后送文本管道</li>
+<li><strong>VLM 是未来方向</strong> — 当前用分类模型 + 规则，后期升级到 VLM 端到端理解</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> — 图像审核同样遵循四层漏斗架构</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 文本审核的级联架构可类推到图像</li>
+<li><a href="#/wiki-llm-vlm-model-index">llm-vlm-model-index</a> — VLM 模型选型参考</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> — 图像对抗（对抗样本/隐写术）</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（五层架构中的感知层规划）</li>
+<li>（系统演进方向）</li>
+</ul>

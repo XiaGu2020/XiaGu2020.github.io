@@ -1,0 +1,381 @@
+{
+  "id": "wiki-function-calling-tool-use",
+  "kind": "wiki",
+  "title": "Function Calling 与 Tool Use 机制详解",
+  "group": "07 智能体与工具",
+  "slug": "function-calling-tool-use",
+  "desc": "OpenAI/Claude/Qwen FC 标准，JSON Schema 设计",
+  "tags": "Function-Calling Tool-Use Agent JSON-Schema",
+  "links": [
+    "wiki-agent-engineering-practice",
+    "wiki-mcp-protocol",
+    "wiki-ai-agent-design-patterns",
+    "wiki-prompt-engineering-patterns"
+  ],
+  "order": 352
+}
+---
+<h2>概述</h2>
+<p><strong>Function Calling</strong>（OpenAI 命名）/ <strong>Tool Use</strong>（Anthropic 命名）让 LLM 不再只输出文本，而是输出"调用某个函数 + 参数"。这是 Agent 的基础能力，也是 LLM 与现实世界打通的桥梁。审核业务用它接入敏感词查询、判例检索、数据库写入等几十个工具。</p>
+<blockquote>
+<p><strong>本质</strong>：把"工具列表 + JSON Schema"塞进 Prompt，模型学会输出符合 Schema 的 JSON，业务代码解析后调用。</p>
+</blockquote>
+<hr/>
+<h2>1. 工作原理（4 步循环）</h2>
+<pre><code>┌─────────────────────────────────────────────────┐
+│ 1. 注册工具：把 tools 列表传给模型 (name+desc+schema)  │
+│ 2. 模型决策：返回 tool_call (name + arguments JSON) │
+│ 3. 业务执行：解析 JSON，调用真实函数，拿到 result      │
+│ 4. 回传结果：把 result 作为 message 喂回模型           │
+│ → 模型决定继续调工具 or 输出最终答案                   │
+└─────────────────────────────────────────────────┘
+</code></pre>
+<hr/>
+<h2>2. OpenAI/Qwen 标准接口示例</h2>
+<h3>2.1 定义工具</h3>
+<pre><code class="language-python">tools = [{
+    "type": "function",
+    "function": {
+        "name": "search_sensitive_words",
+        "description": "在敏感词库中搜索给定文本命中的敏感词",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "待审核文本"},
+                "category": {
+                    "type": "string",
+                    "enum": ["涉黄", "涉政", "暴力", "全部"],
+                    "description": "敏感词类别"
+                }
+            },
+            "required": ["text"]
+        }
+    }
+}]
+</code></pre>
+<h3>2.2 调用模型</h3>
+<pre><code class="language-python">import openai
+client = openai.OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+
+messages = [{"role": "user", "content": "审核这段：xxx"}]
+
+resp = client.chat.completions.create(
+    model="qwen3:8b",
+    messages=messages,
+    tools=tools,
+    tool_choice="auto"  # auto / required / none / 指定工具
+)
+
+if resp.choices[0].message.tool_calls:
+    for tc in resp.choices[0].message.tool_calls:
+        name = tc.function.name
+        args = json.loads(tc.function.arguments)
+        result = execute_tool(name, args)  # 真实执行
+        messages.append(resp.choices[0].message)
+        messages.append({
+            "role": "tool",
+            "tool_call_id": tc.id,
+            "content": json.dumps(result)
+        })
+    # 再调一次让模型基于结果生成回答
+    final = client.chat.completions.create(model="qwen3:8b", messages=messages)
+</code></pre>
+<hr/>
+<h2>3. JSON Schema 设计要点</h2>
+<table>
+<thead>
+<tr>
+<th>要点</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>name 简短英文</strong></td>
+<td>蛇形命名，如 <code>search_keywords</code></td>
+</tr>
+<tr>
+<td><strong>description 关键</strong></td>
+<td>模型靠它判断何时调用，写清楚"什么场景用、参数含义"</td>
+</tr>
+<tr>
+<td><strong>参数类型严格</strong></td>
+<td>enum 限制选择，pattern 限制格式</td>
+</tr>
+<tr>
+<td><strong>required 字段</strong></td>
+<td>必填项一定标 required</td>
+</tr>
+<tr>
+<td><strong>避免重叠工具</strong></td>
+<td>功能相似的两个工具会让模型选不准</td>
+</tr>
+<tr>
+<td><strong>数量控制</strong></td>
+<td>工具 &gt; 30 个建议分组/分阶段</td>
+</tr>
+</tbody>
+</table>
+<p><strong>好坏对比</strong>：</p>
+<pre><code class="language-json">// ❌ 坏
+{"name": "do_thing", "description": "处理数据"}
+
+// ✅ 好
+{
+  "name": "retrieve_audit_cases",
+  "description": "从历史审核判例库中检索与给定章节文本最相似的 N 条判例，返回判例文本+判定结果+依据法规。仅在需要参考历史相似案件时调用。",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "text": {"type": "string", "description": "章节正文，建议 ≤ 2000 字"},
+      "k": {"type": "integer", "default": 5, "minimum": 1, "maximum": 20}
+    },
+    "required": ["text"]
+  }
+}
+</code></pre>
+<hr/>
+<h2>4. 三大主流方案对比</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>标准化</th>
+<th>模型支持</th>
+<th>优劣</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OpenAI Function Calling</strong></td>
+<td>OpenAI API</td>
+<td>GPT-4o/Qwen/DeepSeek/GLM 全支持</td>
+<td>事实标准 ⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Anthropic Tool Use</strong></td>
+<td>Claude API</td>
+<td>Claude 系列</td>
+<td>API 略不同</td>
+</tr>
+<tr>
+<td><strong>MCP (Model Context Protocol)</strong></td>
+<td>Anthropic 协议</td>
+<td>跨模型</td>
+<td>跨工具/可发现 ⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>手撸 ReAct + Prompt</strong></td>
+<td>无</td>
+<td>任意模型</td>
+<td>老旧、易错 ⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<p>参考 <a href="#/wiki-mcp-protocol">mcp-protocol</a>。</p>
+<hr/>
+<h2>5. 并行调用（Parallel Function Calling）</h2>
+<p>模型可在一次响应中返回多个 tool_call，业务并行执行：</p>
+<pre><code class="language-python"># 模型可能同时输出
+tool_calls = [
+    {name: "search_keywords", arguments: {...}},
+    {name: "retrieve_cases", arguments: {...}},
+    {name: "query_author", arguments: {...}}
+]
+# 业务并行执行节省时间
+results = await asyncio.gather(*[execute(tc) for tc in tool_calls])
+</code></pre>
+<p><strong>收益</strong>：审核场景 3 个独立工具并行，延迟从 600ms → 200ms。</p>
+<hr/>
+<h2>6. tool_choice 控制</h2>
+<table>
+<thead>
+<tr>
+<th>值</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auto</code></td>
+<td>模型自由选择是否/调用哪个</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>禁用工具，只生成文本</td>
+</tr>
+<tr>
+<td><code>required</code></td>
+<td>强制调用至少一个工具</td>
+</tr>
+<tr>
+<td><code>{"type":"function","function":{"name":"X"}}</code></td>
+<td>强制调用指定工具</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核场景用法</strong>：</p>
+<ul>
+<li>入口阶段：<code>required</code> 强制做敏感词检查</li>
+<li>决策阶段：<code>auto</code> 让模型自由判断</li>
+<li>输出阶段：<code>none</code> 生成最终答案</li>
+</ul>
+<hr/>
+<h2>7. 结构化输出（Structured Output / JSON Mode）</h2>
+<p>Function Calling 的"近亲"：直接让模型输出符合 Schema 的 JSON，无需"调用工具"概念。</p>
+<pre><code class="language-python">resp = client.chat.completions.create(
+    model="qwen3:8b",
+    messages=[{"role": "user", "content": "审核这段：xxx"}],
+    response_format={
+        "type": "json_schema",
+        "json_schema": {
+            "name": "audit_result",
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "verdict": {"type": "string", "enum": ["通过", "屏蔽", "修改"]},
+                    "reasons": {"type": "array", "items": {"type": "string"}},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+                },
+                "required": ["verdict", "reasons", "confidence"]
+            }
+        }
+    }
+)
+</code></pre>
+<p><strong>审核场景</strong>：判定结果一定要用结构化输出，不要让模型生成自由文本再正则解析。</p>
+<hr/>
+<h2>8. 常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>模型乱编工具名</strong></td>
+<td>用支持 FC 的模型 + 严格 Schema</td>
+</tr>
+<tr>
+<td><strong>参数 JSON 解析失败</strong></td>
+<td>用模型原生 FC，避免 Prompt 拼装</td>
+</tr>
+<tr>
+<td><strong>工具描述不清</strong></td>
+<td>description 写"何时用"+"参数含义"+"返回什么"</td>
+</tr>
+<tr>
+<td><strong>死循环调用</strong></td>
+<td>设 max_tool_calls + 重复调用检测</td>
+</tr>
+<tr>
+<td><strong>Token 爆炸</strong>（每轮塞所有工具）</td>
+<td>大工具集分组 + 动态裁剪</td>
+</tr>
+<tr>
+<td><strong>小模型 FC 不稳定</strong></td>
+<td>&lt; 7B 模型谨慎用 FC，必要时 LoRA 微调</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 模型 FC 能力对比（2026.4）</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>FC 能力</th>
+<th>并行</th>
+<th>JSON Mode</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPT-4o / 4.1</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>✅</td>
+<td>标杆</td>
+</tr>
+<tr>
+<td>Claude 4</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>✅</td>
+<td>工具长链强</td>
+</tr>
+<tr>
+<td>Qwen3-8B/72B</td>
+<td>⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>✅</td>
+<td>开源最佳</td>
+</tr>
+<tr>
+<td>DeepSeek-V3.5</td>
+<td>⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>✅</td>
+<td>性价比高</td>
+</tr>
+<tr>
+<td>GLM-4.5</td>
+<td>⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>✅</td>
+<td>中文好</td>
+</tr>
+<tr>
+<td>LLaMA 3.3</td>
+<td>⭐⭐⭐</td>
+<td>部分</td>
+<td>✅</td>
+<td>需 prompt 工程</td>
+</tr>
+<tr>
+<td>Qwen3-4B（Guard）</td>
+<td>⭐⭐</td>
+<td>❌</td>
+<td>部分</td>
+<td>审核专用，FC 弱</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务建议</strong>：</p>
+<ul>
+<li>编排 Agent 用 Qwen3-8B 或 GLM-4.5（FC 强）</li>
+<li>终判用 Qwen3Guard（不用 FC，直接判定）</li>
+</ul>
+<hr/>
+<h2>10. 与 MCP 协议关系</h2>
+<ul>
+<li><strong>Function Calling</strong> = 单次会话内的工具调用机制（API 层）</li>
+<li><strong>MCP</strong> = 跨进程/跨工具的标准协议（系统层）</li>
+<li>可叠加：MCP Server 暴露工具 → 客户端封装为 FC tools → LLM 调用</li>
+</ul>
+<p>参考 <a href="#/wiki-mcp-protocol">mcp-protocol</a>。</p>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>优先用模型原生 Function Calling</strong>，少用 Prompt 拼 JSON</li>
+<li><strong>工具 description 决定模型能否正确使用</strong>，要写清场景</li>
+<li><strong>结构化输出（JSON Schema）是审核结果的标配</strong></li>
+<li><strong>并行调用能显著降延迟</strong></li>
+<li><strong>生产环境必加 max_tool_calls + 异常重试</strong></li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Agent 框架</li>
+<li><a href="#/wiki-mcp-protocol">mcp-protocol</a> — 跨工具协议</li>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> — Agent 设计模式</li>
+<li><a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a> — Prompt 模式</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>OpenAI / Anthropic / Qwen 官方文档</li>
+
+</ul>

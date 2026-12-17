@@ -1,0 +1,1543 @@
+{
+  "id": "wiki-brainstorm-backend-architect",
+  "kind": "wiki",
+  "title": "后端架构师：系统工程优化方案",
+  "group": "10 审核系统与运营",
+  "slug": "brainstorm-backend-architect",
+  "desc": "通道并行+短路、异步化、缓存、监控",
+  "tags": "后端架构 微服务 异步 缓存 监控 Spring-Boot 通道优化",
+  "links": [
+    "wiki-audit-ai-optimization-plan",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-data-flywheel",
+    "wiki-audit-deployment-guide",
+    "wiki-fastapi-audit-service",
+    "wiki-springboot-integration",
+    "wiki-three-model-cascade"
+  ],
+  "order": 413
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<blockquote>
+<p><strong>角色</strong>：后端架构师 | <strong>关注</strong>：系统设计、性能优化、微服务架构、高可用
+<strong>基于</strong>：现有 Spring Boot(8080) -&gt; FastAPI(8000) -&gt; Ollama(11434) 三层微服务架构</p>
+</blockquote>
+<hr/>
+<h2>概述</h2>
+<p>后端架构师视角的审核系统优化方案，针对 8 大核心瓶颈提出系统性解决策略。核心改造：多通道并行+短路（P99 延迟减半）、消息队列异步化（并发 200-&gt;5000+）、三级缓存去重（30-48% 请求免审）、Ollama 集群高可用、一审辅助+修改建议 Pipeline，配合全链路 Prometheus 监控体系。19 周分 6 阶段实施，预计入审率从 ~30% 降至 ~10-15%，一审效率从 15s/件 降至 4-5s/件。</p>
+<hr/>
+<h2>一、现有架构瓶颈分析</h2>
+<h3>1.1 整体架构现状</h3>
+<pre><code>+---------------------------------------------------------------------+
+|                      Spring Boot (8080)                               |
+|                                                                       |
+|  +------------+   +--------------------------+   +--------------+    |
+|  |  审核入口   |--&gt;|     审核编排器             |--&gt;|  结果处理器   |    |
+|  | Controller |   |  AuditOrchestrator        |   | ResultHandler|    |
+|  +------------+   +------+-------+-----------+   +--------------+    |
+|                          |       |                                    |
+|              +-----------+       +----------+                        |
+|              v                              v                        |
+|  +------------------+           +------------------+                 |
+|  | 多通道机审引擎     |           | AI 审核客户端     |                 |
+|  | +------+------+  |           | (WebClient)      |                 |
+|  | |涉黄通道     |  |           +--------+---------+                 |
+|  | |涉政通道     |  |                    |                            |
+|  | |关键词通道   |  |                    | HTTP                       |
+|  | |拼音通道     |  |                    v                            |
+|  | |特殊分类通道 |  |        +---------------------+                 |
+|  | |新书黑名单   |  |        | FastAPI (8000)       |                 |
+|  | |违规黑名单   |  |        | +---+---+---+       |                 |
+|  | +------+------+  |        | |Rob|Grd|8B |       |                 |
+|  +------------------+        | |10ms|5s|10s|       |                 |
+|                               | +---+---+---+       |                 |
+|                               +----------+----------+                 |
+|                                          | HTTP                       |
+|                                          v                            |
+|                               +------------------+                   |
+|                               | Ollama (11434)    |                   |
+|                               +------------------+                   |
++---------------------------------------------------------------------+
+                                    |
+                    +---------------+---------------+
+                    v               v               v
+              +----------+  +----------+  +---------------+
+              | 一审队列  |  | 上报队列  |  | 终审/质检队列  |
+              +----------+  +----------+  +---------------+
+</code></pre>
+<h3>1.2 核心瓶颈清单</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">瓶颈点</th>
+<th style="text-align:left">当前状态</th>
+<th style="text-align:left">影响</th>
+<th style="text-align:left">严重度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">B1</td>
+<td style="text-align:left"><strong>多通道串行聚合</strong></td>
+<td style="text-align:left">7 个通道顺序执行，最慢通道决定总耗时</td>
+<td style="text-align:left">机审 P99 延迟高，入审率居高不下</td>
+<td style="text-align:left">高</td>
+</tr>
+<tr>
+<td style="text-align:left">B2</td>
+<td style="text-align:left"><strong>AI 服务同步调用链</strong></td>
+<td style="text-align:left">Spring Boot -&gt; FastAPI -&gt; Ollama 三跳同步等待</td>
+<td style="text-align:left">单次 LLM 推理 2-10s，线程阻塞</td>
+<td style="text-align:left">高</td>
+</tr>
+<tr>
+<td style="text-align:left">B3</td>
+<td style="text-align:left"><strong>优先级聚合逻辑僵化</strong></td>
+<td style="text-align:left">章节命中多通道后硬编码取最高优先级</td>
+<td style="text-align:left">缺乏上下文感知，误入审率高</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left">B4</td>
+<td style="text-align:left"><strong>Ollama 单点部署</strong></td>
+<td style="text-align:left">单实例 Ollama，无集群/无 failover</td>
+<td style="text-align:left">GPU 故障 -&gt; AI 审核全线中断</td>
+<td style="text-align:left">高</td>
+</tr>
+<tr>
+<td style="text-align:left">B5</td>
+<td style="text-align:left"><strong>缺乏相似文本去重</strong></td>
+<td style="text-align:left">同一作者批量发布、水军复制内容反复审核</td>
+<td style="text-align:left">无效计算资源浪费 30-50%</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left">B6</td>
+<td style="text-align:left"><strong>SSE 流式输出不稳定</strong></td>
+<td style="text-align:left">长文本 SSE 推理过程中断线无重连</td>
+<td style="text-align:left">前端展示不完整，用户体验差</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left">B7</td>
+<td style="text-align:left"><strong>AI 修改建议通过率低</strong></td>
+<td style="text-align:left">修改建议生成质量差，人工不信任</td>
+<td style="text-align:left">上报阶段 AI 辅助形同虚设</td>
+<td style="text-align:left">高</td>
+</tr>
+<tr>
+<td style="text-align:left">B8</td>
+<td style="text-align:left"><strong>无全链路监控</strong></td>
+<td style="text-align:left">各环节 SLA 无埋点，无法量化瓶颈</td>
+<td style="text-align:left">无法定位性能劣化根因</td>
+<td style="text-align:left">中</td>
+</tr>
+</tbody>
+</table>
+<h3>1.3 多通道优先级聚合的具体问题</h3>
+<pre><code>当前逻辑（伪代码）：
+for channel in [涉黄, 涉政, 关键词, 拼音, 特殊分类, 新书黑名单, 违规黑名单]:
+    result = channel.audit(text)          # 串行执行
+    if result.hit:
+        candidates.add(result)
+
+final = max(candidates, key=priority)     # 取最高优先级
+if final.priority &gt;= THRESHOLD:
+    send_to_human_review(final)            # 进入人审
+</code></pre>
+<p><strong>问题拆解</strong>：</p>
+<ol>
+<li><strong>串行执行</strong>：7 个通道串行调用，即使前面已命中高优先级（如涉政P0），后续低优先级通道仍然执行，浪费计算</li>
+<li><strong>取最高优先级丢失上下文</strong>：一篇章节可能同时命中"关键词通道 P2"和"涉黄通道 P1"，但最终只取 P1 进入人审，人审看不到完整的命中画像</li>
+<li><strong>无通道权重动态调整</strong>：各通道的置信度和命中率随时间变化，但优先级硬编码不变</li>
+<li><strong>风控模型四通道和规则模型通道无交叉验证</strong>：同一文本被不同通道给出矛盾结论时，无裁决机制</li>
+</ol>
+<h3>1.4 AI 服务调用链路延迟分析</h3>
+<pre><code>完整调用链（最差情况）：
+
+  Spring Boot                FastAPI              Ollama
+      |                         |                    |
+      |---- HTTP POST --------&gt;|                    |
+      |     ~5ms 网络延迟        |                    |
+      |                         |-- HTTP POST ------&gt;|
+      |                         |   ~2ms 网络延迟     |
+      |                         |                    |-- GPU 推理
+      |                         |                    |   2-10s
+      |                         |&lt;-- 响应 -----------|
+      |                         |                    |
+      |                         |-- JSON 解析 ----&gt;  |
+      |                         |   10-50ms           |
+      |&lt;---- 响应 --------------|                    |
+      |                         |                    |
+  总延迟：2.02s ~ 10.07s（不含排队等待）
+
+  + 若 Ollama 并发满载排队：额外 5-30s
+  + 若触发三模型级联全链路：RoBERTa(10ms) + Guard(5s) + 8B(10s) = 15s+
+</code></pre>
+<p><strong>关键瓶颈</strong>：</p>
+<ul>
+<li>Ollama 单线程推理，并发 &gt; 3 后排队剧增</li>
+<li>FastAPI -&gt; Ollama 每次新建 HTTP 连接（无连接池复用）</li>
+<li>Spring Boot 主线程同步等待，Tomcat 线程池打满后新请求直接拒绝</li>
+</ul>
+<hr/>
+<h2>二、架构优化方案</h2>
+<h3>2.1 机审通道编排优化</h3>
+<h4>2.1.1 并行 + 短路 + 权重动态调整</h4>
+<pre><code>优化后架构：
+
++-----------------------------------------------------+
+|              通道编排器 (ChannelOrchestrator)          |
+|                                                      |
+|  Phase 1: 快速短路层（串行，&lt;1ms）                     |
+|  +----------+                                        |
+|  |违规黑名单 |--hit--&gt; 直接 REJECT (P0)，跳过后续     |
+|  |新书黑名单 |--hit--&gt; 直接 REJECT (P0)，跳过后续     |
+|  +----------+                                        |
+|       | miss                                         |
+|       v                                              |
+|  Phase 2: 并行多通道层（并行，1-10ms）                 |
+|  +----------+ +----------+ +----------+              |
+|  |涉黄通道   | |涉政通道   | |关键词通道  |              |
+|  |(权重 w1) | |(权重 w2) | |(权重 w3) |              |
+|  +----+-----+ +----+-----+ +----+-----+              |
+|       |             |            |                    |
+|  +----+-----+ +----+-----+                           |
+|  |拼音通道   | |特殊分类   |                           |
+|  |(权重 w4) | |(权重 w5) |                           |
+|  +----+-----+ +----+-----+                           |
+|       +------+------+                                |
+|              v                                        |
+|  Phase 3: 多通道融合决策                              |
+|  +----------------------------------------------+   |
+|  | score = Sum(channel_i.score * weight_i)       |   |
+|  | if score &gt; reject_threshold -&gt; REJECT          |   |
+|  | if score &gt; review_threshold -&gt; REVIEW          |   |
+|  | else -&gt; PASS                                   |   |
+|  +----------------------------------------------+   |
++-----------------------------------------------------+
+</code></pre>
+<h4>2.1.2 Java 实现要点</h4>
+<pre><code class="language-java">@Service
+public class ChannelOrchestrator {
+
+    private final List&lt;AuditChannel&gt; fastChannels;      // 黑名单，串行短路
+    private final List&lt;AuditChannel&gt; parallelChannels;   // 多通道，并行执行
+    private final ChannelWeightService weightService;    // 动态权重
+
+    /**
+     * 分阶段编排：短路 -&gt; 并行 -&gt; 融合
+     */
+    public Mono&lt;ChannelDecision&gt; orchestrate(AuditContext ctx) {
+        // Phase 1: 快速短路
+        for (AuditChannel fast : fastChannels) {
+            ChannelResult r = fast.check(ctx);
+            if (r.isHit() &amp;&amp; r.getSeverity() == Severity.P0) {
+                return Mono.just(ChannelDecision.reject(r));
+            }
+        }
+
+        // Phase 2: 并行执行所有通道
+        return Flux.fromIterable(parallelChannels)
+            .flatMap(ch -&gt; Mono.fromCallable(() -&gt; ch.check(ctx))
+                .subscribeOn(Schedulers.boundedElastic()), 
+                parallelChannels.size())  // 全并行
+            .collectList()
+            .map(results -&gt; {
+                // Phase 3: 加权融合
+                double totalScore = 0;
+                List&lt;ChannelResult&gt; hits = new ArrayList&lt;&gt;();
+                
+                for (ChannelResult r : results) {
+                    if (r.isHit()) {
+                        double weight = weightService
+                            .getWeight(r.getChannelType());
+                        totalScore += r.getScore() * weight;
+                        hits.add(r);
+                    }
+                }
+
+                if (totalScore &gt; REJECT_THRESHOLD) {
+                    return ChannelDecision.reject(hits);
+                } else if (totalScore &gt; REVIEW_THRESHOLD) {
+                    return ChannelDecision.review(hits); // 带完整命中画像
+                } else {
+                    return ChannelDecision.pass();
+                }
+            });
+    }
+}
+</code></pre>
+<h4>2.1.3 通道权重动态调整方案</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">调整维度</th>
+<th style="text-align:left">数据来源</th>
+<th style="text-align:left">调整频率</th>
+<th style="text-align:left">实现方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">通道准确率</td>
+<td style="text-align:left">人审反馈 vs 机审结果</td>
+<td style="text-align:left">每日</td>
+<td style="text-align:left">准确率高-&gt;权重上升，误判多-&gt;权重下降</td>
+</tr>
+<tr>
+<td style="text-align:left">通道命中率</td>
+<td style="text-align:left">近 7 天命中统计</td>
+<td style="text-align:left">每小时</td>
+<td style="text-align:left">命中率异常飙升-&gt;可能被刷-&gt;权重临时降低</td>
+</tr>
+<tr>
+<td style="text-align:left">业务优先级</td>
+<td style="text-align:left">运营配置</td>
+<td style="text-align:left">实时热更新</td>
+<td style="text-align:left">涉政永远最高权重</td>
+</tr>
+<tr>
+<td style="text-align:left">时效因子</td>
+<td style="text-align:left">热点事件</td>
+<td style="text-align:left">事件驱动</td>
+<td style="text-align:left">热点期间相关通道权重临时提升</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-java">@Service
+public class ChannelWeightService {
+
+    private final RedisTemplate&lt;String, String&gt; redis;
+    
+    // 默认权重（配置中心可覆盖）
+    private static final Map&lt;ChannelType, Double&gt; DEFAULT_WEIGHTS = Map.of(
+        ChannelType.PORN,        1.0,
+        ChannelType.POLITICAL,   1.5,  // 涉政始终最高
+        ChannelType.KEYWORD,     0.8,
+        ChannelType.PINYIN,      0.6,
+        ChannelType.SPECIAL_CAT, 0.7
+    );
+
+    /**
+     * 获取实时权重 = 默认权重 * 动态调整系数
+     */
+    public double getWeight(ChannelType type) {
+        Double dynamicFactor = getDynamicFactor(type);  // 从 Redis 读取
+        return DEFAULT_WEIGHTS.getOrDefault(type, 1.0) * dynamicFactor;
+    }
+
+    /**
+     * 定时任务：基于人审反馈计算动态因子
+     * @Scheduled(cron = "0 0 * * * ?")  // 每小时
+     */
+    public void recalculateFactors() {
+        for (ChannelType type : ChannelType.values()) {
+            // 近 24h：该通道命中进人审后被人审推翻的比例
+            double overturnRate = auditLogService
+                .getOverturnRate(type, Duration.ofHours(24));
+            
+            // 推翻率高 -&gt; 通道不准 -&gt; 降低权重
+            // 推翻率低 -&gt; 通道准确 -&gt; 提升权重
+            double factor = 1.0 - (overturnRate * 0.5);
+            factor = Math.max(0.3, Math.min(1.5, factor));  // 限制范围
+            
+            redis.opsForValue().set(
+                "channel:weight:factor:" + type.name(),
+                String.valueOf(factor),
+                Duration.ofHours(2)
+            );
+        }
+    }
+}
+</code></pre>
+<p><strong>预期效果</strong>：</p>
+<ul>
+<li>机审 P99 从 ~50ms（串行 7 通道）降至 ~15ms（短路+并行）</li>
+<li>入审率从当前水平降低约 15-25%（加权融合减少单通道误触发）</li>
+<li>命中画像完整传递给一审，提效 30%+</li>
+</ul>
+<hr/>
+<h3>2.2 AI 审核服务的异步化改造</h3>
+<h4>2.2.1 消息队列解耦架构</h4>
+<pre><code>优化前（同步阻塞）：
+  Spring Boot --sync--&gt; FastAPI --sync--&gt; Ollama
+  线程被锁住 2-10s，Tomcat 200 线程 -&gt; 最多 200 并发
+
+优化后（MQ 异步解耦）：
+  +------------+    +-------+    +------------+    +-------+    +----------+
+  |Spring Boot |--&gt;|Kafka  |--&gt;| FastAPI     |--&gt;|Kafka  |--&gt;|Spring Boot|
+  |(生产者)    |    |审核请求|    |(消费者集群) |    |审核结果|    |(消费者)   |
+  |&lt;1ms 返回   |    |topic  |    |3-5 实例    |    |topic  |    |结果处理   |
+  +------------+    +-------+    +------------+    +-------+    +----------+
+       |                                                              |
+       v                                                              v
+  +-------------+                                         +--------------+
+  | 返回审核单号 |                                         | SSE 推送结果  |
+  | + 预计时间   |                                         | + 回调通知    |
+  +-------------+                                         +--------------+
+</code></pre>
+<h4>2.2.2 实现方案</h4>
+<pre><code class="language-java">// ==== Spring Boot 生产端 ====
+
+@Service
+public class AsyncAuditService {
+
+    private final KafkaTemplate&lt;String, AuditMessage&gt; kafkaTemplate;
+    private final AuditTaskRepository taskRepo;
+
+    /**
+     * 异步提交审核：立即返回任务 ID，不等 AI 结果
+     */
+    public AuditTask submitAsync(AuditRequest request) {
+        String taskId = UUID.randomUUID().toString();
+        
+        AuditTask task = AuditTask.builder()
+            .taskId(taskId)
+            .contentId(request.getContentId())
+            .status(TaskStatus.PENDING)
+            .estimatedMs(estimateProcessingTime(request))
+            .createdAt(Instant.now())
+            .build();
+        
+        taskRepo.save(task);
+        
+        // 发送到 Kafka
+        AuditMessage msg = AuditMessage.builder()
+            .taskId(taskId)
+            .text(request.getText())
+            .contentType(request.getContentType())
+            .priority(calculatePriority(request))  // VIP/热门优先
+            .build();
+        
+        kafkaTemplate.send("audit-request", 
+            request.getContentId(), msg);  // contentId 做 key 保证顺序
+        
+        return task;
+    }
+
+    /**
+     * 预估处理时间（基于文本长度和当前队列深度）
+     */
+    private long estimateProcessingTime(AuditRequest request) {
+        int textLen = request.getText().length();
+        long queueDepth = getQueueDepth("audit-request");
+        
+        long baseMs = textLen &lt;= 512 ? 50 : 5000;  // 短文本 vs 长文本
+        long queueMs = queueDepth * 200;             // 每条排队 ~200ms
+        
+        return baseMs + queueMs;
+    }
+}
+</code></pre>
+<pre><code class="language-python"># ==== Kafka 消费端（FastAPI 侧） ====
+# audit_consumer.py
+
+async def consume_audit_tasks():
+    consumer = AIOKafkaConsumer(
+        'audit-request',
+        bootstrap_servers='kafka:9092',
+        group_id='audit-service-group',
+        enable_auto_commit=False,
+    )
+    await consumer.start()
+    
+    async for msg in consumer:
+        audit_msg = json.loads(msg.value)
+        
+        try:
+            result = await audit_service.audit(audit_msg)
+            
+            # 发送结果到结果 topic
+            await producer.send(
+                'audit-result',
+                key=audit_msg['content_id'].encode(),
+                value=json.dumps(result).encode()
+            )
+            
+            await consumer.commit()
+        except Exception as e:
+            # 失败 -&gt; 发送到死信队列
+            await producer.send('audit-dlq', value=msg.value)
+            await consumer.commit()
+</code></pre>
+<h4>2.2.3 SSE 流式输出优化</h4>
+<pre><code>当前 SSE 问题：
+1. Ollama 流式推理中断 -&gt; 前端收不到 [DONE] 标记 -&gt; 无限等待
+2. 长文本推理 30s+ -&gt; Nginx/网关超时断连
+3. 无心跳机制 -&gt; 客户端无法区分"推理中"和"已断连"
+
+优化方案：
++----------+     +----------+     +----------+     +----------+
+|  Client  |&lt;SSE-| Spring   |&lt;SSE-| FastAPI  |&lt;SSE-| Ollama   |
+|  Browser |     | Boot     |     |          |     |          |
++----------+     +----------+     +----------+     +----------+
+                      |                |
+                 heartbeat:5s     reconnect
+                 timeout:120s     buffer+flush
+</code></pre>
+<pre><code class="language-java">// Spring Boot SSE 端点（带心跳和超时保护）
+@GetMapping(value = "/api/audit/stream/{taskId}", 
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+public Flux&lt;ServerSentEvent&lt;String&gt;&gt; streamAuditResult(
+        @PathVariable String taskId) {
+    
+    return Flux.merge(
+        // 1. 实际审核结果流
+        auditStreamService.getResultStream(taskId)
+            .map(chunk -&gt; ServerSentEvent.&lt;String&gt;builder()
+                .event("audit-chunk")
+                .data(chunk)
+                .build()),
+        
+        // 2. 心跳流（每 5 秒一次，保活连接）
+        Flux.interval(Duration.ofSeconds(5))
+            .map(i -&gt; ServerSentEvent.&lt;String&gt;builder()
+                .event("heartbeat")
+                .data("{\"ts\":" + System.currentTimeMillis() + "}")
+                .build()),
+        
+        // 3. 进度流（基于预估的进度百分比）
+        auditStreamService.getProgressStream(taskId)
+            .map(pct -&gt; ServerSentEvent.&lt;String&gt;builder()
+                .event("progress")
+                .data("{\"percent\":" + pct + "}")
+                .build())
+    )
+    .takeUntil(sse -&gt; "done".equals(sse.event()))  // 完成后关闭
+    .timeout(Duration.ofSeconds(120))               // 最长 120s
+    .onErrorResume(TimeoutException.class, e -&gt; 
+        Flux.just(ServerSentEvent.&lt;String&gt;builder()
+            .event("timeout")
+            .data("{\"error\":\"审核超时，请稍后查询结果\"}")
+            .build()));
+}
+</code></pre>
+<pre><code class="language-python"># FastAPI 侧 SSE（带断线恢复和缓冲）
+@router.get("/api/audit/stream/{task_id}")
+async def stream_audit(task_id: str, last_event_id: Optional[str] = Header(None)):
+    """SSE 流式审核，支持断线重连"""
+    
+    async def event_generator():
+        # 如果有 last_event_id，从断点恢复
+        start_idx = int(last_event_id) + 1 if last_event_id else 0
+        buffer = await get_cached_chunks(task_id, start_idx)
+        
+        # 先推送缓存的历史 chunk
+        for idx, chunk in enumerate(buffer, start=start_idx):
+            yield {
+                "event": "audit-chunk",
+                "id": str(idx),
+                "data": json.dumps(chunk)
+            }
+        
+        # 再接收新的流式 chunk
+        async for idx, chunk in stream_from_ollama(task_id, len(buffer)):
+            # 写入缓冲（Redis），支持断线重连
+            await cache_chunk(task_id, idx, chunk)
+            yield {
+                "event": "audit-chunk",
+                "id": str(idx),
+                "data": json.dumps(chunk)
+            }
+        
+        yield {"event": "done", "data": ""}
+    
+    return EventSourceResponse(event_generator())
+</code></pre>
+<p><strong>预期效果</strong>：</p>
+<ul>
+<li>Spring Boot 线程不再被 AI 推理阻塞，并发能力从 200 提升至 5000+</li>
+<li>SSE 断线自动重连，前端体验连续</li>
+<li>心跳机制解决"静默断连"问题</li>
+</ul>
+<hr/>
+<h3>2.3 缓存策略升级</h3>
+<h4>2.3.1 三级缓存架构</h4>
+<pre><code>+----------------------------------------------------------+
+|                    三级缓存体系                              |
+|                                                            |
+|  L1: 精确匹配缓存（Redis, TTL 1h）                         |
+|  +----------------------------------------------------+   |
+|  | key = MD5(text)                                     |   |
+|  | 完全相同文本 -&gt; 直接返回缓存结果                       |   |
+|  | 命中率：~15-25%（水军/复制内容/重复提交）                |   |
+|  +----------------------------------------------------+   |
+|       | miss                                               |
+|       v                                                    |
+|  L2: 相似文本聚合缓存（SimHash + Redis, TTL 30min）        |
+|  +----------------------------------------------------+   |
+|  | key = SimHash(text), 海明距离 &lt;= 3 视为相似            |   |
+|  | 高度相似文本 -&gt; 返回缓存 + 标记"近似命中"              |   |
+|  | 命中率：额外 ~10-15%（换皮/微改/抄袭内容）              |   |
+|  +----------------------------------------------------+   |
+|       | miss                                               |
+|       v                                                    |
+|  L3: 向量检索去重（Milvus/Qdrant, 异步）                   |
+|  +----------------------------------------------------+   |
+|  | embedding = RoBERTa.encode(text)                    |   |
+|  | 语义相似度 &gt; 0.95 -&gt; 复用审核结论 + 标记去重           |   |
+|  | 去重率：额外 ~5-8%（语义相似但文字不同）                 |   |
+|  +----------------------------------------------------+   |
++----------------------------------------------------------+
+
+综合效果：30-48% 的请求无需执行完整审核流程
+</code></pre>
+<h4>2.3.2 SimHash 相似文本聚合实现</h4>
+<pre><code class="language-java">@Service
+public class SimHashCacheService {
+
+    private final RedisTemplate&lt;String, String&gt; redis;
+    private static final int HASH_BITS = 64;
+    private static final int HAMMING_THRESHOLD = 3;
+
+    /**
+     * 计算文本 SimHash
+     */
+    public long simHash(String text) {
+        int[] hashBits = new int[HASH_BITS];
+        
+        // 分词（使用 jieba 或 HanLP）
+        List&lt;String&gt; tokens = tokenize(text);
+        
+        for (String token : tokens) {
+            long hash = MurmurHash3.hash64(token.getBytes());
+            for (int i = 0; i &lt; HASH_BITS; i++) {
+                if (((hash &gt;&gt; i) &amp; 1) == 1) {
+                    hashBits[i]++;
+                } else {
+                    hashBits[i]--;
+                }
+            }
+        }
+        
+        long fingerprint = 0L;
+        for (int i = 0; i &lt; HASH_BITS; i++) {
+            if (hashBits[i] &gt; 0) {
+                fingerprint |= (1L &lt;&lt; i);
+            }
+        }
+        return fingerprint;
+    }
+
+    /**
+     * 分桶存储 + 汉明距离匹配
+     * 将 64bit SimHash 分成 4 个 16bit 桶，任一桶匹配则进入精确比对
+     */
+    public Optional&lt;AuditResult&gt; findSimilar(String text) {
+        long hash = simHash(text);
+        
+        // 4 个分桶
+        for (int i = 0; i &lt; 4; i++) {
+            int bucket = (int) ((hash &gt;&gt; (i * 16)) &amp; 0xFFFF);
+            String bucketKey = "simhash:bucket:" + i + ":" + bucket;
+            
+            Set&lt;String&gt; candidates = redis.opsForSet().members(bucketKey);
+            if (candidates == null) continue;
+            
+            for (String candidate : candidates) {
+                long candidateHash = Long.parseLong(
+                    candidate.split(":")[0]);
+                if (hammingDistance(hash, candidateHash) 
+                        &lt;= HAMMING_THRESHOLD) {
+                    String resultKey = candidate.split(":")[1];
+                    return getCachedResult(resultKey);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private int hammingDistance(long a, long b) {
+        return Long.bitCount(a ^ b);
+    }
+}
+</code></pre>
+<hr/>
+<h3>2.4 Ollama 高可用与弹性伸缩</h3>
+<pre><code>+--------------------------------------------------+
+|              Ollama 集群方案                       |
+|                                                   |
+|  +------------------------------------+           |
+|  |         Nginx / HAProxy            |           |
+|  |   健康检查 + 加权轮询 + 最少连接    |           |
+|  +--------+----------+---------------+           |
+|           |          |          |                  |
+|     +-----v--+ +-----v--+ +----v---+              |
+|     |Ollama-1| |Ollama-2| |Ollama-3|              |
+|     |(主力)  | |(主力)  | |(备用)  |              |
+|     |GPU #0  | |GPU #1  | |CPU降级 |              |
+|     +--------+ +--------+ +--------+              |
+|                                                   |
+|  故障切换：                                        |
+|  GPU #0 故障 -&gt; Ollama-1 摘除                      |
+|            -&gt; 流量全部到 Ollama-2                   |
+|            -&gt; Ollama-3 (CPU) 接入降级流量           |
+|            -&gt; 报警 -&gt; 人工介入                       |
++--------------------------------------------------+
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">实现</th>
+<th style="text-align:left">目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">健康检查</td>
+<td style="text-align:left">每 10s 调用 <code>/api/tags</code>，连续 3 次失败摘除</td>
+<td style="text-align:left">快速故障发现</td>
+</tr>
+<tr>
+<td style="text-align:left">限流保护</td>
+<td style="text-align:left">Ollama 并发上限 3-5，超限排队或降级</td>
+<td style="text-align:left">防止 OOM</td>
+</tr>
+<tr>
+<td style="text-align:left">GPU 内存监控</td>
+<td style="text-align:left">nvidia-smi 采集，&gt;90% 告警</td>
+<td style="text-align:left">预防 OOM</td>
+</tr>
+<tr>
+<td style="text-align:left">冷备恢复</td>
+<td style="text-align:left">CPU 模式 Ollama 兜底，速度慢但可用</td>
+<td style="text-align:left">极端情况保底</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>三、一审辅助系统设计</h2>
+<h3>3.1 AI 预判结果展示设计</h3>
+<pre><code>+----------------------------------------------------------------------+
+|  一审工作台                                                            |
+| +----------------------------------+ +----------------------------+   |
+| | 待审内容                          | | AI 预判面板               |   |
+| |                                   | |                            |   |
+| | 书名：《xxx》第 127 章             | | +------------------------+|   |
+| | 作者：xxx                         | | | AI 判定：涉黄（隐晦）   ||   |
+| | ----------------------------      | | | 置信度：======---  72%  ||   |
+| |                                   | | | 审核层：Qwen3Guard-4B   ||   |
+| | "他的目光在她身上游走，              | | | 耗时：2.3s              ||   |
+| |  那件单薄的[xxxx]被风轻             | | +------------------------+|   |
+| |  轻吹起，隐约可以看到               | |                            |   |
+| |  [xxxx]的轮廓..."                 | | 四维评分                   |   |
+| |                                   | | 语义准确性  ========-- 8  |   |
+| | [AI标红区域自动高亮]               | | 上下文合理性 ======---- 6  |   |
+| |                                   | | 规则符合性  =========- 9  |   |
+| |                                   | | 对抗检测    ==-------- 3  |   |
+| |                                   | | (!) 对抗检测分低          |   |
+| |                                   | |                            |   |
+| |                                   | | 命中通道详情               |   |
+| |                                   | | [x] 涉黄通道 P1 (0.85)   |   |
+| |                                   | | [x] 关键词通道 P2 (0.72)  |   |
+| |                                   | | [ ] 涉政通道 -- (未命中)   |   |
+| +----------------------------------+ +----------------------------+   |
+|                                                                        |
+| +--------------------------------------------------------------------+|
+| | 快捷操作面板                                                         ||
+| |                                                                     ||
+| | [J] 通过放行   [K] 确认违规   [U] 上报二审   [S] 跳过              ||
+| | 违规类型快选：  [1]涉黄  [2]涉政  [3]暴力  [4]广告  [5]其他        ||
+| | AI 建议：  [A] 采纳AI判定  [R] 推翻AI（自动回流训练集）            ||
+| | 预计今日剩余：127 件 | 已审核：73 件 | 平均耗时：4.2s/件           ||
+| +--------------------------------------------------------------------+|
++----------------------------------------------------------------------+
+</code></pre>
+<h3>3.2 置信度可视化设计</h3>
+<pre><code>置信度展示规则：
+
+  &gt;= 0.9  ====================  强确信  -&gt; 绿色（AI 高度确定，可快速确认）
+  0.7-0.9 ==============------  较确信  -&gt; 蓝色（AI 较确定，建议关注）
+  0.5-0.7 ==========----------  不确定  -&gt; 橙色（需仔细审查）
+  &lt; 0.5  ====----------------  低置信  -&gt; 红色（AI 也拿不准，重点关注）
+</code></pre>
+<h3>3.3 后端 API 设计</h3>
+<pre><code class="language-java">// 一审工作台数据聚合 API
+@RestController
+@RequestMapping("/api/v1/review")
+public class ReviewWorkbenchController {
+
+    /**
+     * 获取待审任务（带 AI 预判结果）
+     */
+    @GetMapping("/tasks/next")
+    public ReviewTask getNextTask(
+            @RequestParam String reviewerId,
+            @RequestParam(defaultValue = "10") int prefetch) {
+        return ReviewTask.builder()
+            .taskId("task-xxx")
+            .content(contentDetail)
+            .aiPrediction(AIPrediction.builder()
+                .label("porn_implicit")
+                .confidence(0.72)
+                .auditLayer("qwen3guard")
+                .fourDimensionScore(FourDimScore.builder()
+                    .semanticAccuracy(8)
+                    .contextReasonability(6)
+                    .ruleCompliance(9)
+                    .adversarialDetection(3)
+                    .build())
+                .channelHits(List.of(
+                    ChannelHit.of("涉黄通道", "P1", 0.85),
+                    ChannelHit.of("关键词通道", "P2", 0.72)
+                ))
+                .highlightRanges(List.of(
+                    TextRange.of(15, 38, "涉黄-隐晦描写"),
+                    TextRange.of(52, 67, "关键词-敏感词")
+                ))
+                .processingTimeMs(2300)
+                .build())
+            .build();
+    }
+
+    /**
+     * 提交审核结果 + AI 反馈
+     */
+    @PostMapping("/tasks/{taskId}/decision")
+    public void submitDecision(
+            @PathVariable String taskId,
+            @RequestBody ReviewDecision decision) {
+        // 1. 保存审核结果
+        reviewService.saveDecision(taskId, decision);
+        
+        // 2. 如果推翻了 AI 判定 -&gt; 回流训练数据
+        if (decision.isAiOverturned()) {
+            dataFlywheel.submitTrainingSample(
+                taskId, 
+                decision.getHumanLabel(),
+                decision.getAiLabel(),
+                "human_overturn"
+            );
+        }
+        
+        // 3. 更新审核员统计
+        reviewerMetrics.recordDecision(
+            decision.getReviewerId(), 
+            decision.getDecisionTimeMs()
+        );
+    }
+}
+</code></pre>
+<hr/>
+<h2>四、上报阶段 AI 修改建议系统</h2>
+<h3>4.1 修改建议生成 Pipeline（4 阶段）</h3>
+<pre><code>Stage 1: 问题定位
+  输入：原文 + 一审标注（违规类型+标注区域）
+  处理：LLM 精确定位违规片段 + 分析违规程度
+  输出：[{span: [15,38], type: "隐晦色情", severity: "P1", reason: "暗示性描写"}]
+       |
+       v
+Stage 2: 修改方案生成
+  输入：原文 + 问题定位结果 + 作品上下文（类型/风格/前文）
+  处理：Qwen3-8B 生成 3 种修改方案
+    方案A: 最小修改（仅替换违规字词）
+    方案B: 段落改写（保留剧情但消除违规）
+    方案C: 大幅改写（重构叙事方式）
+  输出：3 套修改方案 + 各自的修改理由
+       |
+       v
+Stage 3: 修改方案质检
+  处理：二次审核（修改后文本是否仍存在违规？）
+       + 语义一致性检查（修改后是否扭曲了原意？）
+       + 可读性评分（修改后是否通顺自然？）
+  输出：各方案的综合评分 + 推荐排序
+       |
+       v
+Stage 4: Diff 展示生成
+  输入：原文 + 推荐修改方案
+  处理：生成 diff 格式的修改对比
+  输出：行级 diff + 高亮标注 + 修改影响范围
+</code></pre>
+<h3>4.2 后端实现</h3>
+<pre><code class="language-java">@Service
+@Slf4j
+public class ModificationSuggestionService {
+
+    private final Qwen3Client qwen3Client;
+    private final AuditService auditService;
+
+    /**
+     * 生成修改建议的完整 Pipeline
+     */
+    public ModificationSuggestion generateSuggestion(
+            String originalText,
+            AuditResult auditResult,
+            ContentContext context) {
+
+        // Stage 1: 问题定位
+        List&lt;ViolationSpan&gt; spans = locateViolations(
+            originalText, auditResult);
+
+        // Stage 2: 多方案生成
+        List&lt;ModificationPlan&gt; plans = generatePlans(
+            originalText, spans, context);
+
+        // Stage 3: 方案质检（并行审核 3 个方案）
+        List&lt;PlanScore&gt; scored = plans.parallelStream()
+            .map(plan -&gt; scorePlan(originalText, plan))
+            .sorted(Comparator.comparing(PlanScore::getTotal).reversed())
+            .collect(Collectors.toList());
+
+        // Stage 4: Diff 生成
+        ModificationPlan bestPlan = scored.get(0).getPlan();
+        List&lt;DiffChunk&gt; diff = generateDiff(originalText, 
+            bestPlan.getModifiedText());
+
+        return ModificationSuggestion.builder()
+            .originalText(originalText)
+            .violationSpans(spans)
+            .plans(scored)
+            .recommendedPlan(bestPlan)
+            .diff(diff)
+            .build();
+    }
+
+    /**
+     * Stage 2 Prompt 模板
+     */
+    private String buildModificationPrompt(
+            String text, List&lt;ViolationSpan&gt; spans, 
+            ContentContext ctx) {
+        return String.format("""
+            你是专业的网文内容修改顾问。
+            
+            ## 任务
+            对以下违规内容提出三种修改方案。
+            
+            ## 原文
+            %s
+            
+            ## 违规位置
+            %s
+            
+            ## 作品信息
+            - 类型：%s
+            - 风格：%s
+            - 前文摘要：%s
+            
+            ## 要求
+            1. 方案A（最小修改）：只替换违规词句，保留其余原文
+            2. 方案B（段落改写）：保留剧情线但消除违规表述
+            3. 方案C（大幅改写）：用完全不同的方式描述同一情节
+            
+            ## 输出格式
+            严格 JSON，包含三个方案各自的 modified_text 和 reason
+            """, text, formatSpans(spans), 
+            ctx.getGenre(), ctx.getStyle(), ctx.getPreviousSummary());
+    }
+
+    /**
+     * Stage 3: 方案质检评分
+     */
+    private PlanScore scorePlan(String original, ModificationPlan plan) {
+        // 3.1 二次审核：修改后是否仍违规？
+        AuditResult recheck = auditService
+            .quickCheck(plan.getModifiedText());
+        double safetyScore = recheck.getLabel().equals("safe") 
+            ? 1.0 : (1.0 - recheck.getConfidence());
+
+        // 3.2 语义一致性：修改后是否保留了原意？
+        double semanticScore = calculateSemanticSimilarity(
+            original, plan.getModifiedText());
+
+        // 3.3 可读性：修改后是否通顺？
+        double readabilityScore = evaluateReadability(
+            plan.getModifiedText());
+
+        return PlanScore.builder()
+            .plan(plan)
+            .safetyScore(safetyScore)         // 权重 0.5
+            .semanticScore(semanticScore)     // 权重 0.3
+            .readabilityScore(readabilityScore) // 权重 0.2
+            .total(safetyScore * 0.5 + semanticScore * 0.3 
+                   + readabilityScore * 0.2)
+            .build();
+    }
+}
+</code></pre>
+<h3>4.3 人机协作界面设计（API 层）</h3>
+<pre><code>+----------------------------------------------------------------------+
+|  上报审核 - AI 修改建议面板                                            |
+|                                                                        |
+| +----------------------------------+ +----------------------------+   |
+| | 原文 (违规区域标红)               | | AI 修改建议                |   |
+| |                                   | |                            |   |
+| | 他的目光在她身上游走，              | | 方案A [推荐] 评分: 0.87    |   |
+| | 那件单薄的【衣衫被风轻             | | -------------------------  |   |
+| | 轻吹起，隐约可以看到               | | 他的目光在她身上停留，      |   |
+| | 曼妙的轮廓】...                   | | 那件单薄的衣衫被风吹        |   |
+| |                                   | | 起，她赶紧用手压住衣        |   |
+| | 【】= AI 标红区域                 | | 角...                      |   |
+| |                                   | |                            |   |
+| |                                   | | 安全性: ========== 95%    |   |
+| |                                   | | 语义保留: ========-- 82%  |   |
+| |                                   | | 可读性: =========- 88%    |   |
+| |                                   | |                            |   |
+| |                                   | | [方案B] [方案C] 切换查看    |   |
+| +----------------------------------+ +----------------------------+   |
+|                                                                        |
+| +--------------------------------------------------------------------+|
+| | Diff 对比视图                                                        ||
+| |                                                                     ||
+| | - 他的目光在她身上游走，那件单薄的衣衫被风轻轻吹起，                    ||
+| | - 隐约可以看到曼妙的轮廓...                                          ||
+| | + 他的目光在她身上停留，那件单薄的衣衫被风吹起，                        ||
+| | + 她赶紧用手压住衣角...                                              ||
+| |                                                                     ||
+| | 修改理由：原文存在隐晦暗示，方案将被动描写改为主动回避，                 ||
+| |          保留了风吹衣衫的场景但消除了暗示性描写。                       ||
+| +--------------------------------------------------------------------+|
+|                                                                        |
+| +--------------------------------------------------------------------+|
+| | 操作：                                                               ||
+| | [采纳修改建议] [手动编辑] [驳回修改] [提交终审]                       ||
+| | 采纳后自动：替换原文 -&gt; 重新机审验证 -&gt; 通过则发布                      ||
+| +--------------------------------------------------------------------+|
++----------------------------------------------------------------------+
+</code></pre>
+<h3>4.4 提升修改建议通过率的关键策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">实现方式</th>
+<th style="text-align:left">预期提升</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>上下文感知</strong></td>
+<td style="text-align:left">传入前后 2 章摘要，理解剧情连续性</td>
+<td style="text-align:left">语义保留度 +20%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>风格匹配</strong></td>
+<td style="text-align:left">分析作者历史用词风格，修改后保持一致</td>
+<td style="text-align:left">可读性评分 +15%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>多方案选择</strong></td>
+<td style="text-align:left">提供 3 种修改力度，让审核员选择</td>
+<td style="text-align:left">采纳率 +30%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>质检闭环</strong></td>
+<td style="text-align:left">修改后自动二次审核，确保不引入新违规</td>
+<td style="text-align:left">安全性保障 100%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>反馈学习</strong></td>
+<td style="text-align:left">记录"采纳/驳回/手动修改"，微调修改模型</td>
+<td style="text-align:left">持续提升</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>五、监控告警体系</h2>
+<h3>5.1 全链路 SLA 定义</h3>
+<pre><code>+---------------------------------------------------------+
+|                    全链路 SLA 指标体系                      |
+|                                                            |
+|  +---------+    +---------+    +---------+    +---------+  |
+|  | 机审     |---&gt;| 一审    |---&gt;| 上报    |---&gt;| 终审    |  |
+|  | SLA:100ms|    |SLA:24h  |    |SLA:48h  |    |SLA:72h  |  |
+|  | P99&lt;500ms|    |avg&lt;5s/件|    |avg&lt;3min |    |avg&lt;5min |  |
+|  +----+----+    +----+----+    +----+----+    +----+----+  |
+|       |              |              |              |         |
+|       v              v              v              v         |
+|  +------------------------------------------------------+  |
+|  |                  Prometheus + Grafana                   |  |
+|  +------------------------------------------------------+  |
++---------------------------------------------------------+
+</code></pre>
+<h3>5.2 核心监控指标</h3>
+<h4>5.2.1 机审层指标</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">计算方式</th>
+<th style="text-align:left">告警阈值</th>
+<th style="text-align:left">采集方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">机审 QPS</td>
+<td style="text-align:left">每秒完成审核数</td>
+<td style="text-align:left">&lt; 50% 基线</td>
+<td style="text-align:left">Micrometer Counter</td>
+</tr>
+<tr>
+<td style="text-align:left">机审 P99 延迟</td>
+<td style="text-align:left">第 99 百分位延迟</td>
+<td style="text-align:left">&gt; 500ms</td>
+<td style="text-align:left">Micrometer Timer</td>
+</tr>
+<tr>
+<td style="text-align:left">入审率</td>
+<td style="text-align:left">进入人审数 / 总审核数</td>
+<td style="text-align:left">&gt; 30%</td>
+<td style="text-align:left">自定义 Gauge</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 服务可用率</td>
+<td style="text-align:left">成功调用数 / 总调用数</td>
+<td style="text-align:left">&lt; 99%</td>
+<td style="text-align:left">Circuit Breaker 指标</td>
+</tr>
+<tr>
+<td style="text-align:left">各通道命中率</td>
+<td style="text-align:left">通道命中数 / 总审核数</td>
+<td style="text-align:left">偏离基线 &gt; 50%</td>
+<td style="text-align:left">自定义 Counter</td>
+</tr>
+<tr>
+<td style="text-align:left">缓存命中率</td>
+<td style="text-align:left">缓存命中数 / 查询数</td>
+<td style="text-align:left">&lt; 15%</td>
+<td style="text-align:left">Redis 指标</td>
+</tr>
+</tbody>
+</table>
+<h4>5.2.2 人审层指标</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">计算方式</th>
+<th style="text-align:left">告警阈值</th>
+<th style="text-align:left">采集方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">待审积压量</td>
+<td style="text-align:left">队列中待审核数</td>
+<td style="text-align:left">&gt; 500 件</td>
+<td style="text-align:left">Redis List len</td>
+</tr>
+<tr>
+<td style="text-align:left">一审平均耗时</td>
+<td style="text-align:left">审核员操作时间</td>
+<td style="text-align:left">&gt; 10s/件</td>
+<td style="text-align:left">前端埋点</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 采纳率</td>
+<td style="text-align:left">审核员采纳 AI 判定数 / 总数</td>
+<td style="text-align:left">&lt; 50%</td>
+<td style="text-align:left">自定义 Counter</td>
+</tr>
+<tr>
+<td style="text-align:left">推翻率</td>
+<td style="text-align:left">人审推翻 AI 判定数 / 总数</td>
+<td style="text-align:left">&gt; 20%</td>
+<td style="text-align:left">自定义 Counter</td>
+</tr>
+<tr>
+<td style="text-align:left">修改建议通过率</td>
+<td style="text-align:left">采纳修改 / 总修改建议</td>
+<td style="text-align:left">&lt; 30%</td>
+<td style="text-align:left">自定义 Counter</td>
+</tr>
+</tbody>
+</table>
+<h4>5.2.3 模型层指标</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">计算方式</th>
+<th style="text-align:left">告警阈值</th>
+<th style="text-align:left">采集方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Ollama GPU 显存</td>
+<td style="text-align:left">nvidia-smi</td>
+<td style="text-align:left">&gt; 90%</td>
+<td style="text-align:left">Node Exporter</td>
+</tr>
+<tr>
+<td style="text-align:left">Ollama 推理延迟</td>
+<td style="text-align:left">每次推理耗时</td>
+<td style="text-align:left">RoBERTa &gt; 50ms / LLM &gt; 15s</td>
+<td style="text-align:left">Micrometer Timer</td>
+</tr>
+<tr>
+<td style="text-align:left">模型各标签召回率</td>
+<td style="text-align:left">近 7 天人审数据回算</td>
+<td style="text-align:left">下降 &gt; 3%</td>
+<td style="text-align:left">定时批处理</td>
+</tr>
+<tr>
+<td style="text-align:left">熔断器状态</td>
+<td style="text-align:left">CLOSED/OPEN/HALF_OPEN</td>
+<td style="text-align:left">OPEN 持续 &gt; 5min</td>
+<td style="text-align:left">Resilience4j</td>
+</tr>
+</tbody>
+</table>
+<h3>5.3 实时看板设计</h3>
+<pre><code>+----------------------------------------------------------------------+
+|  审核系统实时看板                                         更新：实时     |
+| -------------------------------------------------------------------- |
+|                                                                        |
+|  +-----------------+  +-----------------+  +-----------------+        |
+|  |  今日审核总量     |  |  机审通过率      |  |  入审率          |        |
+|  |  128,456 件      |  |  OK  78.3%      |  |  WARN  21.7%   |        |
+|  |  +12% vs 昨日    |  |  目标: &gt; 75%    |  |  目标: &lt; 25%    |        |
+|  +-----------------+  +-----------------+  +-----------------+        |
+|                                                                        |
+|  +-----------------+  +-----------------+  +-----------------+        |
+|  |  AI 服务可用率   |  |  平均审核延迟    |  |  修改建议通过率   |        |
+|  |  OK  99.7%      |  |  OK P50: 12ms   |  |  WARN  23.5%   |        |
+|  |                  |  |  WARN P99: 420ms|  |  目标: &gt; 40%    |        |
+|  +-----------------+  +-----------------+  +-----------------+        |
+|                                                                        |
+|  各通道命中率趋势（24h）                                               |
+|  涉黄   12.3%  |  涉政   3.1%  |  关键词  18.7%                       |
+|  拼音    5.2%  |  特殊   2.8%  |                                       |
+|                                                                        |
+|  人审积压与效率                                                         |
+|  待审积压: 87 件  | 一审 avg: 4.2s/件  | 上报 avg: 2.1min              |
+|  AI采纳率: 67.3%  | 推翻率: 8.7%       | 质检合格率: 96.2%             |
+|                                                                        |
+|  告警记录（最近 1h）                                                   |
+|  20:53 (!) 涉黄通道命中率较基线飙升 45%，可能存在批量违规投稿            |
+|  20:31 (i) Ollama GPU 显存 87%，接近告警线                              |
++----------------------------------------------------------------------+
+</code></pre>
+<h3>5.4 Prometheus 埋点实现</h3>
+<pre><code class="language-java">@Configuration
+public class AuditMetricsConfig {
+
+    @Bean
+    public MeterRegistryCustomizer&lt;MeterRegistry&gt; metricsCustomizer() {
+        return registry -&gt; {
+            // 机审总量
+            Counter.builder("audit.machine.total")
+                .tag("channel", "all")
+                .description("机审总请求数")
+                .register(registry);
+
+            // 各通道命中
+            for (ChannelType type : ChannelType.values()) {
+                Counter.builder("audit.channel.hit")
+                    .tag("channel", type.name())
+                    .description("通道命中数")
+                    .register(registry);
+            }
+
+            // AI 审核延迟
+            Timer.builder("audit.ai.latency")
+                .tag("model", "all")
+                .publishPercentiles(0.5, 0.9, 0.95, 0.99)
+                .description("AI 审核延迟")
+                .register(registry);
+
+            // 入审率 (Gauge)
+            Gauge.builder("audit.review.rate", 
+                    reviewRateCalculator, 
+                    ReviewRateCalculator::getCurrentRate)
+                .description("当前入审率")
+                .register(registry);
+
+            // 修改建议通过率
+            Counter.builder("audit.suggestion.total")
+                .tag("result", "accepted")
+                .register(registry);
+            Counter.builder("audit.suggestion.total")
+                .tag("result", "rejected")
+                .register(registry);
+        };
+    }
+}
+</code></pre>
+<pre><code class="language-yaml"># 告警规则 (Prometheus alerting rules) - audit_alerts.yml
+
+groups:
+- name: audit-alerts
+  rules:
+  - alert: HighReviewRate
+    expr: audit_review_rate &gt; 0.3
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: "入审率超过30%持续10分钟"
+
+  - alert: AIServiceDown
+    expr: rate(audit_ai_error_total[5m]) / rate(audit_ai_total[5m]) &gt; 0.5
+    for: 2m
+    labels:
+      severity: critical
+    annotations:
+      summary: "AI审核服务错误率超50%"
+
+  - alert: OllamaGPUHigh
+    expr: nvidia_gpu_memory_used_bytes / nvidia_gpu_memory_total_bytes &gt; 0.9
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Ollama GPU显存超90%"
+</code></pre>
+<hr/>
+<h2>六、实施路线图与技术选型</h2>
+<h3>6.1 实施路线图（19 周分 6 阶段）</h3>
+<pre><code>Phase 1: 基础优化（2-3 周）
+  Week 1: 通道编排并行化 + 短路策略
+  Week 2: SSE 流式输出稳定性修复（心跳+断线重连）
+  Week 3: Prometheus 监控埋点 + Grafana 看板
+
+Phase 2: 异步化改造（3-4 周）
+  Week 4: Kafka 集群搭建 + 审核消息协议定义
+  Week 5: Spring Boot 异步提交 + 结果回调
+  Week 6: FastAPI Kafka 消费者 + 死信队列处理
+  Week 7: 联调测试 + 性能压测
+
+Phase 3: 缓存与去重（2-3 周）
+  Week 8: L1 精确缓存 + L2 SimHash 相似缓存
+  Week 9: L3 向量检索去重（Milvus/Qdrant）
+  Week 10: 缓存命中率调优 + 过期策略
+
+Phase 4: 一审辅助系统（2-3 周）
+  Week 11: AI 预判面板后端 API
+  Week 12: 快捷操作 + 数据回流接口
+  Week 13: 前端联调 + 审核员培训
+
+Phase 5: 修改建议系统（3-4 周）
+  Week 14: 修改建议 4 阶段 Pipeline 开发
+  Week 15: Diff 展示 + 方案质检
+  Week 16: 人机协作界面 + 一键替换
+  Week 17: 效果评估 + 模型微调优化
+
+Phase 6: Ollama 高可用（2 周）
+  Week 18: Ollama 多实例部署 + 负载均衡
+  Week 19: 故障切换测试 + 降级验证
+</code></pre>
+<h3>6.2 技术栈选型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">组件</th>
+<th style="text-align:left">选型</th>
+<th style="text-align:left">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">消息队列</td>
+<td style="text-align:left">Apache Kafka</td>
+<td style="text-align:left">高吞吐、持久化、分区有序，适合审核消息流</td>
+</tr>
+<tr>
+<td style="text-align:left">缓存</td>
+<td style="text-align:left">Redis Cluster</td>
+<td style="text-align:left">已有 Redis，升级集群模式即可</td>
+</tr>
+<tr>
+<td style="text-align:left">向量检索</td>
+<td style="text-align:left">Milvus</td>
+<td style="text-align:left">开源、支持 GPU 加速、社区活跃</td>
+</tr>
+<tr>
+<td style="text-align:left">监控</td>
+<td style="text-align:left">Prometheus + Grafana</td>
+<td style="text-align:left">云原生标准、Spring Boot 原生支持</td>
+</tr>
+<tr>
+<td style="text-align:left">熔断</td>
+<td style="text-align:left">Resilience4j</td>
+<td style="text-align:left">已集成，轻量级、Spring Boot 3 兼容</td>
+</tr>
+<tr>
+<td style="text-align:left">负载均衡</td>
+<td style="text-align:left">Nginx</td>
+<td style="text-align:left">Ollama 集群前置，支持健康检查和加权轮询</td>
+</tr>
+<tr>
+<td style="text-align:left">文本相似</td>
+<td style="text-align:left">SimHash + jieba</td>
+<td style="text-align:left">成熟方案、低延迟、适合中文</td>
+</tr>
+</tbody>
+</table>
+<h3>6.3 预期收益汇总</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">当前</th>
+<th style="text-align:left">Phase 1 后</th>
+<th style="text-align:left">全部完成后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">机审 P99 延迟</td>
+<td style="text-align:left">~50ms</td>
+<td style="text-align:left">~15ms</td>
+<td style="text-align:left">~15ms</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 审核 P99 延迟</td>
+<td style="text-align:left">10-30s (同步)</td>
+<td style="text-align:left">10-30s (异步不阻塞)</td>
+<td style="text-align:left">5-10s (集群+缓存)</td>
+</tr>
+<tr>
+<td style="text-align:left">入审率</td>
+<td style="text-align:left">~25-30%</td>
+<td style="text-align:left">~18-22%</td>
+<td style="text-align:left">~10-15%</td>
+</tr>
+<tr>
+<td style="text-align:left">一审效率</td>
+<td style="text-align:left">~15s/件</td>
+<td style="text-align:left">~8s/件</td>
+<td style="text-align:left">~4-5s/件</td>
+</tr>
+<tr>
+<td style="text-align:left">修改建议通过率</td>
+<td style="text-align:left">~15-20%</td>
+<td style="text-align:left">不变</td>
+<td style="text-align:left">~40-50%</td>
+</tr>
+<tr>
+<td style="text-align:left">AI 服务可用率</td>
+<td style="text-align:left">~95% (单点)</td>
+<td style="text-align:left">~95%</td>
+<td style="text-align:left">~99.9% (集群)</td>
+</tr>
+<tr>
+<td style="text-align:left">系统并发能力</td>
+<td style="text-align:left">~200</td>
+<td style="text-align:left">~5000+</td>
+<td style="text-align:left">~10000+</td>
+</tr>
+<tr>
+<td style="text-align:left">重复审核浪费</td>
+<td style="text-align:left">~30-50%</td>
+<td style="text-align:left">~30-50%</td>
+<td style="text-align:left">~5-10%</td>
+</tr>
+</tbody>
+</table>
+<h3>6.4 风险与应对</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">风险</th>
+<th style="text-align:left">概率</th>
+<th style="text-align:left">影响</th>
+<th style="text-align:left">应对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Kafka 引入增加运维复杂度</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">初期可用 Redis Stream 替代，后期迁移 Kafka</td>
+</tr>
+<tr>
+<td style="text-align:left">SimHash 相似匹配误命中</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">汉明距离阈值保守设定(&lt;=3)，定期校准</td>
+</tr>
+<tr>
+<td style="text-align:left">修改建议 LLM 推理成本高</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">仅上报阶段触发，异步生成，预估 5-10% 流量</td>
+</tr>
+<tr>
+<td style="text-align:left">多 Ollama 实例显存不足</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">模型量化(Q4/Q5)减少显存占用，CPU 兜底</td>
+</tr>
+<tr>
+<td style="text-align:left">通道权重动态调整振荡</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">限制调整幅度(0.3-1.5)，变化率平滑</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>附录：核心数据结构</h2>
+<pre><code class="language-java">// 通道融合决策
+@Data @Builder
+public class ChannelDecision {
+    private DecisionType type;           // PASS / REVIEW / REJECT
+    private double aggregatedScore;      // 加权总分
+    private List&lt;ChannelResult&gt; hits;    // 所有命中通道的完整信息
+    private Map&lt;String, Double&gt; weights; // 各通道当前权重快照
+}
+
+// 审核任务（异步场景）
+@Data @Builder
+public class AuditTask {
+    private String taskId;
+    private String contentId;
+    private TaskStatus status;       // PENDING -&gt; PROCESSING -&gt; COMPLETED -&gt; FAILED
+    private long estimatedMs;
+    private AuditResult result;      // 完成后填充
+    private Instant createdAt;
+    private Instant completedAt;
+}
+
+// AI 修改建议
+@Data @Builder
+public class ModificationSuggestion {
+    private String originalText;
+    private List&lt;ViolationSpan&gt; violationSpans;
+    private List&lt;PlanScore&gt; plans;          // 3 种方案 + 评分
+    private ModificationPlan recommendedPlan;
+    private List&lt;DiffChunk&gt; diff;
+}
+
+// 方案评分
+@Data @Builder
+public class PlanScore {
+    private ModificationPlan plan;
+    private double safetyScore;       // 安全性（修改后不再违规）
+    private double semanticScore;     // 语义保留度
+    private double readabilityScore;  // 可读性
+    private double total;             // 加权总分
+}
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>多通道并行+短路是最低成本高收益改造</strong> -- 改动 Spring Boot 编排器即可，P99 延迟立减一半</li>
+<li><strong>消息队列异步化解锁并发瓶颈</strong> -- Spring Boot 线程不再被 AI 推理阻塞，并发 200-&gt;5000+</li>
+<li><strong>三级缓存去重减少 30-48% 无效计算</strong> -- L1 精确/L2 SimHash/L3 向量检索层层过滤</li>
+<li><strong>修改建议 4 阶段 Pipeline 直接影响审核效率 KPI</strong> -- 问题定位-&gt;方案生成-&gt;质检-&gt;Diff 展示</li>
+<li><strong>Prometheus 全链路监控是后续所有优化的量化基础</strong> -- 没有指标就无法衡量改进</li>
+<li><strong>WebClient 异步非阻塞是调用慢速 LLM 的关键</strong> -- 避免线程池耗尽</li>
+<li><strong>Resilience4j 熔断降级是安全底线</strong> -- AI 不可用时自动降级到规则引擎</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-ai-optimization-plan">audit-ai-optimization-plan</a> -- 五角色脑暴综合方案，本文是后端架构师视角</li>
+<li><a href="#/wiki-springboot-integration">springboot-integration</a> -- Spring Boot 集成 LLM 的具体代码</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> -- FastAPI 三模型级联 API</li>
+<li><a href="#/wiki-audit-deployment-guide">audit-deployment-guide</a> -- 完整部署方案</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> -- 置信度路由与阈值策略</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> -- 三模型级联架构</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> -- 数据回流与飞轮机制</li>
+</ul>
+<h2>来源</h2>
+<p>（后端架构师视角分析）</p>

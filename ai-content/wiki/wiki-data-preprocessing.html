@@ -1,0 +1,524 @@
+{
+  "id": "wiki-data-preprocessing",
+  "kind": "wiki",
+  "title": "数据预处理流程",
+  "group": "04 数据与评测",
+  "slug": "data-preprocessing",
+  "desc": "清洗/对抗标准化/分词/类别均衡",
+  "tags": "内容审核 模型训练 数据工程",
+  "links": [
+    "wiki-brainstorm-data-strategist",
+    "wiki-audit-data-strategy",
+    "wiki-visualize-ml-book6-data-science",
+    "wiki-data-augmentation-techniques",
+    "wiki-audit-data-labeling",
+    "wiki-roberta-short-text",
+    "wiki-finetune-step-by-step",
+    "wiki-audit-anti-evasion",
+    "wiki-chapter-data-quality-analysis"
+  ],
+  "order": 308
+}
+---
+<h2>概述</h2>
+<p>从原始标注数据到模型可训练样本的完整预处理流水线。覆盖数据清洗、文本标准化、分词与截断、类别均衡、数据增强五大环节，以及审核场景特有的对抗性预处理。目标是让标注数据"洗净、切好、摆盘"后喂给模型。</p>
+<h2>预处理全流程</h2>
+<pre><code>原始标注数据
+    ↓
+[1] 数据清洗 → 去重、去空、去噪
+    ↓
+[2] 文本标准化 → 编码统一、格式统一、符号处理
+    ↓
+[3] 分词与截断 → Tokenizer、Padding、Attention Mask
+    ↓
+[4] 类别均衡 → 过采样、欠采样、损失加权
+    ↓
+[5] 数据增强 → 回译、同义替换、EDA
+    ↓
+[6] 划分数据集 → Train/Val/Test
+    ↓
+可训练的 Dataset
+</code></pre>
+<h2>1. 数据清洗</h2>
+<h3>去重</h3>
+<pre><code class="language-python">import pandas as pd
+from hashlib import md5
+
+def deduplicate(df: pd.DataFrame) -&gt; pd.DataFrame:
+    """去重：完全重复 + 近似重复"""
+    # 完全重复：文本+标签完全一样
+    df = df.drop_duplicates(subset=["text", "label"])
+    
+    # 近似重复：文本相似度 &gt; 95%（如只差标点符号）
+    df["text_norm"] = df["text"].str.replace(r'[^\w]', '', regex=True)
+    df = df.drop_duplicates(subset=["text_norm", "label"])
+    df = df.drop(columns=["text_norm"])
+    
+    return df
+
+# 更精确的近似去重（MinHash）
+from datasketch import MinHash, MinHashLSH
+
+def fuzzy_deduplicate(texts, threshold=0.9):
+    """MinHash 近似去重，适合大规模数据"""
+    lsh = MinHashLSH(threshold=threshold, num_perm=128)
+    unique_indices = []
+    
+    for idx, text in enumerate(texts):
+        mh = MinHash(num_perm=128)
+        for word in text.split():
+            mh.update(word.encode('utf-8'))
+        
+        if not lsh.query(mh):  # 没有近似重复
+            lsh.insert(str(idx), mh)
+            unique_indices.append(idx)
+    
+    return unique_indices
+</code></pre>
+<h3>去空与去噪</h3>
+<pre><code class="language-python">def clean_data(df: pd.DataFrame) -&gt; pd.DataFrame:
+    """基本清洗"""
+    # 去空
+    df = df.dropna(subset=["text", "label"])
+    df = df[df["text"].str.len() &gt; 0]
+    
+    # 去过短（&lt; 2 字的基本无意义）
+    df = df[df["text"].str.len() &gt;= 2]
+    
+    # 去过长（超过模型上限的极端异常值）
+    df = df[df["text"].str.len() &lt;= 100000]
+    
+    # 去纯符号
+    df = df[~df["text"].str.match(r'^[\s\W]+$')]
+    
+    # 去爬虫噪声
+    noise_patterns = [
+        r'Cookie.*?Policy',       # 网页 Cookie 提示
+        r'点击查看更多',           # APP 引导文案
+        r'Copyright \d{4}',       # 版权声明
+        r'^(抱歉|error|404)',      # 错误页面
+    ]
+    for pattern in noise_patterns:
+        df = df[~df["text"].str.contains(pattern, case=False, na=False)]
+    
+    return df.reset_index(drop=True)
+</code></pre>
+<h2>2. 文本标准化</h2>
+<h3>编码与格式统一</h3>
+<pre><code class="language-python">import re
+import unicodedata
+
+def normalize_text(text: str) -&gt; str:
+    """文本标准化流水线"""
+    # Unicode 归一化（NFKC：兼容性分解后重组）
+    text = unicodedata.normalize('NFKC', text)
+    
+    # 全角→半角（数字和字母）
+    text = text.translate(str.maketrans(
+        '０１２３４５６７８９ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ',
+        '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+    ))
+    
+    # 多余空白合并
+    text = re.sub(r'\s+', ' ', text).strip()
+    
+    # 连续标点去重（！！！→ ！）
+    text = re.sub(r'([！？。，…])\1+', r'\1', text)
+    
+    return text
+</code></pre>
+<h3>对抗性标准化（审核特有）</h3>
+<pre><code class="language-python">def adversarial_normalize(text: str) -&gt; str:
+    """对抗性文本还原：把变体还原为标准形式"""
+    
+    # 火星文/谐音还原
+    homophone_map = {
+        '薇': '微', '芯': '信', '莪': '我', '妳': '你',
+        '殺': '杀', '蒾': '迷', '嗳': '爱',
+    }
+    for k, v in homophone_map.items():
+        text = text.replace(k, v)
+    
+    # 拆字还原（如 "王月" → "玥"）
+    # 需要维护拆字词典
+    
+    # emoji 还原
+    emoji_map = {
+        '🔫': '[武器]', '💊': '[药品]', '💰': '[金钱]',
+        '🎲': '[赌博]', '🔞': '[未成年]', '🚫': '[禁止]',
+    }
+    for emoji, meaning in emoji_map.items():
+        text = text.replace(emoji, meaning)
+    
+    # 空格/特殊字符插入去除（"微 信" → "微信"）
+    text = re.sub(r'(?&lt;=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])', '', text)
+    
+    # 字母间特殊字符去除（"V♥X" → "VX"）
+    text = re.sub(r'(?&lt;=[a-zA-Z])[^\w](?=[a-zA-Z])', '', text)
+    
+    return text
+</code></pre>
+<h2>3. 分词与截断</h2>
+<h3>Tokenizer 选择</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">Tokenizer</th>
+<th style="text-align:left">词表大小</th>
+<th style="text-align:left">中文表现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">RoBERTa-chinese</td>
+<td style="text-align:left">BPE</td>
+<td style="text-align:left">21128</td>
+<td style="text-align:left">✅ 字级别，每字 1 token</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3</td>
+<td style="text-align:left">BPE</td>
+<td style="text-align:left">151936</td>
+<td style="text-align:left">✅ 字/词混合，中文效率高</td>
+</tr>
+<tr>
+<td style="text-align:left">LLaMA</td>
+<td style="text-align:left">BPE</td>
+<td style="text-align:left">32000</td>
+<td style="text-align:left">❌ 中文编码效率低</td>
+</tr>
+</tbody>
+</table>
+<h3>分词与 Padding</h3>
+<pre><code class="language-python">from transformers import AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained("hfl/chinese-roberta-wwm-ext")
+
+def tokenize_for_classification(texts, labels, max_length=512):
+    """分类任务的分词流程"""
+    encodings = tokenizer(
+        texts.tolist(),
+        truncation=True,           # 超长截断
+        max_length=max_length,     # 最大长度
+        padding="max_length",      # Padding 到统一长度
+        return_tensors="pt",       # 返回 PyTorch 张量
+    )
+    
+    # 关键字段说明：
+    # input_ids:      词 ID 序列 [101, 2769, 4263, ...]
+    # attention_mask:  1=有效token, 0=padding
+    # token_type_ids:  0=第一句, 1=第二句（分类任务全 0）
+    
+    return encodings, labels
+
+# 长文本分段处理
+def tokenize_long_text(text, max_length=512, stride=256):
+    """滑动窗口分段，用于长文本审核"""
+    encodings = tokenizer(
+        text,
+        truncation=True,
+        max_length=max_length,
+        stride=stride,            # 段间重叠 256 tokens
+        return_overflowing_tokens=True,  # 返回所有分段
+    )
+    return encodings
+</code></pre>
+<h3>截断策略选择</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">方法</th>
+<th style="text-align:left">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Head 截断</td>
+<td style="text-align:left">只取前 N tokens</td>
+<td style="text-align:left">标题/评论（关键信息在前）</td>
+</tr>
+<tr>
+<td style="text-align:left">Tail 截断</td>
+<td style="text-align:left">只取后 N tokens</td>
+<td style="text-align:left">回复/跟帖（关键信息在后）</td>
+</tr>
+<tr>
+<td style="text-align:left">Head+Tail</td>
+<td style="text-align:left">取前 128 + 后 384</td>
+<td style="text-align:left">长文本通用</td>
+</tr>
+<tr>
+<td style="text-align:left">滑动窗口</td>
+<td style="text-align:left">分段+重叠</td>
+<td style="text-align:left">长文本审核（不能丢失信息）</td>
+</tr>
+</tbody>
+</table>
+<h2>4. 类别均衡</h2>
+<h3>审核数据的天然不均衡</h3>
+<pre><code>典型分布：
+  safe:           80-90%   ← 绝大多数
+  porn_explicit:   3-5%
+  violence:        2-3%
+  vulgarity:       2-3%
+  political:       0.5-1%
+  ...
+
+如果不处理：模型倾向于全部预测 safe，准确率就有 85%！
+</code></pre>
+<h3>三种均衡策略</h3>
+<pre><code class="language-python">from imblearn.over_sampling import RandomOverSampler
+from imblearn.under_sampling import RandomUnderSampler
+import numpy as np
+
+# 策略 1：损失函数加权（推荐，不改数据分布）
+from torch import nn
+
+def compute_class_weights(labels):
+    """逆频率加权"""
+    counts = np.bincount(labels)
+    total = len(labels)
+    weights = total / (len(counts) * counts)
+    weights = weights / weights.sum() * len(counts)  # 归一化
+    return torch.FloatTensor(weights)
+
+class_weights = compute_class_weights(train_labels)
+criterion = nn.CrossEntropyLoss(weight=class_weights)
+
+# 策略 2：过采样（少类复制到与多类持平）
+ros = RandomOverSampler(sampling_strategy='not majority')
+X_resampled, y_resampled = ros.fit_resample(X, y)
+
+# 策略 3：欠采样 + 过采样组合（推荐）
+from imblearn.combine import SMOTETomek
+smt = SMOTETomek()
+X_resampled, y_resampled = smt.fit_resample(X, y)
+</code></pre>
+<h3>Focal Loss（审核首选）</h3>
+<pre><code class="language-python">class FocalLoss(nn.Module):
+    """自动降低简单样本的权重，聚焦困难样本"""
+    def __init__(self, alpha=None, gamma=2.0):
+        super().__init__()
+        self.alpha = alpha      # 类别权重
+        self.gamma = gamma      # 聚焦参数，γ=2 是常用值
+    
+    def forward(self, inputs, targets):
+        ce_loss = F.cross_entropy(inputs, targets, weight=self.alpha, reduction='none')
+        pt = torch.exp(-ce_loss)  # 正确分类的概率
+        focal_loss = ((1 - pt) ** self.gamma) * ce_loss
+        return focal_loss.mean()
+
+# 效果：safe 类（大量且简单）的 loss 被自动压低，
+#       违规类（少量且困难）的 loss 被放大
+</code></pre>
+<h2>5. 数据增强</h2>
+<h3>文本增强方法</h3>
+<pre><code class="language-python">import random
+
+# 方法 1：同义词替换
+def synonym_replace(text, n=2):
+    """随机替换 n 个词为同义词"""
+    # 需要同义词词典
+    synonyms = {
+        "暴力": ["凶暴", "暴烈"],
+        "色情": ["情色", "黄色"],
+    }
+    words = list(text)
+    for _ in range(n):
+        idx = random.randint(0, len(words) - 1)
+        if words[idx] in synonyms:
+            words[idx] = random.choice(synonyms[words[idx]])
+    return ''.join(words)
+
+# 方法 2：回译增强（翻译→翻译回来，获得同义改写）
+# 需要翻译模型或 API
+# 中文 → 英文 → 中文
+# "这段内容包含暴力描写" → "This content contains violent descriptions" → "此内容包含暴力描述"
+
+# 方法 3：EDA（Easy Data Augmentation）
+def eda_augment(text, alpha=0.1):
+    """EDA 四种操作随机选一种"""
+    ops = ['synonym_replace', 'random_insert', 'random_swap', 'random_delete']
+    op = random.choice(ops)
+    
+    if op == 'random_delete':
+        # 随机删除 alpha 比例的字
+        words = list(text)
+        kept = [w for w in words if random.random() &gt; alpha]
+        return ''.join(kept) if kept else text
+    
+    # ... 其他操作类似
+    return text
+
+# 方法 4：对抗性增强（审核特有，最有效）
+def adversarial_augment(text, label):
+    """在违规文本中插入对抗变形，训练模型识别变体"""
+    if label == "safe":
+        return text  # 安全文本不增强
+    
+    # 随机应用一种变形
+    augmentations = [
+        lambda t: insert_invisible_chars(t),    # 插入零宽字符
+        lambda t: homophone_replace(t),          # 谐音替换
+        lambda t: insert_spaces(t),              # 插入空格
+        lambda t: emoji_replace(t),              # emoji 替换关键词
+    ]
+    aug_fn = random.choice(augmentations)
+    return aug_fn(text)
+</code></pre>
+<h3>增强策略建议</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类别</th>
+<th style="text-align:left">原始量</th>
+<th style="text-align:left">增强后量</th>
+<th style="text-align:left">增强方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">safe</td>
+<td style="text-align:left">80000</td>
+<td style="text-align:left">80000</td>
+<td style="text-align:left">不增强（已经够多）</td>
+</tr>
+<tr>
+<td style="text-align:left">porn_explicit</td>
+<td style="text-align:left">5000</td>
+<td style="text-align:left">15000</td>
+<td style="text-align:left">回译 + 对抗</td>
+</tr>
+<tr>
+<td style="text-align:left">violence</td>
+<td style="text-align:left">3000</td>
+<td style="text-align:left">9000</td>
+<td style="text-align:left">回译 + 对抗</td>
+</tr>
+<tr>
+<td style="text-align:left">political</td>
+<td style="text-align:left">1000</td>
+<td style="text-align:left">5000</td>
+<td style="text-align:left">回译 + 同义替换 + 对抗</td>
+</tr>
+<tr>
+<td style="text-align:left">rare_labels</td>
+<td style="text-align:left">500</td>
+<td style="text-align:left">3000</td>
+<td style="text-align:left">回译 + 同义替换 + 对抗</td>
+</tr>
+</tbody>
+</table>
+<h2>6. 数据集划分</h2>
+<pre><code class="language-python">from sklearn.model_selection import train_test_split
+
+def split_dataset(df, test_size=0.15, val_size=0.1, stratify_col="label"):
+    """分层划分，保证每类比例一致"""
+    # 先切出测试集
+    train_df, test_df = train_test_split(
+        df, test_size=test_size, 
+        stratify=df[stratify_col],  # 按标签分层
+        random_state=42
+    )
+    
+    # 再从训练集切出验证集
+    train_df, val_df = train_test_split(
+        train_df, test_size=val_size / (1 - test_size),
+        stratify=train_df[stratify_col],
+        random_state=42
+    )
+    
+    return train_df, val_df, test_df
+
+# 划分比例建议
+# 小数据（&lt;1万）：70/15/15
+# 中数据（1-10万）：80/10/10
+# 大数据（&gt;10万）：85/10/5
+</code></pre>
+<h3>划分注意事项</h3>
+<pre><code>❌ 错误：按时间顺序划分（前80%训练，后20%测试）
+   → 模型可能学到时间特征而非内容特征
+
+✅ 正确：随机分层划分，保证每个类别的比例一致
+
+❌ 错误：同一作品的不同章节分到训练和测试集
+   → 数据泄露，模型学到的是作品风格而非违规模式
+
+✅ 正确：按作品维度划分（一部作品的全部章节只在同一集合中）
+</code></pre>
+<h2>完整预处理 Pipeline 示例</h2>
+<pre><code class="language-python">import pandas as pd
+from datasets import Dataset
+from transformers import AutoTokenizer
+
+def preprocess_pipeline(raw_csv_path, output_dir):
+    """完整预处理流水线"""
+    
+    # 1. 加载原始数据
+    df = pd.read_csv(raw_csv_path)
+    
+    # 2. 数据清洗
+    df = clean_data(df)
+    df = deduplicate(df)
+    
+    # 3. 文本标准化
+    df["text"] = df["text"].apply(normalize_text)
+    df["text"] = df["text"].apply(adversarial_normalize)
+    
+    # 4. 数据增强（仅对少数类）
+    df = augment_minority_classes(df)
+    
+    # 5. 划分数据集
+    train_df, val_df, test_df = split_dataset(df)
+    
+    # 6. 分词
+    tokenizer = AutoTokenizer.from_pretrained("hfl/chinese-roberta-wwm-ext")
+    
+    def tokenize_fn(examples):
+        return tokenizer(
+            examples["text"],
+            truncation=True,
+            max_length=512,
+            padding="max_length",
+        )
+    
+    # 7. 转为 HuggingFace Dataset
+    train_ds = Dataset.from_pandas(train_df).map(tokenize_fn, batched=True)
+    val_ds = Dataset.from_pandas(val_df).map(tokenize_fn, batched=True)
+    test_ds = Dataset.from_pandas(test_df).map(tokenize_fn, batched=True)
+    
+    # 8. 保存
+    train_ds.save_to_disk(f"{output_dir}/train")
+    val_ds.save_to_disk(f"{output_dir}/val")
+    test_ds.save_to_disk(f"{output_dir}/test")
+    
+    print(f"预处理完成: train={len(train_ds)}, val={len(val_ds)}, test={len(test_ds)}")
+    
+    return train_ds, val_ds, test_ds
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>去重是第一步</strong>：完全重复 + 近似重复（MinHash）都必须去除</li>
+<li><strong>对抗性标准化是审核特色</strong>：火星文、谐音、拆字、emoji 替换都要还原</li>
+<li><strong>Focal Loss 是审核标配</strong>：天然解决类别不均衡，比过采样更优雅</li>
+<li><strong>滑动窗口处理长文本</strong>：不能简单截断，审核信息可能在文档任意位置</li>
+<li><strong>对抗性增强最有效</strong>：在违规文本上模拟对抗变形，提升模型鲁棒性</li>
+<li><strong>分层划分</strong>：保证各标签比例一致，避免验证/测试集偏向多数类</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-data-labeling">audit-data-labeling</a> — 预处理的前置环节：标注数据</li>
+<li><a href="#/wiki-audit-data-strategy">audit-data-strategy</a> — 数据资产分级策略</li>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> — RoBERTa 的数据预处理配置</li>
+<li><a href="#/wiki-finetune-step-by-step">finetune-step-by-step</a> — 微调实操中会用到本页的预处理代码</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> — 对抗性检测需要本页的对抗标准化</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li> — 数据驱动方案中的预处理流程</li>
+<li> — 完整方案中的数据清洗规则</li>
+<li> — 模型选型中的分词与截断策略</li>
+<li><a href="#/wiki-chapter-data-quality-analysis">chapter-data-quality-analysis</a></li>
+</ul>

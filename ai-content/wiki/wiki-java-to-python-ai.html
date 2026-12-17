@@ -1,0 +1,277 @@
+{
+  "id": "wiki-java-to-python-ai",
+  "kind": "wiki",
+  "title": "Java → Python AI 转型路径",
+  "group": "02 编程与数学",
+  "slug": "java-to-python-ai",
+  "desc": "多年 Java 经验的差异化补课清单、5 大 AI 库",
+  "tags": "Java Python 转型 AI 差异化学习 后端",
+  "links": [
+    "wiki-ai-career-strategy",
+    "wiki-bert-for-audit",
+    "wiki-python-env-setup",
+    "wiki-python-for-java-devs",
+    "wiki-roberta-training-handbook"
+  ],
+  "order": 273
+}
+---
+<h2>概述</h2>
+<p>不是从零学 Python，而是基于 多年 Java/Go 后端经验的<strong>差异化补课</strong>——只学 Python 独有的范式和 AI 生态，跳过你已经会的部分。按四层优先级划分：🔴必须掌握（不会就没法写 AI 代码）→ 🟡应该掌握（写得出来但写不好）→ 🟢了解即可 → ⚪不用学。</p>
+<blockquote>
+<p><strong>你已经会的</strong>：面向对象、数据结构、并发、网络编程、数据库、Docker/K8s
+<strong>你需要补的</strong>：Python 独有范式 + AI/数据科学生态</p>
+</blockquote>
+<h2>🔴 第一层：必须掌握（和 Java 完全不同）</h2>
+<h3>1. 动态类型 + Type Hints</h3>
+<pre><code class="language-python"># Java: String name = "读者"; int age = 34;
+# Python: 不需要声明类型（但建议加 type hints）
+
+name: str = "读者"       # 推荐：加 type hints
+age: int = 34
+scores: list[int] = [90, 85, 78]
+
+def greet(name: str) -&gt; str:
+    return f"你好，{name}"
+
+# ⚠️ Type hints 运行时不检查，只给人和 IDE 看
+# 用 mypy 做静态检查：pip install mypy &amp;&amp; mypy your_file.py
+</code></pre>
+<h3>2. 列表推导式（AI 代码出现频率最高）</h3>
+<pre><code class="language-python"># Java: numbers.stream().filter(n -&gt; n%2==0).map(n -&gt; n*2).collect(...)
+# Python: 一行搞定
+evens = [n * 2 for n in numbers if n % 2 == 0]
+
+# 字典推导
+word_counts = {word: len(word) for word in words}
+
+# 集合推导
+unique_labels = {label for item in data for label in item.labels}
+</code></pre>
+<p><strong>AI 代码中几乎每一步数据预处理都在用列表推导。</strong></p>
+<h3>3. 解包与多返回值</h3>
+<pre><code class="language-python"># Java: 只能返回一个值（或包对象）
+# Python: 直接返回多个
+def analyze(text):
+    return len(text.split()), len(text)  # 返回 tuple
+
+words, chars = analyze("hello world")  # 解包接收
+a, b = b, a                           # 交换（不需 temp）
+first, *rest = [1, 2, 3, 4, 5]       # first=1, rest=[2,3,4,5]
+</code></pre>
+<h3>4. None 和 Falsy 值</h3>
+<pre><code class="language-python"># Java: null → Python: None
+# ⚠️ 判断 None 用 is，不用 ==
+if result is None: ...
+
+# Python 的 falsy 值比 Java 多得多：
+# None, 0, 0.0, "", [], {}, set(), False 都是 falsy
+if not my_list:              # 空列表 = False
+    print("列表为空")
+data = load_data() or default  # None/空 时用默认值
+</code></pre>
+<h3>5. 装饰器（@decorator）</h3>
+<pre><code class="language-python"># Java: @Override, @Transactional 是注解
+# Python: @decorator 是真正的函数包装器
+
+import time
+
+def timer(func):
+    """计时装饰器——AI 训练中常用"""
+    def wrapper(*args, **kwargs):
+        start = time.time()
+        result = func(*args, **kwargs)
+        print(f"{func.__name__} 耗时 {time.time()-start:.2f}s")
+        return result
+    return wrapper
+
+@timer
+def train_model():
+    # 训练代码...
+    pass
+
+# AI 框架中的装饰器随处可见：
+# @torch.no_grad()     → 推理时关闭梯度计算
+# @app.post("/audit")  → FastAPI 路由（类似 @PostMapping）
+# @lru_cache()          → 缓存结果（类似 @Cacheable）
+</code></pre>
+<h3>6. 生成器（yield）</h3>
+<pre><code class="language-python"># 处理大数据集时必须用——不然内存爆炸
+def read_large_file(path):
+    """逐行读取大文件，不会把整个文件加载到内存"""
+    with open(path) as f:
+        for line in f:
+            yield line.strip()  # 一次返回一行
+
+# 使用
+for line in read_large_file("huge_dataset.jsonl"):
+    process(line)  # 内存只占一行的大小
+
+# AI 训练中的 DataLoader 本质就是一个生成器
+</code></pre>
+<h2>🟡 第二层：应该掌握（写出 Pythonic 代码）</h2>
+<h3>7. 字典（dict）—— Python 最重要的数据结构</h3>
+<pre><code class="language-python"># AI 代码中到处是字典（模型配置、超参数、数据样本）
+config = {
+    "learning_rate": 3e-5,
+    "batch_size": 64,
+    "epochs": 10,
+}
+
+# 安全取值（不会 KeyError）
+lr = config.get("learning_rate", 1e-4)  # Java: map.getOrDefault()
+
+# 字典合并（Python 3.9+）
+merged = {**config, "epochs": 5}  # 覆盖 epochs
+</code></pre>
+<h3>8. 上下文管理器（with）</h3>
+<pre><code class="language-python"># Java: try-with-resources
+# Python: with 语句
+
+with open("data.jsonl") as f:  # 自动关闭文件
+    data = f.readlines()
+
+# AI 训练中常见：
+with torch.no_grad():          # 推理模式，关闭梯度
+    outputs = model(**inputs)
+</code></pre>
+<h3>9. async/await（异步编程）</h3>
+<pre><code class="language-python"># Java: CompletableFuture / WebFlux
+# Python: asyncio + async/await
+
+import asyncio
+
+async def audit_text(text: str) -&gt; dict:
+    """异步审核——类似 Java 的 Mono&lt;AuditResult&gt;"""
+    result = await call_model(text)  # 非阻塞等待
+    return result
+
+# FastAPI 天然支持 async（类似 Spring WebFlux）
+@app.post("/audit")
+async def audit(request: AuditRequest):
+    return await audit_text(request.text)
+</code></pre>
+<h2>🔴 AI 专用生态必学</h2>
+<h3>10. 五大核心库速查</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">库</th>
+<th style="text-align:left">对标 Java</th>
+<th style="text-align:left">用途</th>
+<th style="text-align:left">学习优先级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>numpy</strong></td>
+<td style="text-align:left">无直接对标</td>
+<td style="text-align:left">矩阵运算基础</td>
+<td style="text-align:left">🔴 第 1 周</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>pandas</strong></td>
+<td style="text-align:left">类似 Stream API</td>
+<td style="text-align:left">数据处理</td>
+<td style="text-align:left">🔴 第 1 周</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>torch</strong></td>
+<td style="text-align:left">无直接对标</td>
+<td style="text-align:left">深度学习框架</td>
+<td style="text-align:left">🔴 第 2 周</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>transformers</strong></td>
+<td style="text-align:left">无直接对标</td>
+<td style="text-align:left">预训练模型库</td>
+<td style="text-align:left">🔴 第 3 周</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>scikit-learn</strong></td>
+<td style="text-align:left">无直接对标</td>
+<td style="text-align:left">传统 ML 工具</td>
+<td style="text-align:left">🟡 按需</td>
+</tr>
+</tbody>
+</table>
+<h3>11. Tensor 操作（AI 代码的基础）</h3>
+<pre><code class="language-python">import torch
+
+# Tensor = 多维数组（类似 Java 的 int[][][]，但支持 GPU）
+x = torch.tensor([[1, 2], [3, 4]], dtype=torch.float32)
+print(x.shape)   # torch.Size([2, 2])
+print(x.device)  # cpu
+
+# GPU 加速
+if torch.backends.mps.is_available():  # Mac M4
+    x = x.to("mps")
+
+# 常用操作
+y = x.unsqueeze(0)    # [2,2] → [1,2,2]（加 batch 维度）
+z = x.view(-1)        # 展平为 [4]
+m = torch.softmax(x, dim=-1)  # 转为概率分布
+</code></pre>
+<h2>⚠️ Java 程序员 4 大陷阱</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">陷阱</th>
+<th style="text-align:left">Java 习惯</th>
+<th style="text-align:left">Python 正确做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left"><strong>可变默认参数</strong></td>
+<td style="text-align:left"><code>void foo(List a = new ArrayList())</code></td>
+<td style="text-align:left"><code>def foo(a=None): a = a or []</code></td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left"><strong>浅拷贝</strong></td>
+<td style="text-align:left"><code>new ArrayList&lt;&gt;(list)</code> 深拷贝</td>
+<td style="text-align:left"><code>list.copy()</code> 是浅拷贝，用 <code>copy.deepcopy()</code></td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left"><strong>GIL 限制</strong></td>
+<td style="text-align:left">多线程利用多核</td>
+<td style="text-align:left">Python 多线程受 GIL 限制，CPU 密集用多进程</td>
+</tr>
+<tr>
+<td style="text-align:left">4</td>
+<td style="text-align:left"><strong>缩进即语法</strong></td>
+<td style="text-align:left">大括号分隔</td>
+<td style="text-align:left">混用 Tab/空格会报错，统一 4 空格</td>
+</tr>
+</tbody>
+</table>
+<h2>推荐学习路径</h2>
+<pre><code>第 1 周：Python 语法差异（本文内容） + numpy/pandas
+第 2 周：PyTorch 基础 + Tensor 操作
+第 3 周：HuggingFace Transformers + 跑通 BERT 分类
+第 4 周：FastAPI（Python 版 Spring Boot）+ 模型服务化
+
+之后：跟着 roberta-training-handbook 做审核模型实操
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>列表推导式是 Python AI 代码的灵魂</strong>——数据预处理每步都用</li>
+<li><strong>装饰器和 with 语句在 AI 框架中无处不在</strong>——<code>@torch.no_grad()</code>, <code>with open()</code></li>
+<li><strong>Tensor 操作是基础中的基础</strong>——shape/device/unsqueeze/view 必须熟练</li>
+<li><strong>async/await 在审核服务中是必须的</strong>——LLM 推理 2-10s，同步会阻塞线程池</li>
+<li><strong>别死磕 Python 高级特性</strong>——先能写 AI 代码，再追求 Pythonic</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-python-for-java-devs">python-for-java-devs</a> — 更详细的 Java→Python 语法对照表</li>
+<li><a href="#/wiki-python-env-setup">python-env-setup</a> — Python AI 开发环境搭建</li>
+<li><a href="#/wiki-ai-career-strategy">ai-career-strategy</a> — 为什么 Java 后端要学 Python+AI</li>
+<li><a href="#/wiki-bert-for-audit">bert-for-audit</a> — BERT 学习入门（第一个 Python AI 项目）</li>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> — 完整的 Python AI 实操手册</li>
+</ul>
+<h2>来源</h2>
+<p>（746 行 Java→Python AI 精准学习清单）</p>

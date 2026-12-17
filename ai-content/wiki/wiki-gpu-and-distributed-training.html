@@ -1,0 +1,531 @@
+{
+  "id": "wiki-gpu-and-distributed-training",
+  "kind": "wiki",
+  "title": "GPU 与分布式训练",
+  "group": "09 推理与部署",
+  "slug": "gpu-and-distributed-training",
+  "desc": "DeepSpeed/FSDP/ZeRO/张量并行/3D 并行，显存估算",
+  "tags": "GPU 分布式训练 DeepSpeed FSDP ZeRO",
+  "links": [
+    "wiki-backpropagation-and-gradient",
+    "wiki-precision-and-quantization",
+    "wiki-training-efficiency-tricks",
+    "wiki-llm-inference-engines",
+    "wiki-mlops-engineering",
+    "wiki-lora-and-peft"
+  ],
+  "order": 390
+}
+---
+<h2>概述</h2>
+<p>当模型从 1B 涨到 70B、训练数据从 GB 涨到 TB，单卡早已扛不住。<strong>分布式训练</strong>通过数据并行 / 张量并行 / 流水并行 / ZeRO / FSDP 等技术把训练拆到几十上百张卡。本页面给读者把分布式训练的核心概念、主流框架、显存估算、典型方案讲清楚。</p>
+<hr/>
+<h2>1. 为什么需要分布式</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>参数</th>
+<th>FP16 模型</th>
+<th>Adam 优化器状态</th>
+<th>总显存（训练）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RoBERTa-base</td>
+<td>110M</td>
+<td>0.2 GB</td>
+<td>1.3 GB</td>
+<td>~ 5 GB</td>
+</tr>
+<tr>
+<td>Qwen3-8B</td>
+<td>8B</td>
+<td>16 GB</td>
+<td>96 GB</td>
+<td><strong>128 GB+</strong></td>
+</tr>
+<tr>
+<td>Qwen3-72B</td>
+<td>72B</td>
+<td>144 GB</td>
+<td>864 GB</td>
+<td><strong>1.2 TB+</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>Adam 优化器需要存：模型 + 梯度 + 一阶动量 + 二阶动量 = 模型 × 4（FP16 时 × 8）</p>
+</blockquote>
+<p><strong>结论</strong>：8B 全量微调单 A100 80GB 已不够，72B 必须分布式。</p>
+<hr/>
+<h2>2. 四种并行策略</h2>
+<pre><code>1. 数据并行 (DP / DDP)        — 同模型，不同数据切片
+2. 张量并行 (TP)              — 同层切给不同卡（按矩阵列/行分）
+3. 流水并行 (PP)              — 不同层放不同卡
+4. 序列并行 (SP)              — 长序列按 token 维度切
++ ZeRO (优化器状态分片) / FSDP (PyTorch 原生)
+</code></pre>
+<h3>2.1 数据并行 DDP</h3>
+<ul>
+<li>每张卡 1 份完整模型</li>
+<li>数据切 N 份，前向+反向</li>
+<li>AllReduce 同步梯度</li>
+<li><strong>限制</strong>：模型必须装得下单卡</li>
+</ul>
+<h3>2.2 张量并行 TP（Megatron 风格）</h3>
+<ul>
+<li>把每层的权重矩阵按列/行切到 N 张卡</li>
+<li>通信发生在每层 forward/backward</li>
+<li><strong>限制</strong>：通信开销大，TP-size 通常 ≤ 8（NVLink 范围）</li>
+</ul>
+<h3>2.3 流水并行 PP</h3>
+<ul>
+<li>把模型按层切成 N 段，每段一张卡</li>
+<li>微批（micro-batch）流水线填充</li>
+<li><strong>限制</strong>：bubble（气泡）浪费 + 通信延迟</li>
+</ul>
+<h3>2.4 ZeRO（DeepSpeed 创新）</h3>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>切分对象</th>
+<th>显存节省</th>
+<th>通信成本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ZeRO-1</td>
+<td>优化器状态</td>
+<td>4×</td>
+<td>同 DDP</td>
+</tr>
+<tr>
+<td>ZeRO-2</td>
+<td>+ 梯度</td>
+<td>8×</td>
+<td>同 DDP</td>
+</tr>
+<tr>
+<td>ZeRO-3</td>
+<td>+ 模型权重</td>
+<td>N×</td>
+<td>增加 50%</td>
+</tr>
+<tr>
+<td>ZeRO-Offload</td>
+<td>+ CPU/NVMe</td>
+<td>极致</td>
+<td>慢</td>
+</tr>
+</tbody>
+</table>
+<p>ZeRO-3 等价于 PyTorch FSDP。</p>
+<h3>2.5 3D 并行 = DP + TP + PP</h3>
+<p>训练 70B+ 模型的标准方案，比如：8 卡 TP × 8 卡 PP × 4 节点 DP = 256 卡。</p>
+<hr/>
+<h2>3. 主流框架对比</h2>
+<table>
+<thead>
+<tr>
+<th>框架</th>
+<th>出品</th>
+<th>强项</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DeepSpeed</strong></td>
+<td>微软</td>
+<td>ZeRO 鼻祖，功能最全</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>PyTorch FSDP</strong></td>
+<td>Meta</td>
+<td>官方支持，集成好</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Megatron-LM</strong></td>
+<td>NVIDIA</td>
+<td>TP/PP 极致优化</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Megatron-DeepSpeed</strong></td>
+<td>联合</td>
+<td>3D 并行最强</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Colossal-AI</strong></td>
+<td>国产</td>
+<td>易用，文档好</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Accelerate</strong></td>
+<td>HuggingFace</td>
+<td>入门友好</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>NeMo</strong></td>
+<td>NVIDIA</td>
+<td>端到端</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>LLaMA-Factory</strong></td>
+<td>社区</td>
+<td>微调一站式（封装上述）</td>
+<td>⭐⭐⭐⭐⭐ 微调首选</td>
+</tr>
+</tbody>
+</table>
+<p><strong>读者场景</strong>：</p>
+<ul>
+<li>LoRA 微调 Qwen3-8B → LLaMA-Factory（最简单）</li>
+<li>全量微调 Qwen3-8B → DeepSpeed ZeRO-2</li>
+<li>训练 70B → 用云厂商方案（不自己搞）</li>
+</ul>
+<hr/>
+<h2>4. 显存估算（关键技能）</h2>
+<pre><code>训练显存 = 模型权重 + 梯度 + 优化器状态 + 激活值 + 临时缓冲
+       = P × (2 + 2 + 8 + ?) bytes  (FP16/Adam)
+       ≈ P × 16~20 bytes (粗算)
+</code></pre>
+<p><strong>示例：Qwen3-8B 全量微调</strong></p>
+<ul>
+<li>模型 FP16：16 GB</li>
+<li>梯度 FP16：16 GB</li>
+<li>Adam 一阶动量 FP32：32 GB</li>
+<li>Adam 二阶动量 FP32：32 GB</li>
+<li>激活（看 batch/seq_len）：~30 GB</li>
+<li><strong>总计</strong>：~ 130 GB → 单 A100(80G) 装不下，需 ZeRO-2 或 LoRA</li>
+</ul>
+<p><strong>LoRA 后</strong>：</p>
+<ul>
+<li>主模型 FP16：16 GB</li>
+<li>LoRA 权重：~ 0.1 GB</li>
+<li>LoRA 梯度+优化器：~ 0.5 GB</li>
+<li>激活：~ 30 GB</li>
+<li><strong>总计</strong>：~ 47 GB → 单 A100 OK ✅</li>
+</ul>
+<p>参考 <a href="#/wiki-lora-and-peft">lora-and-peft</a>、<a href="#/wiki-training-efficiency-tricks">training-efficiency-tricks</a>。</p>
+<hr/>
+<h2>5. DeepSpeed 配置示例（ZeRO-2）</h2>
+<pre><code class="language-json">{
+  "train_batch_size": 32,
+  "train_micro_batch_size_per_gpu": 4,
+  "gradient_accumulation_steps": 2,
+  "fp16": {"enabled": true},
+  "zero_optimization": {
+    "stage": 2,
+    "offload_optimizer": {"device": "cpu"},
+    "allgather_bucket_size": 5e8,
+    "reduce_bucket_size": 5e8
+  },
+  "gradient_checkpointing": true
+}
+</code></pre>
+<p>启动：</p>
+<pre><code class="language-bash">deepspeed --num_gpus=4 train.py --deepspeed ds_config.json
+</code></pre>
+<hr/>
+<h2>6. PyTorch FSDP 示例</h2>
+<pre><code class="language-python">from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
+from torch.distributed.fsdp import ShardingStrategy
+
+model = FSDP(
+    model,
+    sharding_strategy=ShardingStrategy.FULL_SHARD,  # 等价 ZeRO-3
+    cpu_offload=CPUOffload(offload_params=False),
+    mixed_precision=MixedPrecision(
+        param_dtype=torch.bfloat16,
+        reduce_dtype=torch.bfloat16,
+        buffer_dtype=torch.bfloat16,
+    ),
+)
+</code></pre>
+<hr/>
+<h2>7. 通信优化要点</h2>
+<table>
+<thead>
+<tr>
+<th>技术</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>NCCL</strong></td>
+<td>NV GPU 间高速通信（必备）</td>
+</tr>
+<tr>
+<td><strong>NVLink</strong></td>
+<td>单机内 600GB/s（A100/H100）</td>
+</tr>
+<tr>
+<td><strong>InfiniBand</strong></td>
+<td>跨节点 200~400 Gbps</td>
+</tr>
+<tr>
+<td><strong>梯度压缩</strong> (1-bit Adam)</td>
+<td>降通信带宽</td>
+</tr>
+<tr>
+<td><strong>梯度累积</strong></td>
+<td>减少通信频次</td>
+</tr>
+<tr>
+<td><strong>Bucket</strong></td>
+<td>合并小 tensor 通信</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. GPU 选型（2026.4）</h2>
+<table>
+<thead>
+<tr>
+<th>GPU</th>
+<th>显存</th>
+<th>算力 (BF16)</th>
+<th>用途</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>H100 80GB</strong></td>
+<td>80GB HBM3</td>
+<td>1979 TFLOPS</td>
+<td>大模型训练</td>
+<td>当前主流</td>
+</tr>
+<tr>
+<td><strong>H200 141GB</strong></td>
+<td>141GB HBM3e</td>
+<td>1979 TFLOPS</td>
+<td>70B+ 训练</td>
+<td>显存王</td>
+</tr>
+<tr>
+<td><strong>B100 / B200</strong></td>
+<td>192GB HBM3e</td>
+<td>高 2~3×</td>
+<td>下一代</td>
+<td>2026 大量上线</td>
+</tr>
+<tr>
+<td><strong>A100 80GB</strong></td>
+<td>80GB HBM2e</td>
+<td>312 TFLOPS</td>
+<td>训练/推理</td>
+<td>性价比</td>
+</tr>
+<tr>
+<td><strong>A800 / H800</strong></td>
+<td>同 A/H100</td>
+<td>通信受限</td>
+<td>国内特供</td>
+<td>性能略降</td>
+</tr>
+<tr>
+<td><strong>L40S / L20</strong></td>
+<td>48GB</td>
+<td>362 TFLOPS</td>
+<td>推理为主</td>
+<td>推理首选</td>
+</tr>
+<tr>
+<td><strong>A10 / A30</strong></td>
+<td>24GB</td>
+<td>125 TFLOPS</td>
+<td>小模型推理</td>
+<td>性价比</td>
+</tr>
+<tr>
+<td><strong>RTX 4090</strong></td>
+<td>24GB</td>
+<td>165 TFLOPS</td>
+<td>个人/小模型</td>
+<td>FP8 受限</td>
+</tr>
+<tr>
+<td><strong>国产</strong>：昇腾 910B</td>
+<td>64GB</td>
+<td>~ A100 70%</td>
+<td>国产替代</td>
+<td>生态在追赶</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>9. 云 GPU 方案</h2>
+<table>
+<thead>
+<tr>
+<th>平台</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>阿里云 PAI</strong></td>
+<td>国内大厂首选</td>
+</tr>
+<tr>
+<td><strong>腾讯 TKE+TI</strong></td>
+<td>读者公司适用</td>
+</tr>
+<tr>
+<td><strong>字节火山</strong></td>
+<td>A100/H100 弹性</td>
+</tr>
+<tr>
+<td><strong>AutoDL</strong></td>
+<td>个人/学生友好</td>
+</tr>
+<tr>
+<td><strong>Modal</strong></td>
+<td>Serverless GPU</td>
+</tr>
+<tr>
+<td><strong>Lambda Labs</strong></td>
+<td>国外性价比</td>
+</tr>
+<tr>
+<td><strong>RunPod</strong></td>
+<td>Spot 便宜</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务建议</strong>：</p>
+<ul>
+<li>训练：腾讯云 H100/A100 包月</li>
+<li>推理：A10 × N 自建 + L40S 兜底</li>
+<li>个人学习：AutoDL 4090 按时</li>
+</ul>
+<hr/>
+<h2>10. 训练监控关键指标</h2>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>含义</th>
+<th>健康值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GPU 利用率</strong></td>
+<td>nvidia-smi util</td>
+<td>&gt; 70%</td>
+</tr>
+<tr>
+<td><strong>显存利用率</strong></td>
+<td>mem util</td>
+<td>&lt; 90%</td>
+</tr>
+<tr>
+<td><strong>MFU</strong> (Model FLOPs Utilization)</td>
+<td>实际算力 / 理论算力</td>
+<td>&gt; 30%</td>
+</tr>
+<tr>
+<td><strong>吞吐 (samples/s)</strong></td>
+<td>训练速度</td>
+<td>与基线对比</td>
+</tr>
+<tr>
+<td><strong>Loss 曲线</strong></td>
+<td>收敛情况</td>
+<td>平滑下降</td>
+</tr>
+<tr>
+<td><strong>梯度范数</strong></td>
+<td>gradient norm</td>
+<td>不爆/不消</td>
+</tr>
+</tbody>
+</table>
+<p>工具：W&amp;B / TensorBoard / SwanLab。</p>
+<hr/>
+<h2>11. 常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OOM</strong></td>
+<td>加 gradient checkpointing / 减 batch / 上 ZeRO</td>
+</tr>
+<tr>
+<td><strong>NCCL 卡死</strong></td>
+<td>检查 IB 网络 / 升级 NCCL</td>
+</tr>
+<tr>
+<td><strong>Loss NaN</strong></td>
+<td>降 lr / 用 BF16 替 FP16 / 关闭混合精度</td>
+</tr>
+<tr>
+<td><strong>分布式启动失败</strong></td>
+<td>检查 rank/world_size/master_addr</td>
+</tr>
+<tr>
+<td><strong>训练慢</strong></td>
+<td>看 MFU，低则查通信/IO 瓶颈</td>
+</tr>
+<tr>
+<td><strong>存盘失败</strong></td>
+<td>ZeRO-3 需用 deepspeed.utils 存模型</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>12. 读者学习路径</h2>
+<pre><code>1. 单卡 LoRA 微调 Qwen3-8B（已掌握）
+2. 多卡 LoRA（DDP）— 1 周
+3. DeepSpeed ZeRO-2（用 LLaMA-Factory）— 1 周
+4. 看 Megatron-LM 文档，理解 TP/PP — 2 周
+5. FSDP 实战（PyTorch 原生）— 1 周
+6. 读 LLM-RL-Visualized 仓库的 100+ 训练架构图
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>能 LoRA 不全量，能单卡不分布式</strong></li>
+<li><strong>ZeRO-2 / FSDP 是中等模型最佳实践</strong>，几乎免费降显存</li>
+<li><strong>Gradient Checkpointing 是必开项</strong>（参考 <a href="#/wiki-training-efficiency-tricks">training-efficiency-tricks</a>）</li>
+<li><strong>显存估算公式</strong>：参数量 × 16~20 bytes（全量微调）</li>
+<li><strong>国内审核业务多在 A100/H100，不必追求 70B+ 训练</strong></li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-backpropagation-and-gradient">backpropagation-and-gradient</a> — 梯度计算</li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> — 混合精度</li>
+<li><a href="#/wiki-training-efficiency-tricks">training-efficiency-tricks</a> — 训练效率技巧</li>
+<li><a href="#/wiki-lora-and-peft">lora-and-peft</a> — 参数高效微调</li>
+<li><a href="#/wiki-llm-inference-engines">llm-inference-engines</a> — 推理侧并行</li>
+<li><a href="#/wiki-mlops-engineering">mlops-engineering</a> — 训练流水线</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>DeepSpeed / PyTorch FSDP / Megatron 官方文档</p>
+</li>
+<li><p>raw/LLM-RL-Visualized</p>
+</li>
+</ul>

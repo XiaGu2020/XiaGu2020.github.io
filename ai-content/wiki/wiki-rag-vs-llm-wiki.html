@@ -1,0 +1,451 @@
+{
+  "id": "wiki-rag-vs-llm-wiki",
+  "kind": "wiki",
+  "title": "RAG vs LLM Wiki",
+  "group": "06 检索与规则更新",
+  "slug": "rag-vs-llm-wiki",
+  "desc": "两种知识管理范式对比",
+  "tags": "RAG LLM-Wiki 对比 架构",
+  "links": [
+    "wiki-knowledge-compilation",
+    "wiki-llm-wiki-pattern",
+    "wiki-scale-strategies",
+    "wiki-three-layer-architecture"
+  ],
+  "order": 349
+}
+---
+<h2>概述</h2>
+<p>传统 RAG（检索增强生成）与 Karpathy 的 LLM Wiki 代表了两种截然不同的知识管理范式。RAG 适合百万级文档的企业场景，LLM Wiki 适合数百到数千篇高信号文档的个人/小团队场景。理解两者的差异和互补关系，是设计 AI 内容审核知识管理系统的基础。</p>
+<p>本文从核心维度、工程实现、知识质量三个层面进行系统对比，并给出审核场景下的选择建议和混合架构方案。</p>
+<h2>详细对比</h2>
+<h3>核心维度对比表</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">传统 RAG</th>
+<th style="text-align:left">LLM Wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>存储</strong></td>
+<td style="text-align:left">向量数据库（Chroma/Qdrant/Milvus）</td>
+<td style="text-align:left">纯 Markdown 文件</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>检索</strong></td>
+<td style="text-align:left">嵌入相似度搜索</td>
+<td style="text-align:left">索引文件 + LLM 上下文窗口</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>可读性</strong></td>
+<td style="text-align:left">向量不可读，需逆向工程</td>
+<td style="text-align:left">人类可直接阅读编辑</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>透明度</strong></td>
+<td style="text-align:left">黑盒（为什么返回这些结果？）</td>
+<td style="text-align:left">白盒（每个答案可追溯到具体文件）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>知识积累</strong></td>
+<td style="text-align:left">无（每次从零检索）</td>
+<td style="text-align:left">有（知识编译 + 查询回写）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>维护成本</strong></td>
+<td style="text-align:left">高（分块策略、嵌入模型选择、索引重建）</td>
+<td style="text-align:left">低（LLM 自动维护）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>适用规模</strong></td>
+<td style="text-align:left">百万级文档</td>
+<td style="text-align:left">数百到数千篇高信号文档</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>基础设施</strong></td>
+<td style="text-align:left">向量 DB + 嵌入模型 + API 服务</td>
+<td style="text-align:left">文件系统 + Git</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据主权</strong></td>
+<td style="text-align:left">依赖云服务</td>
+<td style="text-align:left">完全本地，用户拥有数据</td>
+</tr>
+</tbody>
+</table>
+<h3>工程实现对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工程维度</th>
+<th style="text-align:left">传统 RAG</th>
+<th style="text-align:left">LLM Wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>初始搭建成本</strong></td>
+<td style="text-align:left">高（需部署向量库、嵌入服务、API 网关）</td>
+<td style="text-align:left">低（创建目录 + 编写 Schema）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据更新延迟</strong></td>
+<td style="text-align:left">分钟级（需重新分块 + 嵌入 + 索引）</td>
+<td style="text-align:left">秒级（直接编辑 Markdown 文件）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>版本管理</strong></td>
+<td style="text-align:left">需额外方案（向量快照 / 元数据标记）</td>
+<td style="text-align:left">天然支持（Git 版本控制）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>多人协作</strong></td>
+<td style="text-align:left">通过 API 权限控制</td>
+<td style="text-align:left">通过 Git 分支 + PR 审查</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>离线可用性</strong></td>
+<td style="text-align:left">不可用（依赖向量库服务）</td>
+<td style="text-align:left">完全可用（纯文件操作）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>调试难度</strong></td>
+<td style="text-align:left">高（嵌入空间距离难以解释）</td>
+<td style="text-align:left">低（直接阅读 Markdown 文件）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>CI/CD 集成</strong></td>
+<td style="text-align:left">需自定义管线</td>
+<td style="text-align:left">标准 Git Hooks 即可</td>
+</tr>
+</tbody>
+</table>
+<h3>BM25 全文检索配置（LLM Wiki 增强）</h3>
+<p>当 Wiki 页面超过 1000 篇时，纯索引文件检索会变慢，此时引入 BM25 全文检索：</p>
+<pre><code class="language-python"># bm25_search.py - 为 LLM Wiki 添加 BM25 检索能力
+from rank_bm25 import BM25Okapi
+import jieba
+import json
+
+class WikiBM25Index:
+    def __init__(self, wiki_dir):
+        self.docs = []
+        self.file_paths = []
+        self.tokenized_docs = []
+        
+        # 加载所有 Wiki 页面
+        for md_file in Path(wiki_dir).glob("**/*.md"):
+            with open(md_file) as f:
+                content = f.read()
+                self.docs.append(content)
+                self.file_paths.append(str(md_file))
+                # 中文分词
+                tokens = list(jieba.cut(content))
+                self.tokenized_docs.append(tokens)
+        
+        # 构建 BM25 索引
+        self.bm25 = BM25Okapi(self.tokenized_docs)
+    
+    def search(self, query, top_k=5):
+        """BM25 全文检索"""
+        query_tokens = list(jieba.cut(query))
+        scores = self.bm25.get_scores(query_tokens)
+        
+        # 返回 top-k 结果
+        top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_k]
+        results = []
+        for idx in top_indices:
+            if scores[idx] &gt; 0:
+                results.append({
+                    "file": self.file_paths[idx],
+                    "score": scores[idx],
+                    "snippet": self.docs[idx][:200]
+                })
+        return results
+
+# 使用示例
+index = WikiBM25Index("./wiki")
+results = index.search("内容审核策略")
+for r in results:
+    print(f"{r['file']}: {r['score']:.2f}")
+</code></pre>
+<p><strong>BM25 参数调优</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">默认值</th>
+<th style="text-align:left">调优建议（审核场景）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">k1 (词频饱和)</td>
+<td style="text-align:left">1.5</td>
+<td style="text-align:left">1.2-1.8，高值利于长文档</td>
+</tr>
+<tr>
+<td style="text-align:left">b (长度归一化)</td>
+<td style="text-align:left">0.75</td>
+<td style="text-align:left">0.5-0.8，低值利于短查询</td>
+</tr>
+<tr>
+<td style="text-align:left">epsilon (平滑)</td>
+<td style="text-align:left">0.25</td>
+<td style="text-align:left">保持默认</td>
+</tr>
+</tbody>
+</table>
+<h3>知识质量对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">质量维度</th>
+<th style="text-align:left">传统 RAG</th>
+<th style="text-align:left">LLM Wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>去重能力</strong></td>
+<td style="text-align:left">弱（相似向量可能共存）</td>
+<td style="text-align:left">强（编译阶段主动合并）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>一致性保证</strong></td>
+<td style="text-align:left">无（碎片独立存在）</td>
+<td style="text-align:left">有（Lint 阶段检查矛盾）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>知识结构化</strong></td>
+<td style="text-align:left">无（平铺的文档碎片）</td>
+<td style="text-align:left">有（概念页 + 交叉引用网络）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>知识衰减检测</strong></td>
+<td style="text-align:left">无内建机制</td>
+<td style="text-align:left">Lint 流程自动标注过时内容</td>
+</tr>
+</tbody>
+</table>
+<h2>各自适用场景</h2>
+<h3>RAG 更适合</h3>
+<ul>
+<li>超大规模文档库（&gt;10 万篇），上下文窗口无法容纳全部索引</li>
+<li>高频实时查询场景（QPS &gt; 100），需要低延迟的即时响应</li>
+<li>需要复杂权限控制的企业多用户场景（RBAC / 行级权限）</li>
+<li>非结构化数据占比高的场景（PDF、图片、音频转文字）</li>
+<li>多语言混合文档的跨语言检索</li>
+</ul>
+<h3>LLM Wiki 更适合</h3>
+<ul>
+<li>个人研究和学习知识的长期积累</li>
+<li>项目文档维护和团队知识沉淀（&lt; 500 人团队）</li>
+<li>对可追溯性和概念结构要求高的场景（如合规审计）</li>
+<li>知识需要持续编译和精炼的领域（如内容审核策略库）</li>
+<li>需要人机协作审核知识质量的场景</li>
+</ul>
+<h3>审核知识管理中的选择建议</h3>
+<p>对于 AI 内容审核场景，推荐以下选择策略：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">审核知识类型</th>
+<th style="text-align:left">推荐方案</th>
+<th style="text-align:left">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>审核策略/规则</strong></td>
+<td style="text-align:left">LLM Wiki</td>
+<td style="text-align:left">数量有限、需要精确追溯、人工审核频繁</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>违规案例库</strong></td>
+<td style="text-align:left">RAG</td>
+<td style="text-align:left">数量庞大、需要相似度匹配、持续增长</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>法规政策文档</strong></td>
+<td style="text-align:left">LLM Wiki</td>
+<td style="text-align:left">结构化程度高、需要版本对比、变更追溯</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>用户举报数据</strong></td>
+<td style="text-align:left">RAG</td>
+<td style="text-align:left">海量非结构化、需要实时检索</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>审核知识图谱</strong></td>
+<td style="text-align:left">LLM Wiki</td>
+<td style="text-align:left">概念关系复杂、需要交叉引用</td>
+</tr>
+</tbody>
+</table>
+<h2>混合架构方案</h2>
+<h3>分层混合架构</h3>
+<p>在实际的审核知识管理系统中，RAG 和 LLM Wiki 可以协同工作：</p>
+<pre><code>┌─────────────────────────────────────────────┐
+│              应用层（审核决策）                │
+├─────────────────────────────────────────────┤
+│                                             │
+│  ┌───────────────┐    ┌──────────────────┐  │
+│  │  LLM Wiki     │    │   RAG 检索       │  │
+│  │  (策略知识库) │◄──►│  (案例向量库)    │  │
+│  │  ~200 篇策略  │    │  ~100万条案例    │  │
+│  └───────┬───────┘    └────────┬─────────┘  │
+│          │    知识编译          │ 相似检索    │
+│  ┌───────▼───────┐    ┌────────▼─────────┐  │
+│  │   raw/        │    │  向量数据库      │  │
+│  │  原始资料     │    │  Milvus/Qdrant   │  │
+│  └───────────────┘    └──────────────────┘  │
+└─────────────────────────────────────────────┘
+</code></pre>
+<h3>混合架构的数据流转</h3>
+<ol>
+<li><strong>新策略入库</strong>：人工撰写 → raw/ → LLM 编译为 Wiki 页面 → 同步关键词到 RAG 索引</li>
+<li><strong>案例入库</strong>：自动采集 → 嵌入生成 → 写入向量库 → 定期聚合为 Wiki 概念页</li>
+<li><strong>审核查询</strong>：先查 LLM Wiki 获取策略框架 → 再查 RAG 获取相似案例 → 综合决策</li>
+</ol>
+<h3>混合架构实施步骤</h3>
+<ol>
+<li><strong>Phase 1</strong>：纯 LLM Wiki，管理核心审核策略和规则（&lt; 200 篇）</li>
+<li><strong>Phase 2</strong>：引入 BM25 全文检索，支持 Wiki 内关键词搜索（200-1000 篇）</li>
+<li><strong>Phase 3</strong>：部署向量库，管理案例数据，与 Wiki 层建立引用桥接</li>
+<li><strong>Phase 4</strong>：基于 Wiki 知识生成合成训练数据，微调审核专用模型</li>
+</ol>
+<h3>混合架构代码实现（简化版）</h3>
+<pre><code class="language-python"># hybrid_retrieval.py - RAG + Wiki 混合检索
+class HybridRetriever:
+    def __init__(self, wiki_dir, vector_db):
+        self.wiki = WikiBM25Index(wiki_dir)  # BM25 索引
+        self.vector_db = vector_db             # 向量库（Milvus/Qdrant）
+    
+    def retrieve(self, query, top_k=5):
+        # 1. 从 Wiki 获取策略知识（精确匹配）
+        wiki_results = self.wiki.search(query, top_k=3)
+        
+        # 2. 从向量库获取案例（相似匹配）
+        case_results = self.vector_db.search(query, top_k=3)
+        
+        # 3. 合并结果（去重 + 重排序）
+        combined = self._merge_and_rerank(wiki_results, case_results)
+        return combined[:top_k]
+    
+    def _merge_and_rerank(self, wiki_res, case_res):
+        # 简单合并：Wiki 结果权重高（策略优先）
+        for r in wiki_res:
+            r['weight'] = 1.5
+        for r in case_res:
+            r['weight'] = 1.0
+        return sorted(wiki_res + case_res, key=lambda x: x['score'] * x['weight'], reverse=True)
+</code></pre>
+<h3>向量库与 Wiki 同步脚本</h3>
+<pre><code class="language-python"># sync_vector_to_wiki.py - 将向量库中的知识同步到 Wiki
+from sentence_transformers import SentenceTransformer
+
+class VectorWikiSyncer:
+    def __init__(self, vector_db, wiki_dir):
+        self.db = vector_db
+        self.wiki_dir = wiki_dir
+        self.embedder = SentenceTransformer('BAAI/bge-m3')
+    
+    def sync_high_freq_cases(self, top_k=100):
+        """将高频检索的案例同步到 Wiki"""
+        # 1. 获取高频检索的案例
+        hot_cases = self.db.get_most_accessed(limit=top_k)
+        
+        # 2. 聚类相似案例
+        embeddings = self.embedder.encode([c['text'] for c in hot_cases])
+        clusters = self._cluster_embeddings(embeddings, n_clusters=10)
+        
+        # 3. 每个聚类生成一个 Wiki 页面
+        for cluster_id, case_indices in clusters.items():
+            cluster_cases = [hot_cases[i] for i in case_indices]
+            wiki_content = self._summarize_to_wiki(cluster_cases)
+            
+            # 4. 写入 Wiki
+            output_path = f"{self.wiki_dir}/cases/cluster_{cluster_id}.md"
+            with open(output_path, 'w') as f:
+                f.write(wiki_content)
+</code></pre>
+<h2>从 RAG 迁移到 LLM Wiki 的路径</h2>
+<p>对于已有 RAG 系统的团队，可按以下步骤渐进迁移：</p>
+<ol>
+<li><strong>导出 RAG 中的高频文档</strong>：识别被检索次数最多的 Top 100 文档</li>
+<li><strong>转换为 raw/ 资料</strong>：将这些文档转为 Markdown 格式放入 raw/</li>
+<li><strong>编写初始 Schema</strong>：定义基本的 frontmatter 模板和工作流规则</li>
+<li><strong>LLM 编译首批 Wiki</strong>：让 LLM 处理这 100 篇，建立知识网络</li>
+<li><strong>并行运行验证</strong>：同一查询分别用 RAG 和 Wiki 回答，对比质量和可追溯性</li>
+<li><strong>逐步切换</strong>：质量达标的知识领域切换到 Wiki，其余保留 RAG</li>
+</ol>
+<h3>审核场景选型决策树</h3>
+<pre><code>开始选择知识管理方案
+    │
+    ▼
+知识库规模？
+    ├─ &lt; 1000 篇 → LLM Wiki（纯文件方案）
+    ├─ 1000-10000 篇 → LLM Wiki + BM25
+    └─ &gt; 10000 篇 → 混合架构（Wiki + 向量库）
+            │
+            ▼
+        需要实时更新？
+            ├─ 是 → RAG（向量库实时索引）
+            └─ 否 → LLM Wiki（定期批量更新）
+                    │
+                    ▼
+                需要版本追溯？
+                    ├─ 是 → LLM Wiki（Git 版本控制）
+                    └─ 否 → RAG 或混合架构
+</code></pre>
+<h3>决策关键指标</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">LLM Wiki 优势区间</th>
+<th style="text-align:left">RAG 优势区间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">文档数量</td>
+<td style="text-align:left">&lt; 5000</td>
+<td style="text-align:left">&gt; 10000</td>
+</tr>
+<tr>
+<td style="text-align:left">更新频率</td>
+<td style="text-align:left">低频（每日&lt;10篇）</td>
+<td style="text-align:left">高频（实时流式）</td>
+</tr>
+<tr>
+<td style="text-align:left">追溯需求</td>
+<td style="text-align:left">高（合规/审计）</td>
+<td style="text-align:left">低（推荐/搜索）</td>
+</tr>
+<tr>
+<td style="text-align:left">团队规模</td>
+<td style="text-align:left">&lt; 20人</td>
+<td style="text-align:left">&gt; 50人</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ul>
+<li>Karpathy 的核心洞察：<strong>在个人规模下，编译优于检索</strong></li>
+<li>两者并非对立，大规模时可以在 LLM Wiki 上层叠加轻量 RAG（如 BM25）</li>
+<li>审核知识管理的最佳实践是<strong>分层混合</strong>：策略用 Wiki、案例用 RAG</li>
+<li>选择标准：知识量级 + 结构化程度 + 更新频率 + 追溯需求</li>
+<li>从 Wiki 起步，按需渐进引入 RAG，避免过早复杂化</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> — LLM Wiki 整体模式</li>
+<li><a href="#/wiki-knowledge-compilation">knowledge-compilation</a> — 知识编译</li>
+<li><a href="#/wiki-scale-strategies">scale-strategies</a> — 规模扩展策略</li>
+<li><a href="#/wiki-three-layer-architecture">three-layer-architecture</a> — 三层架构与混合方案的关系</li>
+</ul>

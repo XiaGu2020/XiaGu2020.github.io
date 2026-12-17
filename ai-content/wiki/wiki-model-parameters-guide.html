@@ -1,0 +1,501 @@
+{
+  "id": "wiki-model-parameters-guide",
+  "kind": "wiki",
+  "title": "模型参数三层概念体系",
+  "group": "03 模型原理",
+  "slug": "model-parameters-guide",
+  "desc": "模型参数(大小)、精度参数(存储)、超参数(训练推理)",
+  "tags": "参数 权重 精度 量化 训练参数 推理参数 LoRA temperature 入门",
+  "links": [
+    "wiki-precision-and-quantization",
+    "wiki-finetune-glossary",
+    "wiki-inference-parameters",
+    "wiki-llm-fundamentals",
+    "wiki-attention-mechanism",
+    "wiki-model-distillation",
+    "wiki-quantization-deployment"
+  ],
+  "order": 297
+}
+---
+<h2>概述</h2>
+<p>"参数"在大模型语境下有<strong>三层含义</strong>，混着用是新手最大的困惑源：第一层"模型参数"决定模型有多大，第二层"精度参数"决定每个数字存多细，第三层"超参数"控制训练和推理行为。理解这三层，是从"知道模型名字"到"能调出好模型"的关键跨越。</p>
+<h2>三层关系总览</h2>
+<pre><code>┌─────────────────────────────────────────────────┐
+│                 第一层：模型参数                   │
+│            (8B = 80亿个可调节数字)                 │
+│                                                  │
+│  ┌──────────────┐  ┌──────────────┐              │
+│  │ 权重(Weights) │  │ 偏置(Bias)   │              │
+│  │  99% 占比     │  │  1% 占比     │   模型有多大  │
+│  └──────────────┘  └──────────────┘              │
+│                                                  │
+│  每个数字的存储格式：                              │
+│  FP32 → FP16 → INT8 → INT4         第二层：精度  │
+│  4字节   2字节  1字节   0.5字节       存多细       │
+│                                                  │
+└─────────────────────────────────────────────────┘
+         ↑ 训练时                    ↑ 推理时
+  ┌──────────────┐           ┌──────────────┐
+  │ 训练超参数    │           │ 推理超参数    │  第三层
+  │ lr=3e-5      │           │ temp=0.1     │  怎么学/
+  │ batch=64     │           │ top_p=0.85   │  怎么输出
+  │ epochs=10    │           │ num_ctx=8192 │
+  │ rank=16(LoRA)│           │              │
+  └──────────────┘           └──────────────┘
+</code></pre>
+<p><strong>一句话总结</strong>：第一层决定"用什么模型"，第二层决定"能不能跑得动"，第三层决定"跑出来效果好不好"。</p>
+<hr/>
+<h2>第一层：模型参数（Model Parameters）——模型有多大</h2>
+<h3>本质</h3>
+<p>模型就是一个巨大的数学函数，参数是这个函数里所有<strong>可调节的数值</strong>。</p>
+<pre><code>类比：模型 = 一个有几十亿个旋钮的调音台
+     参数 = 每个旋钮的当前位置（数值）
+     训练 = 自动转这些旋钮直到音色好听
+</code></pre>
+<h3>参数量与模型规模</h3>
+<pre><code>RoBERTa:       110,000,000 个参数 = 110M  (一亿一千万)
+Qwen3-4B:    4,000,000,000 个参数 = 4B    (四十亿)
+Qwen3-8B:    8,000,000,000 个参数 = 8B    (八十亿)
+GPT-4:     ~1,800,000,000,000 参数 = 1.8T (一万八千亿，传闻)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">规模</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">代表模型</th>
+<th style="text-align:left">审核系统中的角色</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>微型</strong></td>
+<td style="text-align:left">&lt;500M</td>
+<td style="text-align:left">RoBERTa(110M), DistilBERT(66M)</td>
+<td style="text-align:left">快筛层，&lt;10ms</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>小型</strong></td>
+<td style="text-align:left">500M-3B</td>
+<td style="text-align:left">Phi-3(3.8B), Gemma-2B</td>
+<td style="text-align:left">—</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>中型</strong></td>
+<td style="text-align:left">3B-14B</td>
+<td style="text-align:left">Qwen3-4B/8B, LLaMA-8B</td>
+<td style="text-align:left">长文本审核</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>大型</strong></td>
+<td style="text-align:left">14B-70B</td>
+<td style="text-align:left">Qwen-72B, LLaMA-70B</td>
+<td style="text-align:left">需多卡 GPU</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>超大</strong></td>
+<td style="text-align:left">&gt;100B</td>
+<td style="text-align:left">GPT-4, Claude</td>
+<td style="text-align:left">只能 API 调用</td>
+</tr>
+</tbody>
+</table>
+<p><strong>核心认知</strong>：参数量决定<strong>能力天花板</strong>，但小模型在专精任务上可以超过大模型——110M 的 RoBERTa 做违规分类 F1 可达 0.95+。</p>
+<h3>参数 vs 权重 vs 偏置</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">概念</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>参数（Parameters）</strong></td>
+<td style="text-align:left">所有可调节数值的总称</td>
+<td style="text-align:left">100%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>权重（Weights）</strong></td>
+<td style="text-align:left">神经元之间连接的强度，参数的主体</td>
+<td style="text-align:left">~99%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>偏置（Bias）</strong></td>
+<td style="text-align:left">每个神经元的基准偏移量</td>
+<td style="text-align:left">~1%</td>
+</tr>
+</tbody>
+</table>
+<pre><code>神经元A ──[权重=0.7]──→ 神经元B（强影响）
+        ──[权重=0.2]──→ 神经元C（弱影响）
+        ──[权重=-0.3]──→ 神经元D（抑制作用）
+</code></pre>
+<p>日常说"8B 参数"和"8B 权重"基本等价，但严格讲权重是参数的子集。</p>
+<h3>参数存在哪里</h3>
+<p>模型的参数分布在 Transformer 的各个层中：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">组件</th>
+<th style="text-align:left">包含的参数</th>
+<th style="text-align:left">参数量占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Embedding 层</strong></td>
+<td style="text-align:left">词向量矩阵</td>
+<td style="text-align:left">~5%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Attention 层</strong></td>
+<td style="text-align:left">W_Q/W_K/W_V/W_O 权重矩阵</td>
+<td style="text-align:left">~33%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MLP/FFN 层</strong></td>
+<td style="text-align:left">gate/up/down 权重矩阵</td>
+<td style="text-align:left">~60%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LayerNorm</strong></td>
+<td style="text-align:left">归一化参数</td>
+<td style="text-align:left">~2%</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>LoRA 通常挂载在 Attention 层（q/k/v/o）和 MLP 层（gate/up/down），因为这些层参数最多、影响最大。详见 <a href="#/wiki-finetune-glossary">finetune-glossary</a>。</p>
+</blockquote>
+<hr/>
+<h2>第二层：精度参数（Precision）——每个数字存多细</h2>
+<h3>本质</h3>
+<p>每个参数是一个数字（如 0.123456789），精度决定用多少位(bit)来存储它。</p>
+<pre><code>一个参数的真实值：0.123456789...
+
+FP32 (32位): 0.12345679    ← 4 字节，科研级精确
+FP16 (16位): 0.1235        ← 2 字节，训练够用
+BF16 (16位): 0.123         ← 2 字节，现代训练标准
+INT8 (Q8):   0.12          ← 1 字节，微调够用
+INT4 (Q4):   0.1           ← 0.5 字节，部署够用
+</code></pre>
+<h3>类比：照片分辨率</h3>
+<ul>
+<li>FP32 = 4K（极清晰，文件巨大）</li>
+<li>FP16 = 1080P（肉眼几乎无差别，文件减半）</li>
+<li>INT8 = 720P（仔细看能发现糊，但够用）</li>
+<li>INT4 = 480P（明显糊，但能认出内容）</li>
+</ul>
+<h3>精度对内存的直接影响</h3>
+<p>以 Qwen3-4B（40 亿参数）为例：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">精度</th>
+<th style="text-align:left">每参数字节</th>
+<th style="text-align:left">模型大小</th>
+<th style="text-align:left">M4 16GB 能否跑</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">FP32</td>
+<td style="text-align:left">4</td>
+<td style="text-align:left"><strong>16GB</strong></td>
+<td style="text-align:left">❌ 光模型就满了</td>
+</tr>
+<tr>
+<td style="text-align:left">FP16/BF16</td>
+<td style="text-align:left">2</td>
+<td style="text-align:left"><strong>8GB</strong></td>
+<td style="text-align:left">⚠️ 勉强，无余量</td>
+</tr>
+<tr>
+<td style="text-align:left">INT8 (Q8)</td>
+<td style="text-align:left">1</td>
+<td style="text-align:left"><strong>4GB</strong></td>
+<td style="text-align:left">✅ 训练用这个</td>
+</tr>
+<tr>
+<td style="text-align:left">INT4 (Q4)</td>
+<td style="text-align:left">0.5</td>
+<td style="text-align:left"><strong>2.5GB</strong></td>
+<td style="text-align:left">✅ 部署用这个</td>
+</tr>
+</tbody>
+</table>
+<p><strong>计算公式</strong>：模型大小(GB) = 参数量(B) × 每参数字节数</p>
+<blockquote>
+<p>⚠️ <strong>精度 ≠ 准确率</strong>：精度是参数的"存储格式"，准确率是模型的"预测效果"。降低精度只是让数字存得粗糙一点，Q4 量化后 F1 只掉 1-3%。详见 <a href="#/wiki-precision-and-quantization">precision-and-quantization</a>。</p>
+</blockquote>
+<h3>混合精度训练</h3>
+<p>实际训练不是全用一种精度，而是关键步骤用高精度：</p>
+<pre><code>参数存储：BF16（省内存）
+梯度计算：FP32（保精度）
+权重更新：FP32（避免 lr=3e-5 的微小更新被截断为 0）
+</code></pre>
+<hr/>
+<h2>第三层：超参数（Hyperparameters）——控制怎么学、怎么输出</h2>
+<p>这些不是模型本身的数字，而是你<strong>手动设置</strong>的"控制旋钮"。</p>
+<h3>A. 训练超参数</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">类比</th>
+<th style="text-align:left">审核推荐值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>learning_rate</strong></td>
+<td style="text-align:left">每步更新权重的步伐</td>
+<td style="text-align:left">走路的步幅</td>
+<td style="text-align:left">2e-5~5e-5</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>batch_size</strong></td>
+<td style="text-align:left">每次看多少条数据</td>
+<td style="text-align:left">一次改多少卷子</td>
+<td style="text-align:left">16~64</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>epochs</strong></td>
+<td style="text-align:left">训练集轮数</td>
+<td style="text-align:left">复习课本几遍</td>
+<td style="text-align:left">3~10</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>max_length</strong></td>
+<td style="text-align:left">输入最大 token 数</td>
+<td style="text-align:left">每篇作文最多看几字</td>
+<td style="text-align:left">128~4096</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>weight_decay</strong></td>
+<td style="text-align:left">权重衰减，防过拟合</td>
+<td style="text-align:left">遗忘机制</td>
+<td style="text-align:left">0.01</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>warmup_ratio</strong></td>
+<td style="text-align:left">前 x% 步逐渐加大 lr</td>
+<td style="text-align:left">热身运动</td>
+<td style="text-align:left">0.1</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>label_smoothing</strong></td>
+<td style="text-align:left">标签平滑，防过度自信</td>
+<td style="text-align:left">"90% 对"而不是"100% 对"</td>
+<td style="text-align:left">0.1</td>
+</tr>
+</tbody>
+</table>
+<h4>learning_rate 详解——最重要的单个参数</h4>
+<pre><code>太大（1e-3）：每步迈太大，来回震荡，永远找不到最优解
+太小（1e-7）：每步太小，训练一万年也到不了最优解
+刚好（3e-5）：稳步逼近最优解
+
+数值感觉：
+  3e-5 = 0.00003 ← 每步只微调权重的十万分之三
+  2e-5 = 0.00002
+</code></pre>
+<h4>LoRA 独有参数</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">类比</th>
+<th style="text-align:left">推荐值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>rank (r)</strong></td>
+<td style="text-align:left">LoRA 小矩阵的"宽度"</td>
+<td style="text-align:left">学习复杂度</td>
+<td style="text-align:left">16~32</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>alpha</strong></td>
+<td style="text-align:left">缩放因子</td>
+<td style="text-align:left">学习权重</td>
+<td style="text-align:left">2×rank</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>target_modules</strong></td>
+<td style="text-align:left">挂载 LoRA 的层</td>
+<td style="text-align:left">重点补习科目</td>
+<td style="text-align:left">q/k/v/o</td>
+</tr>
+</tbody>
+</table>
+<pre><code>LoRA 核心思想：
+  原始模型：40 亿参数 → 全更新需 32GB+ 内存
+  LoRA：只追加 ~0.3%（约 1200 万）新参数 → 4-6GB 搞定
+
+  Full Fine-tune：更新全部参数 → 适合小模型（RoBERTa 110M）
+  LoRA：只更新追加参数 → 适合大模型（4B/8B）
+</code></pre>
+<h3>B. 推理超参数</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">类比</th>
+<th style="text-align:left">审核推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>temperature</strong></td>
+<td style="text-align:left">输出随机性</td>
+<td style="text-align:left">答题的冒险程度</td>
+<td style="text-align:left"><strong>0.1</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>top_p</strong></td>
+<td style="text-align:left">累积概率截断</td>
+<td style="text-align:left">只从最可能的答案中选</td>
+<td style="text-align:left"><strong>0.85</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>top_k</strong></td>
+<td style="text-align:left">只考虑前 k 个候选</td>
+<td style="text-align:left">只看前几名</td>
+<td style="text-align:left">40</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>num_ctx</strong></td>
+<td style="text-align:left">上下文窗口</td>
+<td style="text-align:left">能看多长的文章</td>
+<td style="text-align:left">8192~32768</td>
+</tr>
+</tbody>
+</table>
+<h4>temperature 详解——理解"AI 为什么每次回答不同"</h4>
+<pre><code>模型预测下一个词的概率：
+  "安全": 0.70,  "违规": 0.20,  "广告": 0.10
+
+temperature = 0.1（审核用这个）：
+  概率极端放大 → "安全": 0.99, "违规": 0.009, "广告": 0.001
+  → 几乎 100% 选"安全"，输出稳定一致
+
+temperature = 1.0（默认对话）：
+  概率不变 → 按原始概率随机抽样
+  → 多数选"安全"，偶尔选"违规"
+
+temperature = 2.0（创作用）：
+  概率拉平 → "安全": 0.40, "违规": 0.35, "广告": 0.25
+  → 每次输出都不同，充满"创意"
+</code></pre>
+<blockquote>
+<p>审核场景<strong>必须</strong>低温（0.1），确保同样的输入永远给出同样的判定。详见 <a href="#/wiki-inference-parameters">inference-parameters</a>。</p>
+</blockquote>
+<hr/>
+<h2>三层参数在审核系统中的实际映射</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">你做的事</th>
+<th style="text-align:left">涉及层</th>
+<th style="text-align:left">关键参数</th>
+<th style="text-align:left">意义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">选模型（RoBERTa vs Qwen3）</td>
+<td style="text-align:left">第一层</td>
+<td style="text-align:left">110M vs 4B/8B</td>
+<td style="text-align:left">决定能力天花板和推理速度</td>
+</tr>
+<tr>
+<td style="text-align:left">跑模型（M4 16GB 够不够）</td>
+<td style="text-align:left">第二层</td>
+<td style="text-align:left">Q4/Q8/FP16</td>
+<td style="text-align:left">"能跑和不能跑"的区别</td>
+</tr>
+<tr>
+<td style="text-align:left">训练模型（微调审核数据）</td>
+<td style="text-align:left">第三层-训练</td>
+<td style="text-align:left">lr/epochs/rank</td>
+<td style="text-align:left">调不好 = 白训练</td>
+</tr>
+<tr>
+<td style="text-align:left">上线审核（稳定可靠输出）</td>
+<td style="text-align:left">第三层-推理</td>
+<td style="text-align:left">temperature=0.1</td>
+<td style="text-align:left">保证每次结果一致</td>
+</tr>
+<tr>
+<td style="text-align:left">压缩模型（大→小）</td>
+<td style="text-align:left">跨层</td>
+<td style="text-align:left">蒸馏(第一层)+量化(第二层)</td>
+<td style="text-align:left">两个维度叠加压缩</td>
+</tr>
+</tbody>
+</table>
+<h3>三模型级联中的参数实例</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">参数量(第一层)</th>
+<th style="text-align:left">精度(第二层)</th>
+<th style="text-align:left">关键超参(第三层)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">RoBERTa</td>
+<td style="text-align:left">110M</td>
+<td style="text-align:left">FP16 (400MB)</td>
+<td style="text-align:left">lr=3e-5, epochs=10, batch=64</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3Guard-4B</td>
+<td style="text-align:left">4B</td>
+<td style="text-align:left">Q4_K_M (2.5GB)</td>
+<td style="text-align:left">lr=5e-5, LoRA r=32, temp=0.1</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left">8B</td>
+<td style="text-align:left">Q4_K_M (5GB)</td>
+<td style="text-align:left">temp=0.1, top_p=0.85, /no_think</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>参数量决定天花板，但小模型专精可超大模型</strong>——选模型先看任务复杂度，不是越大越好</li>
+<li><strong>精度是"能跑和不能跑"的区别</strong>——M4 16GB 上不量化根本装不下三模型级联</li>
+<li><strong>learning_rate 是最重要的训练参数</strong>——调不好等于白训练，先从 3e-5 开始试</li>
+<li><strong>temperature 是最重要的推理参数</strong>——审核必须 0.1，保证确定性输出</li>
+<li><strong>蒸馏改第一层，量化改第二层，可叠加</strong>——8B 蒸馏到 110M 再 Q8 量化 = 极致压缩</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> — 大模型基础概念（参数/权重/Token/Transformer）</li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> — 精度与量化的完整技术解析</li>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 微调参数完整词典</li>
+<li><a href="#/wiki-inference-parameters">inference-parameters</a> — 推理参数原理与场景选择</li>
+<li><a href="#/wiki-attention-mechanism">attention-mechanism</a> — 注意力机制中的 Q/K/V 权重矩阵</li>
+<li><a href="#/wiki-model-distillation">model-distillation</a> — 蒸馏改变第一层（模型大小）</li>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> — 量化改变第二层（参数精度）</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li> — 微调参数术语</li>
+<li> — 大模型基础概念深度扩展</li>
+<li> — 审核模型选型与参数配置</li>
+<li>综合分析回写</li>
+</ul>

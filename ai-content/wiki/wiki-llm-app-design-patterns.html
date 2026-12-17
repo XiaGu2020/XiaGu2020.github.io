@@ -1,0 +1,288 @@
+{
+  "id": "wiki-llm-app-design-patterns",
+  "kind": "wiki",
+  "title": "LLM 应用设计模式",
+  "group": "10 审核系统与运营",
+  "slug": "llm-app-design-patterns",
+  "desc": "Routing/Caching/Fallback/Guardrails 等 12 大通用模式，审核业务综合架构",
+  "tags": "设计模式 大模型 架构 工程",
+  "links": [
+    "wiki-agent-engineering-practice",
+    "wiki-rag-engineering",
+    "wiki-function-calling-tool-use",
+    "wiki-observability-llm-systems",
+    "wiki-eval-driven-development",
+    "wiki-three-model-cascade",
+    "wiki-prompt-injection-defense",
+    "wiki-fullstack-frontend-for-ai",
+    "wiki-audit-human-review",
+    "wiki-multi-agent-coordination"
+  ],
+  "order": 398
+}
+---
+<h2>概述</h2>
+<p>LLM 应用工程沉淀出一套通用设计模式：路由、级联、缓存、降级、防护、并发、流式、批量、幂等、人机协同。它们不是 LLM 特有，但应用到 LLM 上有特殊变体。本页面汇总 12 个最常用模式 + 审核业务对应实现。</p>
+<blockquote>
+<p><strong>本质</strong>：把"不可靠的 LLM"包装成"可靠的服务"，靠的是模式组合，而非单个绝技。</p>
+</blockquote>
+<hr/>
+<h2>1. Routing（模型路由）</h2>
+<p><strong>问题</strong>：不同任务/难度需要不同模型（小模型快但弱，大模型强但慢）。</p>
+<p><strong>模式</strong>：</p>
+<pre><code>Query → 路由器 → ┬→ 简单任务 → 小模型 (RoBERTa)
+                ├→ 中等任务 → 中模型 (Qwen3Guard-4B)
+                └→ 疑难任务 → 大模型 (Qwen3-72B / GPT-4o)
+</code></pre>
+<p><strong>路由方式</strong>：</p>
+<ul>
+<li>规则路由（章节长度、风险等级）</li>
+<li>分类器路由（小模型先判难度）</li>
+<li>LLM 自路由（让 LLM 决定）</li>
+</ul>
+<p><strong>审核业务</strong>：参考 <a href="#/wiki-three-model-cascade">three-model-cascade</a> 三模型级联。</p>
+<hr/>
+<h2>2. Cascading（级联/短路）</h2>
+<p><strong>问题</strong>：所有请求都走最强模型 = 浪费 + 慢。</p>
+<p><strong>模式</strong>：</p>
+<pre><code>Tier 1（最快/最便宜）→ confidence 高 → 直出
+                      → confidence 低 → ↓
+Tier 2（中等）         → confidence 高 → 直出
+                      → confidence 低 → ↓
+Tier 3（最强）         → 必出结果
+</code></pre>
+<p><strong>审核业务</strong>：</p>
+<ul>
+<li>词库 → 90% 直接命中/通过</li>
+<li>RoBERTa → 7% 决策</li>
+<li>Qwen3Guard → 3% 疑难</li>
+<li>人审 → 0.5% 兜底</li>
+</ul>
+<hr/>
+<h2>3. Caching（语义缓存）</h2>
+<p><strong>问题</strong>：相同/相似 Query 重复算 LLM。</p>
+<p><strong>两种缓存</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>命中条件</th>
+<th>工具</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>精确缓存</strong></td>
+<td>完全相同 Hash</td>
+<td>Redis</td>
+</tr>
+<tr>
+<td><strong>语义缓存</strong></td>
+<td>Embedding 相似 &gt; 0.95</td>
+<td>GPTCache / Langchain Cache</td>
+</tr>
+<tr>
+<td><strong>Prefix Cache</strong></td>
+<td>相同 system prompt</td>
+<td>vLLM 内置</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务</strong>：</p>
+<ul>
+<li>章节 Hash → 完全匹配复用结果（同章节多次审）</li>
+<li>标题/摘要 → 语义缓存（高频套路化标题）</li>
+<li>system prompt → vLLM Prefix Cache（系统提示 1500 token 共享）</li>
+</ul>
+<hr/>
+<h2>4. Fallback（降级）</h2>
+<p><strong>问题</strong>：LLM 服务不可用 / 超时 / 限流。</p>
+<p><strong>模式</strong>（多级降级）：</p>
+<pre><code>首选：Qwen3Guard（自建）
+   ↓ 失败/超时
+备选：Qwen3-8B（自建）
+   ↓ 失败
+兜底：通义 API（云）
+   ↓ 失败
+最后：规则引擎只过敏感词 + 全部上报人审
+</code></pre>
+<p><strong>实现要点</strong>：</p>
+<ul>
+<li>短超时（1~3s）+ 快速失败</li>
+<li>Circuit Breaker（熔断）</li>
+<li>业务降级标识（"AI 暂不可用，已转人审"）</li>
+</ul>
+<hr/>
+<h2>5. Guardrails（输入/输出防护）</h2>
+<p>参考 <a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a>。</p>
+<pre><code>用户输入 → [输入护栏：注入检测/PII] →
+       → LLM →
+       → [输出护栏：违规过滤/格式校验/事实核查] →
+       → 用户
+</code></pre>
+<p><strong>工具</strong>：NeMo Guardrails / Guardrails AI / LLM Guard。</p>
+<hr/>
+<h2>6. Structured Output（结构化输出）</h2>
+<p><strong>问题</strong>：LLM 自由文本难解析。</p>
+<p><strong>模式</strong>：强制 JSON Schema 输出。</p>
+<pre><code class="language-python">response_format={"type": "json_schema", "json_schema": {...}}
+</code></pre>
+<p>参考 <a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a>。</p>
+<p><strong>审核场景</strong>：判定结果 100% 用结构化，不要自由文本+正则解析。</p>
+<hr/>
+<h2>7. Tool Use / Function Calling</h2>
+<p>参考 <a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a>。</p>
+<p><strong>模式</strong>：把 LLM 不擅长的事（计算/查库/调 API）外包给工具。</p>
+<hr/>
+<h2>8. Parallel Execution（并发执行）</h2>
+<p><strong>问题</strong>：串行调用慢。</p>
+<p><strong>模式</strong>：独立子任务并发。</p>
+<pre><code class="language-python">keyword_task = asyncio.create_task(check_keywords(text))
+case_task    = asyncio.create_task(retrieve_cases(text))
+law_task     = asyncio.create_task(retrieve_laws(text))
+results = await asyncio.gather(keyword_task, case_task, law_task)
+</code></pre>
+<p><strong>收益</strong>：3 个独立工具 600ms → 200ms。</p>
+<hr/>
+<h2>9. Streaming（流式输出）</h2>
+<p><strong>问题</strong>：长生成等不起。</p>
+<p><strong>模式</strong>：SSE 流式，边生成边返回。</p>
+<p>参考 <a href="#/wiki-fullstack-frontend-for-ai">fullstack-frontend-for-ai</a> 第 4 章。</p>
+<hr/>
+<h2>10. Batching（批量推理）</h2>
+<p><strong>问题</strong>：单条请求 GPU 利用率低。</p>
+<p><strong>模式</strong>：</p>
+<ul>
+<li><strong>Static Batching</strong>：累积固定数量再推理（离线场景）</li>
+<li><strong>Dynamic Batching</strong>：N ms 窗口内攒 batch（Triton）</li>
+<li><strong>Continuous Batching</strong>：变长动态批（vLLM 默认）</li>
+</ul>
+<p><strong>审核业务</strong>：</p>
+<ul>
+<li>在线请求 → vLLM Continuous Batching</li>
+<li>离线全本扫描 → Static Batching（batch=64）</li>
+</ul>
+<hr/>
+<h2>11. Idempotency（幂等）</h2>
+<p><strong>问题</strong>：网络失败重试可能重复处理。</p>
+<p><strong>模式</strong>：</p>
+<pre><code>请求带 idempotency_key（章节 ID + 模型版本）
+服务侧 Redis 去重 → 重复请求复用首次结果
+</code></pre>
+<hr/>
+<h2>12. Human-in-the-Loop（人机协同）</h2>
+<p><strong>模式</strong>：</p>
+<ul>
+<li><strong>被动 HITL</strong>：低置信度自动转人审</li>
+<li><strong>主动 HITL</strong>：随机抽样人审作 ground truth</li>
+<li><strong>协同 HITL</strong>：人审过程中 AI 推荐+解释，加速人审</li>
+</ul>
+<p>参考 <a href="#/wiki-audit-human-review">audit-human-review</a>。</p>
+<hr/>
+<h2>13. Eval-Driven Development（评估驱动）</h2>
+<p>参考 <a href="#/wiki-eval-driven-development">eval-driven-development</a>。</p>
+<p><strong>模式</strong>：先建评测集 → 再调 Prompt / 模型 → 量化对比。</p>
+<hr/>
+<h2>14. Multi-Agent（多智能体）</h2>
+<p>参考 <a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> / <a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a>。</p>
+<hr/>
+<h2>15. Self-Reflection（自我反思）</h2>
+<p><strong>模式</strong>：</p>
+<pre><code>LLM 输出答案 → 让 LLM 评估自己答案 → 不满意则重答
+</code></pre>
+<p><strong>审核场景</strong>：判定后让 LLM 检查"是否找到对应法规依据" → 没找到则重判。</p>
+<hr/>
+<h2>16. 综合架构图（审核业务示例）</h2>
+<pre><code>┌────────────────────────────────────────────────────┐
+│ Web UI (Vue) ←─ SSE 流式 ─┐                         │
+└──────────────────────────┘                         │
+              ↓                                       │
+┌────────────────────────────────────────────────────┤
+│ API Gateway: 鉴权 / 限流 / Idempotency             │
+└────────────────────────────────────────────────────┤
+              ↓                                       │
+┌────────────────────────────────────────────────────┤
+│ 业务编排（Spring Boot）                             │
+│   ├─ 输入护栏（注入检测）                            │
+│   ├─ 缓存查询（Redis + GPTCache）                  │
+│   ├─ 路由（章节长度/风险）                          │
+│   └─ 模型级联：                                    │
+│        Tier1: 词库 + RoBERTa（并发）                │
+│        Tier2: Qwen3Guard 4B                        │
+│        Tier3: Qwen3-8B / VLM（疑难）              │
+│   ├─ 并发工具调用（判例 + 法规 + 作者）              │
+│   ├─ 输出护栏（结构化校验 + 违规过滤）              │
+│   ├─ Fallback（自建 → 云 → 规则）                  │
+│   └─ HITL（低置信度上报人审）                       │
+└────────────────────────────────────────────────────┤
+              ↓                                       │
+┌────────────────────────────────────────────────────┤
+│ 可观测性：Langfuse Trace + Prometheus + Grafana    │
+│ 评估闭环：每日离线评测 + 在线漂移监控               │
+└────────────────────────────────────────────────────┘
+</code></pre>
+<hr/>
+<h2>17. 反模式（避免）</h2>
+<table>
+<thead>
+<tr>
+<th>反模式</th>
+<th>问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>All-LLM</strong></td>
+<td>一切让 LLM 做 → 慢 + 贵 + 不稳</td>
+</tr>
+<tr>
+<td><strong>No-Cache</strong></td>
+<td>重复算同一 Query</td>
+</tr>
+<tr>
+<td><strong>Free-Form Output</strong></td>
+<td>自由文本 + 正则解析 → 易崩</td>
+</tr>
+<tr>
+<td><strong>Single Model</strong></td>
+<td>不分级，简单任务也用大模型</td>
+</tr>
+<tr>
+<td><strong>No Eval</strong></td>
+<td>改 Prompt 全靠"感觉好像变好了"</td>
+</tr>
+<tr>
+<td><strong>Synchronous Long Task</strong></td>
+<td>5 分钟任务同步等 → 必失败</td>
+</tr>
+<tr>
+<td><strong>No Trace</strong></td>
+<td>出问题不知道哪里挂</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>生产 LLM 应用 = 模式组合</strong>，而非单技术</li>
+<li><strong>路由 + 级联 + 缓存</strong> 三件套通常带来 10× 成本降低</li>
+<li><strong>结构化输出 + 输出护栏</strong> 是稳定性基础</li>
+<li><strong>Eval + Trace</strong> 是质量护城河</li>
+<li><strong>审核业务</strong>应同时使用 12+ 模式，不可指望"换个大模型搞定一切"</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Agent 框架</li>
+<li><a href="#/wiki-rag-engineering">rag-engineering</a> — RAG</li>
+<li><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> — Tool Use</li>
+<li><a href="#/wiki-observability-llm-systems">observability-llm-systems</a> — 可观测性</li>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> — 评估驱动</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 级联</li>
+<li><a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a> — 注入防御</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li>业界共识 + Anthropic / Google "Building Effective Agents"</li>
+</ul>

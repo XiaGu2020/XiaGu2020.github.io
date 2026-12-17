@@ -1,0 +1,239 @@
+{
+  "id": "wiki-abort-controller-topology",
+  "kind": "wiki",
+  "title": "AbortController 拓扑",
+  "group": "B Claude Code 工程案例",
+  "slug": "abort-controller-topology",
+  "desc": "树形层级、四种锁",
+  "tags": "并发 分布式系统 TypeScript Claude-Code",
+  "links": [
+    "wiki-fault-taxonomy",
+    "wiki-multi-agent-coordination",
+    "wiki-asyncgenerator-pipeline",
+    "wiki-claude-code-overview",
+    "wiki-deferred-decision"
+  ],
+  "order": 436
+}
+---
+<h2>概述</h2>
+<p>Claude Code 的并发控制基于 AbortController 的严格树形层级拓扑、四种文件锁机制和 ResolveOnce 原子锁模式。核心设计原则：父→子单向传播，WeakRef 防内存泄漏，每个异步代理独立拥有 AbortController。</p>
+<p>这套机制解决了 AI Agent 系统中最棘手的问题：<strong>如何在多个并发 Agent 之间实现优雅取消，同时避免资源泄漏和僵尸进程</strong>。</p>
+<h2>AbortController 级联拓扑结构</h2>
+<h3>完整树形层级</h3>
+<pre><code>MainSession.abortController (根 — 用户 Ctrl+C 触发)
+├── siblingAbortController (子工具批次级 — 每次 tool_use 批次)
+│   ├── toolAbortController[0] → Shell/BashProcess
+│   ├── toolAbortController[1] → Shell/BashProcess
+│   └── toolAbortController[2] → MCP Client
+├── ForkedAgent.abortController (同步子代理：共享父控制器)
+│   └── [继承父节点的 signal，同生共死]
+└── InProcessTeammate.abortController (异步代理：独立！不链接到父)
+    ├── currentWorkAbortController (每轮独立 — Escape 键触发)
+    │   ├── toolAbortController[a]
+    │   └── toolAbortController[b]
+    └── [下一轮 currentWorkAbortController ...]
+</code></pre>
+<h3>三种取消来源</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">触发方式</th>
+<th style="text-align:left">影响范围</th>
+<th style="text-align:left">用户体验</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Ctrl+C</strong></td>
+<td style="text-align:left">整个 MainSession 树</td>
+<td style="text-align:left">终止所有工作，退出</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Escape（主会话）</strong></td>
+<td style="text-align:left">当前查询轮次</td>
+<td style="text-align:left">停止当前回答，可继续提问</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Escape（异步代理）</strong></td>
+<td style="text-align:left">仅当前代理的当前工作</td>
+<td style="text-align:left">其他队友不受影响</td>
+</tr>
+</tbody>
+</table>
+<h3>信号传播机制</h3>
+<p>取消信号严格按照拓扑树<strong>自上而下单向传播</strong>，子节点不能影响父节点：</p>
+<pre><code class="language-typescript">// 信号传播的核心实现
+function linkAbortControllers(parent: AbortController, child: AbortController) {
+  const weakChild = new WeakRef(child);
+  const weakParent = new WeakRef(parent);
+
+  parent.signal.addEventListener('abort', () =&gt; {
+    const c = weakChild.deref();
+    if (c &amp;&amp; !c.signal.aborted) {
+      c.abort(parent.signal.reason);
+    }
+  }, { once: true });
+  // 注意：child → parent 方向没有反向链接
+}
+</code></pre>
+<p><strong>设计决策</strong>：ForkedAgent（同步子代理）与父共享 AbortController，因为它们在同一个逻辑流程中运行。而 InProcessTeammate（异步队友）使用独立的 AbortController，因为它们是独立的工作单元。</p>
+<h3>WeakRef 防内存泄漏</h3>
+<pre><code class="language-typescript">const weakChild = new WeakRef(child)
+parent.signal.addEventListener('abort', propagateAbort.bind(weakParent, weakChild), { once: true })
+</code></pre>
+<p>子被 GC 后 <code>weakChild.deref()</code> 返回 undefined → handler 变 no-op → 不泄漏。</p>
+<p>这是一个精妙的设计：如果使用强引用，短命的子 AbortController 会被长命的父 AbortController 的 listener 持有，永远无法被 GC。</p>
+<h3>siblingAbortController 横向取消</h3>
+<ul>
+<li><strong>仅 Bash 工具错误</strong>触发同级取消</li>
+<li>Read/WebFetch/Grep 等工具独立运行，失败不影响兄弟</li>
+<li>Bash 兄弟错误同级全杀，但<strong>不向上冒泡</strong>（查询继续）</li>
+</ul>
+<pre><code>并行工具调用: [Bash("npm test"), Bash("npm lint"), Read("config.json")]
+                  │                    │                │
+                  ✗ 失败              ← 被同级取消      ✓ 不受影响
+                  │
+              siblingAbortController.abort() → 仅杀其他 Bash
+</code></pre>
+<h3>超时控制</h3>
+<p>超时是另一种取消来源，通过 <code>AbortSignal.timeout()</code> 集成到拓扑中：</p>
+<pre><code class="language-typescript">// ML 分类器的 2 秒超时
+const classifierSignal = AbortSignal.timeout(2000);
+const combined = AbortSignal.any([
+  parentSignal,        // 用户取消
+  classifierSignal     // 超时自动取消
+]);
+</code></pre>
+<p>关键超时阈值：</p>
+<ul>
+<li><strong>ML 分类器</strong>：2s 超时 → fail-closed（拒绝）</li>
+<li><strong>MCP 工具调用</strong>：由 MCP 服务器配置决定</li>
+<li><strong>Bash 命令</strong>：默认 120s，可通过 timeout 参数覆盖（最大 600s）</li>
+<li><strong>僵尸进程检测</strong>：30s 心跳间隔</li>
+</ul>
+<h2>资源清理策略</h2>
+<h3>清理优先级</h3>
+<pre><code>1. 子进程（SIGTERM → 等待 → SIGKILL）
+2. 临时文件（unlinkSync）
+3. MCP 连接（graceful close）
+4. 文件锁（释放）
+5. 事件监听器（removeEventListener）
+</code></pre>
+<h3>清理保证</h3>
+<pre><code class="language-typescript">// AbortController 的 abort 事件中执行清理
+controller.signal.addEventListener('abort', async () =&gt; {
+  // 宁可多清理一次，不可漏清理一次
+  await killChildProcesses();
+  await releaseLocks();
+  await closeMCPConnections();
+}, { once: true });
+</code></pre>
+<h2>四种锁机制</h2>
+<p>| 锁类型 | 原子性保证 | 适用场景 |
+|:---|:---|:---|
+| <strong>O_EXCL 文件锁</strong> | OS 内核 <code>O_WRONLY|O_CREAT|O_EXCL</code> | 定时任务调度器选举 |
+| <strong>mtime + PID 锁</strong> | 乐观锁 write-then-verify | 记忆整理（锁文件 mtime 即业务时间戳） |
+| <strong>proper-lockfile</strong> | 成熟库 + 指数退避 | 邮箱文件并发写 |
+| <strong>PID + 进程命令验证</strong> | temp + rename | 版本锁定（防 PID 重用） |</p>
+<h3>PID 重用防护</h3>
+<pre><code class="language-typescript">// 不仅检查 PID 是否存活，还验证进程命令是否匹配
+function isLockValid(lockFile: LockInfo): boolean {
+  if (!isProcessAlive(lockFile.pid)) return false;
+  const cmd = getProcessCommand(lockFile.pid);
+  return cmd.includes('claude') || cmd.includes('workbuddy');
+}
+</code></pre>
+<p>这防止了 PID 被操作系统回收后误判锁仍有效的问题。</p>
+<h2>ResolveOnce 原子锁</h2>
+<p>权限决策采用多路竞赛（最多 9 路并行），<code>createResolveOnce&lt;T&gt;</code> 的 <code>claim()</code> 方法在 async 回调中 await 之前<strong>原子标记已决策</strong>，关闭竞态窗口。</p>
+<pre><code class="language-typescript">// ResolveOnce 的核心：claim 必须在第一个 await 之前调用
+const resolver = createResolveOnce&lt;PermissionDecision&gt;();
+
+// 9 路竞赛中的一路
+async function classifierHandler() {
+  const claim = resolver.claim(); // 同步原子操作
+  if (!claim) return;             // 已被其他路径抢占
+  const result = await runClassifier(); // 此后才 await
+  claim.resolve(result);
+}
+</code></pre>
+<h2>在 Java 中的类比：CompletableFuture Cancellation</h2>
+<p>对于熟悉 Java 并发的开发者，AbortController 拓扑可以类比为：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">TypeScript 概念</th>
+<th style="text-align:left">Java 等价物</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>AbortController</code></td>
+<td style="text-align:left"><code>CancellationTokenSource</code> 或自定义</td>
+<td style="text-align:left">Java 无原生等价，需手动实现</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>AbortSignal</code></td>
+<td style="text-align:left"><code>Future.isCancelled()</code></td>
+<td style="text-align:left">取消状态的查询接口</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>signal.addEventListener('abort', ...)</code></td>
+<td style="text-align:left"><code>CompletableFuture.whenComplete()</code></td>
+<td style="text-align:left">取消后的回调清理</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>AbortSignal.timeout(2000)</code></td>
+<td style="text-align:left"><code>future.get(2, TimeUnit.SECONDS)</code></td>
+<td style="text-align:left">超时控制</td>
+</tr>
+<tr>
+<td style="text-align:left">WeakRef 防泄漏</td>
+<td style="text-align:left"><code>WeakReference</code> + <code>ReferenceQueue</code></td>
+<td style="text-align:left">GC 友好的引用</td>
+</tr>
+<tr>
+<td style="text-align:left">siblingAbortController</td>
+<td style="text-align:left"><code>ExecutorService.shutdownNow()</code></td>
+<td style="text-align:left">批量取消同组任务</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-java">// Java 中实现类似的级联取消拓扑
+public class CancellationScope implements AutoCloseable {
+    private final CancellationScope parent;
+    private final List&lt;WeakReference&lt;CancellationScope&gt;&gt; children = new CopyOnWriteArrayList&lt;&gt;();
+    private volatile boolean cancelled = false;
+
+    public void cancel() {
+        this.cancelled = true;
+        for (WeakReference&lt;CancellationScope&gt; ref : children) {
+            CancellationScope child = ref.get();
+            if (child != null) child.cancel(); // 向下传播
+        }
+    }
+    // 注意：child.cancel() 不会调用 parent.cancel() — 单向传播
+}
+</code></pre>
+<h3>审核系统中的应用</h3>
+<p>内容审核流水线中同样存在级联取消需求：</p>
+<ul>
+<li>用户撤回内容 → 取消该内容的所有审核阶段（OCR、NLP、人工复审）</li>
+<li>审核超时 → 仅取消当前阶段，内容进入人工队列</li>
+<li>系统维护 → 优雅停机，等待正在进行的审核完成</li>
+</ul>
+<h2>关键要点</h2>
+<ul>
+<li><strong>宁可多清理一次，不可漏清理一次</strong> — 并发领域的核心容错哲学</li>
+<li>异步代理的 Escape 只停当前工作，不杀队友（双层 AbortController）</li>
+<li>僵尸检测：调度器死后被动会话通过 PID 探测接管</li>
+<li>WeakRef 是长生命周期父节点持有短生命周期子节点引用时的标准解法</li>
+<li>单向传播拓扑保证了故障隔离——子系统崩溃不会拖垮整个系统</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> — 多代理协调中的 AbortController 策略</li>
+<li><a href="#/wiki-fault-taxonomy">fault-taxonomy</a> — 并发故障的分类处理</li>
+</ul>

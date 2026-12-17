@@ -1,0 +1,272 @@
+{
+  "id": "wiki-query-workflow",
+  "kind": "wiki",
+  "title": "查询工作流",
+  "group": "C 知识库维护",
+  "slug": "query-workflow",
+  "desc": "基于 Wiki 综合回答、回写",
+  "tags": "工作流 操作 Superpowers",
+  "links": [
+    "wiki-four-phase-pipeline",
+    "wiki-knowledge-compounding",
+    "wiki-multi-format-output",
+    "wiki-lint-workflow"
+  ],
+  "order": 459
+}
+---
+<h2>概述</h2>
+<p>Query 是 LLM Wiki 四阶段工作流的第三阶段。LLM 先读取 index.md 定位相关页面，再逐一阅读并综合生成带引用的答案。核心创新在于"回写机制"——有价值的答案会被存回 Wiki，形成 knowledge-compounding|知识复利。</p>
+<h2>详细内容</h2>
+<h3>标准流程</h3>
+<pre><code>              ┌──────────────────────────────────────────────┐
+              │           Query 工作流全景                    │
+              └──────────────────────────────────────────────┘
+
+  ┌──────────┐   ┌───────────┐   ┌──────────────┐   ┌────────────┐
+  │ 1. 问题   │──▶│ 2. 索引   │──▶│ 3. 页面阅读  │──▶│ 4. 答案    │
+  │   解析    │   │   检索    │   │   信息收集    │   │   综合     │
+  └──────────┘   └───────────┘   └──────────────┘   └─────┬──────┘
+                                                          │
+                                        ┌─────────────────┼───────┐
+                                        ▼                         ▼
+                                  ┌──────────┐           ┌────────────┐
+                                  │ 5. 输出   │           │ 6. 回写    │
+                                  │ 报告/幻灯 │           │ Wiki 页面  │
+                                  └──────────┘           └────────────┘
+</code></pre>
+<p><strong>步骤 1：问题解析</strong></p>
+<p>LLM 首先分析用户的查询意图，将自然语言问题转化为检索策略：</p>
+<ul>
+<li>识别问题类型（事实查询/比较分析/综述/操作指南）</li>
+<li>提取关键概念和实体</li>
+<li>确定需要覆盖的知识范围</li>
+</ul>
+<p><strong>步骤 2：索引检索</strong></p>
+<p>LLM 读取 <code>wiki/index.md</code> 获取全局导航，根据问题中的关键概念定位相关页面。</p>
+<p><strong>步骤 3：页面阅读</strong></p>
+<p>逐一阅读相关页面（至少找 3 篇），收集与问题相关的所有信息片段。</p>
+<p><strong>步骤 4：答案综合</strong></p>
+<p>综合所有信息，撰写带引用的分析。</p>
+<p><strong>步骤 5：输出</strong></p>
+<p>保存到 <code>outputs/reports/</code>。</p>
+<p><strong>步骤 6：回写判定</strong></p>
+<p>如果答案 &gt; 500 字或引用 3+ 页面 → 同时回写为 wiki 新页面。</p>
+<h3>索引检索策略</h3>
+<p>索引检索是 Query 的关键步骤，直接决定答案质量。LLM Wiki 不使用向量搜索，而是依赖结构化索引：</p>
+<p><strong>检索路径优先级</strong>：</p>
+<pre><code>查询关键词
+  │
+  ├─ 1. 精确匹配：index.md 中的页面标题
+  │
+  ├─ 2. 标签匹配：index.md 中的分类标签
+  │
+  ├─ 3. 关联跳转：已找到页面的 related 字段
+  │
+  └─ 4. 全文扫描：在候选页面内搜索关键词（兜底策略）
+</code></pre>
+<p><strong>检索深度控制</strong>：</p>
+<ul>
+<li>简单事实查询：1-2 个页面即可</li>
+<li>比较分析：需要 2-4 个对比对象的页面</li>
+<li>综述类问题：需要 5-10 个相关页面</li>
+<li>架构设计问题：需要概念页 + 实践页 + 案例页</li>
+</ul>
+<p><strong>多跳检索</strong>：</p>
+<p>对于复杂问题，一次检索可能不够。LLM 会进行多跳推理：</p>
+<pre><code>问题: "多模态内容审核中如何处理文图不一致？"
+
+第 1 跳: index.md → 找到 "multimodal-detection" 页面
+第 2 跳: multimodal-detection → related 字段找到 "text-image-consistency"
+第 3 跳: text-image-consistency → related 字段找到 "cross-modal-alignment"
+综合: 从 3 个页面中提取答案
+</code></pre>
+<h3>答案综合方法</h3>
+<p>LLM 不是简单拼接页面内容，而是进行跨文档的综合推理：</p>
+<p><strong>综合策略</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">问题类型</th>
+<th style="text-align:left">综合方式</th>
+<th style="text-align:left">输出结构</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">事实查询</td>
+<td style="text-align:left">直接引用 + 确认</td>
+<td style="text-align:left">简短段落 + 来源引用</td>
+</tr>
+<tr>
+<td style="text-align:left">概念解释</td>
+<td style="text-align:left">定义 + 上下文 + 示例</td>
+<td style="text-align:left">层次化解释</td>
+</tr>
+<tr>
+<td style="text-align:left">比较分析</td>
+<td style="text-align:left">多维度对比表 + 结论</td>
+<td style="text-align:left">对比表 + 分析段落</td>
+</tr>
+<tr>
+<td style="text-align:left">综述报告</td>
+<td style="text-align:left">分主题整理 + 总结</td>
+<td style="text-align:left">结构化报告</td>
+</tr>
+<tr>
+<td style="text-align:left">操作指南</td>
+<td style="text-align:left">步骤化 + 注意事项</td>
+<td style="text-align:left">编号步骤列表</td>
+</tr>
+</tbody>
+</table>
+<p><strong>引用规范</strong>：</p>
+<p>每个关键论断都应标注来源页面：</p>
+<pre><code class="language-markdown">多模态审核的准确率显著高于单模态方案 (multimodal-detection)，
+特别是在文图不一致场景下，跨模态对齐方法可提升 15-20% 的检出率
+(cross-modal-alignment)。
+</code></pre>
+<h3>回写机制详解</h3>
+<p>回写是 LLM Wiki 的核心创新之一，让每次查询都可能增强知识库。</p>
+<p><strong>回写触发条件</strong>：</p>
+<pre><code>答案满足以下任一条件 → 触发回写：
+  ├─ 答案长度 &gt; 500 字
+  ├─ 引用了 3 个以上 Wiki 页面
+  ├─ 产生了新的综合洞察（非单页面信息的简单复述）
+  └─ 用户明确要求保存
+</code></pre>
+<p><strong>回写的页面类型</strong>：</p>
+<ul>
+<li><strong>综合分析页</strong>：跨多个概念的综合性分析，type 设为 <code>synthesis</code></li>
+<li><strong>FAQ 页</strong>：高频问题的标准答案，type 设为 <code>faq</code></li>
+<li><strong>操作指南页</strong>：实操步骤类内容，type 设为 <code>guide</code></li>
+</ul>
+<p><strong>回写流程</strong>：</p>
+<ol>
+<li>判定回写条件是否满足</li>
+<li>确定回写页面的 type 和 title</li>
+<li>生成标准 frontmatter（标注 sources 包含引用的所有页面）</li>
+<li>写入 <code>wiki/</code> 目录</li>
+<li>在 index.md 中追加条目</li>
+<li>更新被引用页面的 <code>related</code> 字段（反向链接）</li>
+</ol>
+<p><strong>回写质量保证</strong>：</p>
+<ul>
+<li>回写内容必须标注所有信息来源</li>
+<li>回写页面的 confidence 默认设为 <code>medium</code>，待人工审核后升级</li>
+<li>避免回写过于具体的、仅对单次查询有意义的临时性内容</li>
+</ul>
+<h3>查询优化技巧</h3>
+<p><strong>提问技巧</strong>：</p>
+<ul>
+<li>具体化：用"X 和 Y 在 Z 维度上的区别"代替"X 和 Y 的区别"</li>
+<li>限定范围：指定关心的方面，避免过于宽泛的问题</li>
+<li>分步提问：复杂问题拆分为多个子问题</li>
+</ul>
+<p><strong>性能优化</strong>：</p>
+<ul>
+<li>保持 index.md 的组织质量，分类清晰、条目完整</li>
+<li>页面标题要有明确的语义，便于 LLM 准确定位</li>
+<li>在 frontmatter 的 tags 中使用一致的标签体系</li>
+</ul>
+<h3>输出格式</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">格式</th>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Markdown 报告</td>
+<td style="text-align:left">原生</td>
+<td style="text-align:left">深度分析</td>
+</tr>
+<tr>
+<td style="text-align:left">Marp 幻灯片</td>
+<td style="text-align:left">Marp 插件</td>
+<td style="text-align:left">技术分享</td>
+</tr>
+<tr>
+<td style="text-align:left">Mermaid 图表</td>
+<td style="text-align:left">Obsidian 内置</td>
+<td style="text-align:left">架构可视化</td>
+</tr>
+<tr>
+<td style="text-align:left">Matplotlib 图</td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">数据对比</td>
+</tr>
+<tr>
+<td style="text-align:left">Word 文档</td>
+<td style="text-align:left">WorkBuddy docx skill</td>
+<td style="text-align:left">正式文档</td>
+</tr>
+<tr>
+<td style="text-align:left">PPT</td>
+<td style="text-align:left">WorkBuddy pptx skill</td>
+<td style="text-align:left">正式汇报</td>
+</tr>
+</tbody>
+</table>
+<h3>与普通 ChatGPT 对话的区别</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">普通对话</th>
+<th style="text-align:left">Wiki Query</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">知识来源</td>
+<td style="text-align:left">LLM 预训练知识</td>
+<td style="text-align:left">你策划的高信号文档</td>
+</tr>
+<tr>
+<td style="text-align:left">可追溯性</td>
+<td style="text-align:left">无法验证</td>
+<td style="text-align:left">每个论断引用具体页面</td>
+</tr>
+<tr>
+<td style="text-align:left">持久性</td>
+<td style="text-align:left">聊完就丢</td>
+<td style="text-align:left">好答案存回 Wiki</td>
+</tr>
+<tr>
+<td style="text-align:left">知识边界</td>
+<td style="text-align:left">模糊</td>
+<td style="text-align:left">明确（Wiki 中有什么就能答什么）</td>
+</tr>
+<tr>
+<td style="text-align:left">一致性</td>
+<td style="text-align:left">可能前后矛盾</td>
+<td style="text-align:left">基于已编译的一致性知识</td>
+</tr>
+</tbody>
+</table>
+<h3>在审核知识库中的 Query 实践</h3>
+<p>典型查询场景：</p>
+<ul>
+<li><strong>政策合规查询</strong>："某类内容在不同平台的审核标准有何差异？"→ 跨多个平台规则页面综合对比</li>
+<li><strong>技术方案查询</strong>："检测深度伪造视频有哪些主流方法？"→ 综合技术方案页面生成对比报告</li>
+<li><strong>案例分析查询</strong>："过去一年最具争议的审核案例有哪些共性？"→ 综合案例页面提取模式</li>
+<li><strong>趋势分析查询</strong>："多模态审核技术的发展趋势是什么？"→ 综合论文摘要页面生成趋势报告</li>
+</ul>
+<h2>关键要点</h2>
+<ul>
+<li>Query 不只是"搜索"，而是跨文档的综合推理</li>
+<li><strong>回写机制是灵魂</strong>——让每次使用都在增强知识库</li>
+<li>输出格式多样化是 Superpowers 之一</li>
+<li>多跳检索能力决定了复杂问题的回答质量</li>
+<li>引用规范保证了答案的可追溯性和可验证性</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-knowledge-compounding">knowledge-compounding</a> — 知识复利</li>
+<li><a href="#/wiki-multi-format-output">multi-format-output</a> — 多格式输出能力</li>
+<li><a href="#/wiki-four-phase-pipeline">four-phase-pipeline</a> — 所属的四阶段流水线</li>
+</ul>

@@ -1,0 +1,492 @@
+{
+  "id": "wiki-finetune-step-by-step",
+  "kind": "wiki",
+  "title": "微调实操步骤",
+  "group": "05 文本审核模型",
+  "slug": "finetune-step-by-step",
+  "desc": "从环境搭建到模型导出的 Step-by-Step",
+  "tags": "微调 LoRA 端侧 Unsloth 实操 步骤 审核模型",
+  "links": [
+    "wiki-data-preprocessing",
+    "wiki-finetune-glossary",
+    "wiki-python-env-setup",
+    "wiki-quantization-deployment",
+    "wiki-qwen3guard-long-text",
+    "wiki-roberta-short-text",
+    "wiki-qwen3-finetune-audit",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-qwen3guard-lora-demo-practice",
+    "wiki-training-efficiency-tricks"
+  ],
+  "order": 329
+}
+---
+<h2>概述</h2>
+<p>从零到一的模型微调实操手册。以审核场景为例，覆盖 RoBERTa 全量微调和 Qwen3Guard-4B LoRA 微调两个案例，包含环境准备、数据准备、训练配置、训练监控、模型评估、导出部署的完整步骤。跟着走就能跑通。</p>
+<h2>前置条件</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">项目</th>
+<th style="text-align:left">要求</th>
+<th style="text-align:left">检查命令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">3.10+</td>
+<td style="text-align:left"><code>python --version</code></td>
+</tr>
+<tr>
+<td style="text-align:left">PyTorch</td>
+<td style="text-align:left">2.0+</td>
+<td style="text-align:left"><code>python -c "import torch; print(torch.__version__)"</code></td>
+</tr>
+<tr>
+<td style="text-align:left">GPU/MPS</td>
+<td style="text-align:left">可用</td>
+<td style="text-align:left"><code>python -c "import torch; print(torch.cuda.is_available() or torch.backends.mps.is_available())"</code></td>
+</tr>
+<tr>
+<td style="text-align:left">磁盘空间</td>
+<td style="text-align:left">≥ 20GB</td>
+<td style="text-align:left"><code>df -h</code></td>
+</tr>
+<tr>
+<td style="text-align:left">内存</td>
+<td style="text-align:left">≥ 16GB</td>
+<td style="text-align:left"><code>sysctl hw.memsize</code>（macOS）</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash"># 安装核心依赖
+pip install torch transformers datasets peft trl accelerate
+pip install scikit-learn pandas numpy
+pip install bitsandbytes  # 量化训练（仅 Linux/CUDA）
+pip install mlx mlx-lm    # Apple Silicon 微调
+</code></pre>
+<h2>案例 1：RoBERTa 全量微调（短文本分类）</h2>
+<h3>Step 1：准备数据</h3>
+<pre><code class="language-python"># prepare_roberta_data.py
+import pandas as pd
+from datasets import Dataset
+from sklearn.model_selection import train_test_split
+
+# 加载标注数据
+df = pd.read_csv("audit_labels.csv")
+# 格式：text, label（label 是 0-15 的整数）
+
+# 划分数据集
+train_df, temp_df = train_test_split(df, test_size=0.2, stratify=df["label"], random_state=42)
+val_df, test_df = train_test_split(temp_df, test_size=0.5, stratify=temp_df["label"], random_state=42)
+
+# 转为 HuggingFace Dataset
+train_ds = Dataset.from_pandas(train_df)
+val_ds = Dataset.from_pandas(val_df)
+test_ds = Dataset.from_pandas(test_df)
+
+print(f"训练集: {len(train_ds)}, 验证集: {len(val_ds)}, 测试集: {len(test_ds)}")
+</code></pre>
+<h3>Step 2：分词</h3>
+<pre><code class="language-python">from transformers import AutoTokenizer
+
+MODEL_NAME = "hfl/chinese-roberta-wwm-ext"
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+
+def tokenize_fn(examples):
+    return tokenizer(
+        examples["text"],
+        truncation=True,
+        max_length=512,
+        padding="max_length",
+    )
+
+train_ds = train_ds.map(tokenize_fn, batched=True)
+val_ds = val_ds.map(tokenize_fn, batched=True)
+test_ds = test_ds.map(tokenize_fn, batched=True)
+
+# 设置格式
+train_ds.set_format("torch", columns=["input_ids", "attention_mask", "label"])
+val_ds.set_format("torch", columns=["input_ids", "attention_mask", "label"])
+</code></pre>
+<h3>Step 3：配置训练</h3>
+<blockquote>
+<p>📌 下方参数为<strong>快速验证</strong>配置（小数据集、首次跑通）。生产推荐值见 <a href="#/wiki-roberta-short-text">roberta-short-text</a> 训练配置表（3e-5 / 10ep / batch=64 / max_length=128）。</p>
+</blockquote>
+<pre><code class="language-python">from transformers import AutoModelForSequenceClassification, TrainingArguments, Trainer
+import torch
+import numpy as np
+from sklearn.metrics import f1_score, precision_score, recall_score
+
+# 加载模型
+NUM_LABELS = 16  # 15 类违规 + 1 类安全
+model = AutoModelForSequenceClassification.from_pretrained(
+    MODEL_NAME,
+    num_labels=NUM_LABELS,
+    problem_type="multi_label_classification",  # 或 "single_label_classification"
+)
+
+# 选择设备
+device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
+model = model.to(device)
+
+# 训练参数
+training_args = TrainingArguments(
+    output_dir="./roberta-audit-v1",
+    
+    # 基础参数
+    num_train_epochs=5,            # 总轮数
+    per_device_train_batch_size=16, # 每卡 batch
+    per_device_eval_batch_size=32,
+    learning_rate=2e-5,            # 学习率（全量微调标准值）
+    weight_decay=0.01,             # 权重衰减（正则化）
+    warmup_ratio=0.1,              # 预热步数占总步数的比例
+    
+    # 评估策略
+    eval_strategy="epoch",         # 每轮评估
+    save_strategy="epoch",         # 每轮保存
+    load_best_model_at_end=True,   # 训练结束加载最优模型
+    metric_for_best_model="f1_macro",
+    
+    # 日志
+    logging_steps=50,
+    logging_dir="./roberta-audit-v1/logs",
+    
+    # 其他
+    fp16=(device == "cuda"),       # CUDA 用 FP16
+    dataloader_num_workers=4,
+    seed=42,
+)
+
+# 评估指标
+def compute_metrics(eval_pred):
+    logits, labels = eval_pred
+    preds = np.argmax(logits, axis=-1)
+    return {
+        "f1_macro": f1_score(labels, preds, average="macro"),
+        "f1_weighted": f1_score(labels, preds, average="weighted"),
+        "precision_macro": precision_score(labels, preds, average="macro"),
+        "recall_macro": recall_score(labels, preds, average="macro"),
+    }
+</code></pre>
+<h3>Step 4：启动训练</h3>
+<pre><code class="language-python">from transformers import Trainer
+
+trainer = Trainer(
+    model=model,
+    args=training_args,
+    train_dataset=train_ds,
+    eval_dataset=val_ds,
+    compute_metrics=compute_metrics,
+)
+
+# 开始训练
+trainer.train()
+
+# 评估
+results = trainer.evaluate(test_ds)
+print(f"测试集 F1: {results['f1_macro']:.4f}")
+</code></pre>
+<h3>Step 5：导出模型</h3>
+<pre><code class="language-python"># 保存最优模型
+trainer.save_model("./roberta-audit-v1-best")
+tokenizer.save_pretrained("./roberta-audit-v1-best")
+
+# 导出 ONNX（用于 FastAPI 部署）
+from transformers import AutoModelForSequenceClassification
+model = AutoModelForSequenceClassification.from_pretrained("./roberta-audit-v1-best")
+
+dummy_input = {
+    "input_ids": torch.randint(0, 21128, (1, 512)),
+    "attention_mask": torch.ones(1, 512, dtype=torch.long),
+}
+
+torch.onnx.export(
+    model,
+    (dummy_input["input_ids"], dummy_input["attention_mask"]),
+    "roberta-audit-v1.onnx",
+    input_names=["input_ids", "attention_mask"],
+    output_names=["logits"],
+    dynamic_axes={
+        "input_ids": {0: "batch", 1: "seq_len"},
+        "attention_mask": {0: "batch", 1: "seq_len"},
+    },
+    opset_version=14,
+)
+</code></pre>
+<h2>案例 2：Qwen3Guard-4B LoRA 微调（长文本审核）</h2>
+<h3>方案 A：MLX（Apple Silicon M 系列芯片）</h3>
+<pre><code class="language-bash"># 安装 MLX
+pip install mlx-lm
+
+# 准备数据（JSONL 格式）
+# 每行格式：
+# {"messages": [{"role": "system", "content": "你是审核专家..."}, {"role": "user", "content": "审核文本..."}, {"role": "assistant", "content": "{\"label\": \"violence\", ...}"}]}
+</code></pre>
+<pre><code class="language-python"># prepare_lora_data.py
+import json
+
+def convert_to_chat_format(df, output_path):
+    """将标注数据转为对话格式"""
+    system_prompt = """你是一个专业的内容审核助手。请分析给定文本，判断是否违规，并返回 JSON 格式的审核结果。
+
+违规类别：safe, porn_explicit, porn_implicit, violence, political, ad_guidance, gambling, drug, vulgarity, fraud, minor_protection, hate_speech, self_harm, privacy_leak, copyright, other_violation
+
+严重等级：P0(封禁), P1(删除), P2(限制), P3(警告), P4(安全)
+
+返回格式：{"label": "类别", "severity": "等级", "confidence": 0.95, "reason": "判定理由"}"""
+
+    with open(output_path, 'w') as f:
+        for _, row in df.iterrows():
+            message = {
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": row["text"]},
+                    {"role": "assistant", "content": json.dumps({
+                        "label": row["label"],
+                        "severity": row["severity"],
+                        "confidence": row.get("confidence", 0.9),
+                        "reason": row.get("reason", ""),
+                    }, ensure_ascii=False)},
+                ]
+            }
+            f.write(json.dumps(message, ensure_ascii=False) + '\n')
+
+convert_to_chat_format(train_df, "train.jsonl")
+convert_to_chat_format(val_df, "val.jsonl")
+</code></pre>
+<pre><code class="language-bash"># MLX LoRA 微调命令
+mlx_lm.lora \
+    --model Qwen/Qwen3Guard-Stream-4B \
+    --data ./ \
+    --train --iters 1000 \
+    --batch-size 1 \
+    --learning-rate 1e-4 \
+    --lora-layers 16 \
+    --adapter-path ./qwen3guard-lora-v1 \
+    --seed 42
+
+# 参数说明：
+# --lora-layers 16    对最后 16 层做 LoRA
+# --iters 1000        训练 1000 步（不是 epochs）
+# --batch-size 1      M4 16GB 只能跑 batch=1
+# --learning-rate 1e-4 LoRA 标准学习率
+
+# 训练完成后测试
+mlx_lm.generate \
+    --model Qwen/Qwen3Guard-Stream-4B \
+    --adapter-path ./qwen3guard-lora-v1 \
+    --prompt "请审核以下文本：这段描写充满了暴力血腥..." \
+    --max-tokens 200
+</code></pre>
+<h3>方案 B：Unsloth（Linux/CUDA 服务器）</h3>
+<pre><code class="language-python"># unsloth_finetune.py
+from unsloth import FastLanguageModel
+from trl import SFTTrainer
+from transformers import TrainingArguments
+from datasets import load_dataset
+
+# 加载模型（4bit 量化加载，节省显存）
+model, tokenizer = FastLanguageModel.from_pretrained(
+    model_name="Qwen/Qwen3Guard-Stream-4B",
+    max_seq_length=4096,          # 审核用 4K 上下文
+    load_in_4bit=True,            # Q4 量化加载
+    dtype=None,                   # 自动检测
+)
+
+# 添加 LoRA 适配器
+model = FastLanguageModel.get_peft_model(
+    model,
+    r=32,                         # LoRA rank
+    lora_alpha=64,                # 缩放因子 = 2 × r
+    lora_dropout=0.05,            # 防过拟合
+    target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
+                     "gate_proj", "up_proj", "down_proj"],
+    bias="none",
+)
+
+# 加载数据
+dataset = load_dataset("json", data_files="train.jsonl", split="train")
+
+# 训练参数
+training_args = TrainingArguments(
+    output_dir="./qwen3guard-unsloth-v1",
+    per_device_train_batch_size=2,
+    gradient_accumulation_steps=8,    # 等效 batch=16
+    warmup_steps=50,
+    max_steps=500,
+    learning_rate=2e-4,               # LoRA 学习率（比全量微调高 10 倍）
+    fp16=not torch.cuda.is_bf16_supported(),
+    bf16=torch.cuda.is_bf16_supported(),
+    logging_steps=10,
+    save_steps=100,
+    eval_steps=100,
+    optim="adamw_8bit",               # 8bit 优化器省显存
+)
+
+# 训练
+trainer = SFTTrainer(
+    model=model,
+    tokenizer=tokenizer,
+    train_dataset=dataset,
+    args=training_args,
+)
+
+trainer.train()
+
+# 保存 LoRA 权重
+model.save_pretrained("./qwen3guard-lora-v1")
+tokenizer.save_pretrained("./qwen3guard-lora-v1")
+</code></pre>
+<h2>训练监控与调优</h2>
+<h3>关键指标解读</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">健康范围</th>
+<th style="text-align:left">异常信号</th>
+<th style="text-align:left">处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Train Loss</td>
+<td style="text-align:left">持续下降</td>
+<td style="text-align:left">不下降或震荡</td>
+<td style="text-align:left">降低 LR / 检查数据</td>
+</tr>
+<tr>
+<td style="text-align:left">Val Loss</td>
+<td style="text-align:left">先降后升</td>
+<td style="text-align:left">一直升</td>
+<td style="text-align:left">过拟合，降低 epochs / 加正则</td>
+</tr>
+<tr>
+<td style="text-align:left">Train/Val Gap</td>
+<td style="text-align:left">&lt; 0.3</td>
+<td style="text-align:left">&gt; 1.0</td>
+<td style="text-align:left">严重过拟合，加 dropout</td>
+</tr>
+<tr>
+<td style="text-align:left">F1 Macro</td>
+<td style="text-align:left">&gt; 0.85（目标）</td>
+<td style="text-align:left">&lt; 0.7</td>
+<td style="text-align:left">数据问题 / 类别不均衡</td>
+</tr>
+<tr>
+<td style="text-align:left">GPU 利用率</td>
+<td style="text-align:left">&gt; 80%</td>
+<td style="text-align:left">&lt; 50%</td>
+<td style="text-align:left">增大 batch / dataloader 优化</td>
+</tr>
+</tbody>
+</table>
+<h3>常见问题排查</h3>
+<pre><code>问题 1：Loss = NaN
+原因：LR 太大或数据有 NaN/Inf
+解决：LR 降到 1/10，检查数据中是否有异常值
+
+问题 2：Val Loss 持续升高
+原因：过拟合
+解决：减少 epochs / 加 weight_decay / 加 dropout / 减小 LoRA rank
+
+问题 3：训练很慢
+原因：batch 太小 / dataloader 瓶颈 / 没开 FP16
+解决：gradient_accumulation / num_workers=4 / fp16=True
+
+问题 4：OOM（显存不足）
+原因：序列太长 / batch 太大 / 模型太大
+解决：减小 max_length / 减 batch + gradient_accumulation / 4bit 加载
+
+问题 5：某个类别 F1 很低
+原因：该类样本太少
+解决：数据增强 / Focal Loss / 类别加权
+</code></pre>
+<h2>模型评估</h2>
+<pre><code class="language-python">from sklearn.metrics import classification_report, confusion_matrix
+import numpy as np
+
+def evaluate_model(model, tokenizer, test_ds, label_names):
+    """全面评估模型表现"""
+    model.eval()
+    
+    all_preds = []
+    all_labels = []
+    
+    for batch in torch.utils.data.DataLoader(test_ds, batch_size=32):
+        with torch.no_grad():
+            outputs = model(
+                input_ids=batch["input_ids"],
+                attention_mask=batch["attention_mask"],
+            )
+        preds = torch.argmax(outputs.logits, dim=-1)
+        all_preds.extend(preds.cpu().numpy())
+        all_labels.extend(batch["label"].cpu().numpy())
+    
+    # 分类报告
+    report = classification_report(
+        all_labels, all_preds,
+        target_names=label_names,
+        digits=4,
+    )
+    print(report)
+    
+    # 混淆矩阵
+    cm = confusion_matrix(all_labels, all_preds)
+    
+    return report, cm
+</code></pre>
+<h2>从微调到部署的完整链路</h2>
+<pre><code>1. 微调训练 → 保存 LoRA 权重（~100MB）
+2. 合并权重 → LoRA + 基座模型 = 完整模型
+3. 量化压缩 → FP16 → Q4（体积减半，精度微损）
+4. 格式转换 → GGUF（Ollama 部署格式）
+5. 部署上线 → Ollama 加载 GGUF / FastAPI 封装 API
+</code></pre>
+<pre><code class="language-bash"># 合并 LoRA 权重
+python -m mlx_lm.fuse \
+    --model Qwen/Qwen3Guard-Stream-4B \
+    --adapter-path ./qwen3guard-lora-v1 \
+    --save-path ./qwen3guard-fused-v1
+
+# 转换为 GGUF
+pip install llama-cpp-python
+# 或使用 llama.cpp 的 convert 脚本
+python convert_hf_to_gguf.py ./qwen3guard-fused-v1 --outtype q4_k_m
+
+# 加载到 Ollama
+# 创建 Modelfile
+echo "FROM ./qwen3guard-fused-v1-Q4_K_M.gguf" &gt; Modelfile
+ollama create qwen3guard-audit-v1 -f Modelfile
+
+# 测试
+ollama run qwen3guard-audit-v1 "审核：这段内容包含暴力描写..."
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>RoBERTa 全量微调</strong>：短文本分类首选，110M 参数 5 万条数据即可训练</li>
+<li><strong>LoRA 微调大模型</strong>：4B/8B 模型用 LoRA，只训练 ~0.3% 参数</li>
+<li><strong>M4 用 MLX，CUDA 用 Unsloth</strong>：两个平台各有最优工具</li>
+<li><strong>Focal Loss 是标配</strong>：处理审核数据的天然不均衡</li>
+<li><strong>LoRA rank=32, alpha=64</strong>：审核场景的标准配置</li>
+<li><strong>训练后三步走</strong>：合并权重 → 量化 → GGUF → 部署</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 所有微调参数的详细解释</li>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> — RoBERTa 的模型选型和标签体系</li>
+<li><a href="#/wiki-qwen3guard-long-text">qwen3guard-long-text</a> — Qwen3Guard 的特性和 LoRA 配置</li>
+<li><a href="#/wiki-data-preprocessing">data-preprocessing</a> — 训练前的数据预处理流程</li>
+<li><a href="#/wiki-python-env-setup">python-env-setup</a> — 训练所需的环境搭建</li>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> — 量化部署的完整方案</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li> — Qwen3 微调指南</li>
+<li> — 审核系统完整方案</li>
+<li> — 模型选型方案</li>
+<li> — 微调参数详解</li>
+<li><a href="#/wiki-training-efficiency-tricks">training-efficiency-tricks</a></li>
+</ul>

@@ -1,0 +1,30 @@
+{
+  "id": "w11",
+  "kind": "week",
+  "title": "写在纸上的回执",
+  "group": "智能体实践",
+  "num": "W11",
+  "desc": "03.12 – 03.18　工具协议与可核验的动作",
+  "links": [
+    "b3-49",
+    "b3-51",
+    "wiki-function-calling-tool-use",
+    "wiki-agent-engineering-practice",
+    "b1-04"
+  ],
+  "order": 250
+}
+---
+<div class="eyebrow">工具协议与可核验的动作</div><div class="story"><p>小满在案卷里读到“已创建复核单，编号 302”。她跑到复核室，第三百零二号格子里空空如也。写信的人只是很会模仿回执的口气。</p><p>她请复核室保留一联带编号的底单。撰写申请的人可以建议要做什么，接单的人才能告诉她实际发生了什么。两张纸从此不再混放。</p></div><div class="concept"><h3><i>01</i>什么时候需要智能体？</h3><p>任务路径固定时，先用明确步骤串起校验、检索、判定与复核。只有下一次查询取决于上次观察、分支难以提前列全时，再让模型选择允许的下一步。比较多出的调用能否减少错误或人工往返。</p></div><div class="concept"><h3><i>02</i>函数调用如何拆分？</h3><p>定义工具名、输入类型、允许范围、返回状态和错误分类。模型输出的是请求草案。宿主校验文档版本、授权范围和参数，调用工具后保存真实返回。用相同请求回放时，模型描述不能代替工具日志。</p></div><div class="concept"><h3><i>03</i>ReAct 和先规划后执行的区别在哪里？</h3><p>一种方式边观察边决定下一步，另一种先列子任务与依赖，再更新计划。前者容易重复同一次查找，后者遇到资料缺失可能沿错误计划走远。记录可观察的动作与结果即可复盘，不依赖模型输出一长段自述。</p></div><div class="concept"><h3><i>04</i>如何给下一周留接口？</h3><p>把请求标识、目标修订、预期动作、实际回执与状态列在一起。区分 proposed、accepted、completed、unknown。accepted 只代表已接收，若后端需要异步处理，就继续按回执查询终态。</p></div><div class="calc" id="calc11"><div class="eyebrow">跟着算一遍</div><h4>12 个动作提议，2 个校验失败，10 个被受理，8 个已完成，2 个仍在等待</h4><p>按提议计算的已完成比例是 8/12；按已受理计算是 8/10。等待项没有最终结果，先保留观察截止时间，不把它们偷偷归进成功。</p></div><details class="qa"><summary><small>反例</small><span>助手写出了一个格式完全正确的工单号，可以把请求标成完成吗？</span></summary><p>需要查到由工具返回且与请求、对象、版本相符的终态回执。格式只能证明看起来像个编号。</p></details><div class="labbox" id="lab11"><div class="eyebrow">动手练习　/　W11</div><h4>一条从请求到回执的执行记录</h4><p>模拟一条请求从提议到完成，另造一次校验失败和一次只受理未完成。输出请求号、动作、证据和状态。</p><p><b>选做</b>　把缺失信息改成可通过一次只读查询取得。对照固定流程和动态选择，记录调用次数及失败恢复成本。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W11.py　/　标准库 · 离线</b><pre><code># 本地回执表；模型自报的编号不参与查找
+receipts = {"q1": ("007", 2, "completed"),
+            "q2": ("007", 2, "accepted")}
+def check(key, book, rev):
+    row = receipts.get(key)
+    if row is None or row[:2] != (book, rev):
+        return "unknown"
+    return row[2]
+for k, r in [("q1",2), ("q2",2), ("q3",2), ("q1",3)]:
+    print(k, r, check(k, "007", r))</code></pre><div class="result"><b>样例输出</b><pre>q1 2 completed
+q2 2 accepted
+q3 2 unknown
+q1 3 unknown</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol3-ch1"><summary><small>助手的边界</small><span>哪些步骤值得交给模型选择？</span></summary><p>只有需要解释开放文本、且后续分支取决于新信息的部分，才值得比较动态选择。权限、金额、终态和写入次数应交给能独立检查的规则。</p></details><details class="qa sideq" id="vol3-ch2"><summary><small>规划与执行</small><span>计划里第一个步骤失败，后续任务还能执行吗？</span></summary><p>给每一步列依赖和需要的产物。独立的只读工作可以继续，依赖失败结果的动作停下，向调用方明确报告哪一项待补。</p></details><details class="qa sideq" id="vol3-ch3"><summary><small>工具参数</small><span>调用方同时给出书号与章节号，为什么还要检查两者的关系？</span></summary><p>字段各自合法并不保证章节属于该作品。先用受信任的数据核对所属关系和当前修订，再允许读取或创建该对象的复核请求。</p></details><div class="heading" id="test11"><h3>周四验收</h3></div><p style="padding-bottom:13px">区分模型提议、工具受理和最终状态，模拟失败时不能宣布完成。</p><details class="qa defense"><summary><small>答辩 1</small><span>怎样减少无用的工具调用？</span></summary><p>把每个工具的适用条件、必需字段和不能做什么写清楚。缺参数先返回明确的缺失项，重复命中相同结果时触发停止条件。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>工作流做对了但最终文字写错，应该记谁的问题？</span></summary><p>独立计入动作正确率和回答忠实度。回执证明实际状态，最终文字要再依据回执校验。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-49">49 工具与环境反馈</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-51">51 界面定位</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-function-calling-tool-use">工具调用 ↗</a>　·　<a href="#/wiki-agent-engineering-practice">智能体工程 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2210.03629" rel="noopener noreferrer" target="_blank">ReAct · 观察与动作 ↗</a>　·　<a href="https://modelcontextprotocol.io/specification/2025-11-25/server/tools" rel="noopener noreferrer" target="_blank">MCP 工具规范 · 2025-11-25 版 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W11</div><h4 style="margin:.6em 0">工具回执</h4><details class="qa"><summary>拿到工单号，哪一项证据仍可能缺失？</summary><p>工单号能证明受理，却不能保证业务已完成。继续取最终状态与对应修订，未知状态不得写成成功。</p></details><p>第 12 周用原请求号演练超时重试。</p><p class="read"><a href="#/b1-04/read-04">第一季 04　五条路和一只走慢的钟 ↗</a>　<a href="#/b3-49">译馆 49　工具调用与 ReAct ↗</a></p></div>

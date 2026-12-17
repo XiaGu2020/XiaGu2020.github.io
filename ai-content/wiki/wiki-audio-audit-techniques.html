@@ -1,0 +1,448 @@
+{
+  "id": "wiki-audio-audit-techniques",
+  "kind": "wiki",
+  "title": "音频审核技术全解",
+  "group": "08 多模态审核",
+  "slug": "audio-audit-techniques",
+  "desc": "ASR/声纹/情感/AI 配音检测",
+  "tags": "音频审核 ASR Whisper SenseVoice 声纹",
+  "links": [
+    "wiki-multimodal-content-audit",
+    "wiki-multimodal-models-overview",
+    "wiki-video-audit-techniques",
+    "wiki-aigc-detection",
+    "wiki-moderation-2026-11",
+    "wiki-sensitive-word-engineering"
+  ],
+  "order": 378
+}
+---
+<h2>概述</h2>
+<p><strong>音频审核</strong> 90% 的逻辑是"先 ASR 转文字 → 走文本审核流"，剩下 10% 是声纹/情感/音乐版权/AI 配音检测等高级场景。本页面给出完整的音频审核技术栈、模型选型、性能基准与坑。</p>
+<hr/>
+<h2>详细内容</h2>
+<h3>怎样区分语音缺失与声音证据缺失</h3>
+<p>一段没有对白的素材仍可能有掌声、碰撞或音乐。复核台可给每个候选时段保留三栏：能辨认的语句、非语音声响、对应画面。时间从媒体起点计，另存音轨是否存在、是否静音、转录是否成功。这样能区分“没有台词”“音轨缺失”和“转录失败”。</p>
+<p>本地评测可冻结同一组片段与推理器，依次比较仅画面、画面加转录、再加非语音标签。对最后一轮改判的片段盲审，写下声音是在支持原判断、推翻原判断，还是引入无关提示。公开研究中的声音增益建立在特定 799 个片段上；迁移到播客、配音书和音乐视频时，三类样本分别报告。视频审核中视觉、声音与人工证据的受控比较</p>
+<h2>1. 音频审核五大场景</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>主要技术</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>语音内容违规</strong></td>
+<td>ASR + 文本审核</td>
+</tr>
+<tr>
+<td><strong>AI 配音/克隆识别</strong></td>
+<td>声纹一致性 + 频谱分析</td>
+</tr>
+<tr>
+<td><strong>特定声纹识别</strong></td>
+<td>敏感人物声纹库比对</td>
+</tr>
+<tr>
+<td><strong>音乐版权</strong></td>
+<td>音频指纹（Audio Fingerprint）</td>
+</tr>
+<tr>
+<td><strong>音效违规</strong>（爆炸/枪声）</td>
+<td>音频事件分类</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 标准音频审核流水线</h2>
+<pre><code>音频文件 → 1) 预处理（重采样 16kHz / 单声道 / 降噪）
+        → 2) VAD（语音活动检测，剔除静音）
+        → 3) 分段（按句/按 30s）
+        → 4) 并行：
+             ├─ ASR (SenseVoice) → 文本 → 文本审核
+             ├─ 声纹提取 → 查敏感人物库
+             ├─ 情感识别（异常激动可疑）
+             ├─ 音频事件分类（爆炸/枪声/淫秽声）
+             └─ AI 配音检测
+        → 5) 时间轴融合
+        → 6) 判定
+</code></pre>
+<hr/>
+<h2>3. ASR（语音转文字）模型选型</h2>
+<h3>3.1 主流模型对比</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>出品</th>
+<th>中文</th>
+<th>实时</th>
+<th>强项</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Whisper Large v3</strong></td>
+<td>OpenAI</td>
+<td>⭐⭐⭐⭐</td>
+<td>否</td>
+<td>通用基线</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>SenseVoice Small</strong></td>
+<td>阿里</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>中文 + 情感</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>FunASR / Paraformer</strong></td>
+<td>阿里</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>工业级</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Qwen3-Audio</strong></td>
+<td>阿里</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>否</td>
+<td>LLM 一体化</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>WeNet</strong></td>
+<td>出门问问</td>
+<td>⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>端到端开源</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>腾讯 ASR API</strong></td>
+<td>腾讯</td>
+<td>⭐⭐⭐⭐⭐</td>
+<td>✅</td>
+<td>云服务</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核业务推荐</strong>：</p>
+<ul>
+<li>离线视频 → SenseVoice Small（带情感）</li>
+<li>实时直播 → FunASR Paraformer-Streaming</li>
+<li>高准确率疑难 → Whisper Large v3 / Qwen3-Audio 复核</li>
+</ul>
+<h3>3.2 ASR 关键指标</h3>
+<ul>
+<li><strong>CER (Character Error Rate)</strong> — 字错率，中文核心指标，目标 &lt; 5%</li>
+<li><strong>RTF (Real-Time Factor)</strong> — 实时率，1.0 = 实时，目标 &lt; 0.3</li>
+<li><strong>延迟</strong> — 首字延迟（流式），目标 &lt; 500ms</li>
+</ul>
+<h3>3.3 ASR 输出标准格式</h3>
+<pre><code class="language-json">{
+  "text": "完整识别文本",
+  "segments": [
+    {"start": 0.0, "end": 2.3, "text": "...", "confidence": 0.95},
+    {"start": 2.3, "end": 5.1, "text": "...", "confidence": 0.92}
+  ],
+  "language": "zh",
+  "emotion": "neutral"   // SenseVoice 特有
+}
+</code></pre>
+<hr/>
+<h2>4. 声纹识别（Speaker Recognition）</h2>
+<h3>4.1 用途</h3>
+<ul>
+<li>识别敏感人物（领导人/罪犯）</li>
+<li>识别用户身份（合规验证）</li>
+<li>多人对话分离（Speaker Diarization）</li>
+</ul>
+<h3>4.2 模型</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>用途</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>3D-Speaker</strong></td>
+<td>阿里开源</td>
+<td>中文最佳</td>
+</tr>
+<tr>
+<td><strong>ECAPA-TDNN</strong></td>
+<td>学术经典</td>
+<td>speechbrain 支持</td>
+</tr>
+<tr>
+<td><strong>Pyannote</strong></td>
+<td>说话人分离</td>
+<td>HF 主流</td>
+</tr>
+<tr>
+<td><strong>CAMPPlus</strong></td>
+<td>阿里</td>
+<td>工业级</td>
+</tr>
+</tbody>
+</table>
+<h3>4.3 工作流</h3>
+<pre><code>音频 → 提取 192~512d 嵌入 → 查向量库（Milvus）
+    → 余弦 &gt; 0.7 命中
+</code></pre>
+<hr/>
+<h2>5. 情感识别（Emotion Recognition）</h2>
+<table>
+<thead>
+<tr>
+<th>用途</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>异常激动检测</td>
+<td>直播间用户激情演讲（可能涉政）</td>
+</tr>
+<tr>
+<td>哭闹辨识</td>
+<td>涉未成年内容信号</td>
+</tr>
+<tr>
+<td>配音真人/AI 区分</td>
+<td>AI 配音情感曲线偏单调</td>
+</tr>
+</tbody>
+</table>
+<p><strong>模型</strong>：SenseVoice 内置 / Wav2Vec2-Emotion / Qwen3-Audio</p>
+<hr/>
+<h2>6. 音频事件分类（AED）</h2>
+<p>识别"非语音声音"中的违规：</p>
+<ul>
+<li><strong>暴力</strong>：枪声/爆炸/打斗</li>
+<li><strong>危险</strong>：尖叫/哭喊/求救</li>
+<li><strong>违规</strong>：淫秽呻吟（NSFW 音频）</li>
+</ul>
+<p><strong>模型</strong>：</p>
+<ul>
+<li><strong>PANNs / AudioSet 模型</strong> — 527 类音频事件</li>
+<li><strong>YAMNet</strong> — Google 轻量</li>
+<li><strong>CLAP</strong> — 类似 CLIP 的音频文本对齐</li>
+<li><strong>Qwen3-Audio</strong> — 通用音频理解（最灵活）</li>
+</ul>
+<hr/>
+<h2>7. 音频指纹（音乐版权 / 已知音频比对）</h2>
+<table>
+<thead>
+<tr>
+<th>算法</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Chromaprint</strong> (AcoustID)</td>
+<td>开源，10s 音频生成 32 字节指纹</td>
+</tr>
+<tr>
+<td><strong>Shazam-style</strong></td>
+<td>频谱峰值匹配</td>
+</tr>
+<tr>
+<td><strong>Dejavu</strong></td>
+<td>Python 开源实现</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核场景</strong>：</p>
+<ul>
+<li>已知违规音频（如某段政治演讲）→ 指纹库比对</li>
+<li>音乐版权识别（避免侵权使用）</li>
+</ul>
+<hr/>
+<h2>8. AI 配音/语音克隆检测</h2>
+<h3>8.1 为什么重要</h3>
+<ul>
+<li>AI 配音 + 视频换脸 = DeepFake 完整链路</li>
+<li>名人声音克隆诈骗</li>
+<li>合成虚假新闻语音</li>
+</ul>
+<h3>8.2 检测技术</h3>
+<table>
+<thead>
+<tr>
+<th>技术</th>
+<th>原理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>频谱伪影</strong></td>
+<td>TTS 生成频谱有特定模式</td>
+</tr>
+<tr>
+<td><strong>韵律不自然</strong></td>
+<td>节奏/停顿/呼吸异常</td>
+</tr>
+<tr>
+<td><strong>共振峰异常</strong></td>
+<td>真人声带物理特性</td>
+</tr>
+<tr>
+<td><strong>专用模型</strong></td>
+<td>ASVspoof / AASIST / RawNet3</td>
+</tr>
+<tr>
+<td><strong>VLM 听判</strong></td>
+<td>Qwen3-Audio "这是真人还是 AI 合成？"</td>
+</tr>
+</tbody>
+</table>
+<h3>8.3 数据集</h3>
+<ul>
+<li><strong>ASVspoof 5</strong> — 业界标准</li>
+<li><strong>WaveFake</strong> — 多 TTS 模型生成</li>
+</ul>
+<hr/>
+<h2>9. 直播音频实时审核</h2>
+<pre><code>音频流 (RTMP/WebRTC)
+   ↓
+ffmpeg 抽 PCM (16kHz)
+   ↓
+1秒切片
+   ↓
+流式 ASR (Paraformer-Streaming)
+   ↓
+增量文本审核（敏感词 + 短文本模型）
+   ↓
+命中 → 秒级断流/警告
+</code></pre>
+<p><strong>关键点</strong>：</p>
+<ul>
+<li>VAD 跳过静音段省 30%+ 算力</li>
+<li>流式 ASR 边说边出字，500ms 内出第一字</li>
+<li>文本审核必须毫秒级（用 RoBERTa 而非 LLM）</li>
+</ul>
+<hr/>
+<h2>10. 性能与成本</h2>
+<p>实时因子 RTF 等于处理耗时除以音频时长。设一个 30 秒的片段推理耗时 3 秒，本次 RTF 为 0.10。在同一设备上同时输入多路音频，还要测排队、显存和调度开销，单路 RTF 不能直接换算成整张卡的并发路数。</p>
+<table>
+<thead>
+<tr>
+<th>要比较的任务</th>
+<th>固定条件</th>
+<th>分别报告</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>离线语音转录</td>
+<td>采样率、语种、片段时长、批大小</td>
+<td>字错率、RTF、处理一小时源音频的成本</td>
+</tr>
+<tr>
+<td>流式语音转录</td>
+<td>分块长度、并发路数、解码设置</td>
+<td>首次和最终转录延迟、P95 队列等待</td>
+</tr>
+<tr>
+<td>声纹、音频事件或合成检测</td>
+<td>参考身份或事件标签、噪声分布、阈值</td>
+<td>各类误报漏报、每秒实际可处理的音频时长</td>
+</tr>
+</tbody>
+</table>
+<p>并发路数、每秒请求数和每秒处理的音频时长各用独立字段保存。</p>
+<hr/>
+<h2>11. 工程架构示例</h2>
+<pre><code>[音频/直播流] → [Kafka 分片] → [Worker 池]
+                                     ↓
+                          ┌──────────┴──────────┐
+                          ↓                       ↓
+                  [流式 ASR Server]        [离线 ASR 队列]
+                          ↓                       ↓
+                  [实时文本审核]          [批量文本审核]
+                          ↓                       ↓
+                          └──────────┬───────────┘
+                                     ↓
+                              [判定 + 回写]
+</code></pre>
+<hr/>
+<h2>12. 常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>方言/口音 ASR 差</strong></td>
+<td>多模型投票 / 自训方言模型</td>
+</tr>
+<tr>
+<td><strong>背景音乐覆盖语音</strong></td>
+<td>用 Demucs / UVR 做人声分离</td>
+</tr>
+<tr>
+<td><strong>唱歌识别差</strong></td>
+<td>单独走音乐场景模型</td>
+</tr>
+<tr>
+<td><strong>静音段浪费算力</strong></td>
+<td>必须 VAD 前置</td>
+</tr>
+<tr>
+<td><strong>采样率不一致</strong></td>
+<td>统一重采样到 16kHz</td>
+</tr>
+<tr>
+<td><strong>多说话人混淆</strong></td>
+<td>Pyannote 做 Speaker Diarization</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>13. 数据合规</h2>
+<ul>
+<li>录音必须用户授权</li>
+<li>声纹库严格审计，不得用于其他场景</li>
+<li>直播录音保留期遵循监管要求（通常 60 天）</li>
+<li>未成年内容单独流程</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li>对有对白、只有非语音声响、音轨缺失三类素材分别回放。台词、背景声与画面可能提供不同证据。</li>
+<li>按语种、口音与噪声切片，测试转录错误是否实际改变审核处置。分块大小和最终转录延迟会影响直播场景。</li>
+<li>在同一阈值下记录误报、漏报和人工队列大小。使用声纹或推断说话人身份时，应说明数据来源、适用权限和复核途径。</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-11">11 月审核专题</a></p>
+<ul>
+<li><a href="#/wiki-multimodal-content-audit">multimodal-content-audit</a> — 多模态总架构</li>
+<li><a href="#/wiki-multimodal-models-overview">multimodal-models-overview</a> — 音频模型选型</li>
+<li><a href="#/wiki-video-audit-techniques">video-audit-techniques</a> — 视频中的音频流</li>
+<li><a href="#/wiki-aigc-detection">aigc-detection</a> — AI 配音检测</li>
+<li><a href="#/wiki-sensitive-word-engineering">sensitive-word-engineering</a> — ASR 后接的文本审核</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>参考资料：视频审核中视觉、声音与人工证据的受控比较</li>
+<li>业界 2026.4 现状</li>
+
+<li>SenseVoice / Whisper / FunASR 官方文档</li>
+</ul>

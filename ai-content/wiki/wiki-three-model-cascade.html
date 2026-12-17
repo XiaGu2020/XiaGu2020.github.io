@@ -1,0 +1,593 @@
+{
+  "id": "wiki-three-model-cascade",
+  "kind": "wiki",
+  "title": "三模型级联审核",
+  "group": "10 审核系统与运营",
+  "slug": "three-model-cascade",
+  "desc": "按字符数分流，再按置信度升级复核。",
+  "tags": "内容审核",
+  "links": [
+    "wiki-qwen3guard-long-text",
+    "wiki-audit-confidence-routing",
+    "wiki-roberta-short-text",
+    "wiki-model-distillation",
+    "wiki-model-parameters-guide",
+    "wiki-audit-metric-denominators",
+    "wiki-fastapi-audit-service",
+    "wiki-audit-data-strategy",
+    "wiki-audit-data-usage-plan",
+    "wiki-audit-four-layer-funnel",
+    "wiki-audit-data-flywheel",
+    "wiki-lora-and-peft",
+    "wiki-audit-ab-testing"
+  ],
+  "order": 400
+}
+---
+<h2>概述</h2>
+<p>v3 草案按 512 字初筛。短文候选再计入分词后的特殊标记，超过所用模型的实际服务预算就转长文。覆盖记录不完整时转人工。分流比例、时延与吞吐均为场景假设。</p>
+<blockquote>
+<p><strong>接口说明（2026-11 核对）</strong>　Stream 用专用分类头接收增量 token。Gen 可对完整输入或回答生成安全标签。下文若用 MLX 忽略分类头并生成 JSON，属于自定义实验，需与原生 Stream 分开评测。</p>
+</blockquote>
+<hr/>
+<h2>详细内容</h2>
+<h3>指标核对</h3>
+<p>首轮直接送人工与升级模型后再转人工是两条路径。复核模型处理的请求已计入首轮总量，统计终态时只加最终去向。详见 <a href="#/wiki-audit-metric-denominators">审核指标口径与人审流量核对</a>。</p>
+<h2>一、终版架构图（v3）</h2>
+<pre><code>+----------------------------------------------------------------------+
+|                     网文AI风控审核系统 v3                               |
+|                                                                       |
+|  输入文本 --&gt; 【路由层】按字数分流                                        |
+|                   |                                                   |
+|  字符和实际 token 预算都满足？ -- 是 --&gt; 短文候选                        |
+|                   |            RoBERTa-base-chinese (110M参数)         |
+|                   |            Full Fine-tune | 15万条训练数据           |
+|                   |            推理速度: &lt;10ms | QPS: 数千              |
+|                   |                     |                             |
+|                   +-- 否 --&gt; 【第一层：长文本管道】                        |
+|                                Qwen3Guard-Stream-4B (4B参数)           |
+|                                LoRA r=32 微调 | 8万条指令数据            |
+|                                分段审核(4K字/段) | 2-5秒/章             |
+|                                         |                             |
+|                          +--------------+                             |
+|                          v                                            |
+|                 【置信度路由】                                           |
+|              +------+------+                                          |
+|            &gt;=0.9  [0.5,0.9)  &lt;0.5                                       |
+|              |      |       |                                         |
+|          直接出结果  |    直接人工审核                                     |
+|           (~80%)   |     (~5%)                                        |
+|                    v                                                  |
+|           【第二层：疑难复核管道】                                         |
+|            Qwen3-8B (8B参数)                                           |
+|            LoRA r=16 微调 | 2万条误判case                               |
+|            推理: 5-10秒 | 带推理过程                                     |
+|                    |                                                  |
+|              置信度 &gt;=0.7?                                              |
+|              +----+----+                                              |
+|             是         否                                              |
+|              |          |                                             |
+|          采纳结果    人工审核                                            |
+|           (~12%)     (~3%)                                            |
+|                                                                       |
+|  +---------------------------------------------------------------+   |
+|  |              持续学习闭环                                        |   |
+|  |  人工纠正 -&gt; 回流队列 -&gt; 数据清洗 -&gt; 增量重训 -&gt; A/B验证 -&gt; 上线     |   |
+|  +---------------------------------------------------------------+   |
++----------------------------------------------------------------------+
+</code></pre>
+<p><strong>预期流量分布</strong>：</p>
+<ul>
+<li>80% 直通（高置信度，&lt;10ms 或 2-5s）</li>
+<li>15% 升级 8B 复核（5-10s）</li>
+<li>方案估算首轮直接送人工占 5%。最终人工量还包括 8B 复核后转人工的请求，计算例见 <a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a>。</li>
+</ul>
+<hr/>
+<h2>二、三大模型选型详解</h2>
+<h3>2.1 模型一：RoBERTa-base-chinese（短文本快筛）</h3>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>来源</strong></td>
+<td>HuggingFace: <code>hfl/chinese-roberta-wwm-ext</code></td>
+</tr>
+<tr>
+<td><strong>参数量</strong></td>
+<td>110M（1.1亿），非常小</td>
+</tr>
+<tr>
+<td><strong>上下文窗口</strong></td>
+<td>512 tokens</td>
+</tr>
+<tr>
+<td><strong>任务类型</strong></td>
+<td>文本分类（贴标签，不是生成对话）</td>
+</tr>
+<tr>
+<td><strong>推理速度</strong></td>
+<td>&lt;10ms/条，批量 ~1ms/条</td>
+</tr>
+<tr>
+<td><strong>微调方式</strong></td>
+<td>Full Fine-tune（全参数微调，110M 完全可行）</td>
+</tr>
+<tr>
+<td><strong>训练数据</strong></td>
+<td>15 万条短文本（标题/评论/简介）</td>
+</tr>
+<tr>
+<td><strong>为什么选它</strong></td>
+<td>中文预训练充分（全词掩码 WWM）；分类任务工业验证最多；小巧极快</td>
+</tr>
+</tbody>
+</table>
+<p><strong>备选模型</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>特点</th>
+<th>是否推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ERNIE 3.0-base-zh</td>
+<td>百度，语义理解稍强</td>
+<td>备选</td>
+</tr>
+<tr>
+<td>MacBERT-base-chinese</td>
+<td>对抗样本鲁棒性好</td>
+<td>备选</td>
+</tr>
+<tr>
+<td>DeBERTa-v3-base</td>
+<td>微软，解纠缠注意力</td>
+<td>暂不推荐（中文支持弱）</td>
+</tr>
+</tbody>
+</table>
+<h3>2.2 模型二：Qwen3Guard-Stream-4B（长文本深度审核）</h3>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>来源</strong></td>
+<td>ModelScope/HuggingFace: <code>Qwen/Qwen3Guard-Stream-4B</code></td>
+</tr>
+<tr>
+<td><strong>参数量</strong></td>
+<td>4B（40亿）</td>
+</tr>
+<tr>
+<td><strong>上下文窗口</strong></td>
+<td>32K tokens（覆盖单章小说）</td>
+</tr>
+<tr>
+<td><strong>任务类型</strong></td>
+<td>审核专用模型，支持流式检测</td>
+</tr>
+<tr>
+<td><strong>推理速度</strong></td>
+<td>2-5 秒/章（4000 字）</td>
+</tr>
+<tr>
+<td><strong>微调方式</strong></td>
+<td>LoRA r=32, alpha=64, target=q/k/v/o + gate/up/down（数据充足全加）</td>
+</tr>
+<tr>
+<td><strong>训练数据</strong></td>
+<td>8 万条指令数据</td>
+</tr>
+<tr>
+<td><strong>核心优势</strong></td>
+<td><strong>119 万条安全标注预训练</strong>——天然懂审核，只需学网文规矩</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Qwen3Guard 家族</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>参数量</th>
+<th>特点</th>
+<th>推荐用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3Guard-Gen-0.6B</td>
+<td>0.6B</td>
+<td>极小极快</td>
+<td>轻量边缘部署</td>
+</tr>
+<tr>
+<td><strong>Qwen3Guard-Stream-4B</strong></td>
+<td>4B</td>
+<td>流式检测+审核专用</td>
+<td><strong>长文本审核首选</strong></td>
+</tr>
+<tr>
+<td>Qwen3Guard-Gen-8B</td>
+<td>8B</td>
+<td>最高精度</td>
+<td>量化后备选</td>
+</tr>
+</tbody>
+</table>
+<h3>2.3 模型三：Qwen3-8B（疑难 case 复核）</h3>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>来源</strong></td>
+<td>Ollama: <code>qwen3:8b</code>（本地已安装）</td>
+</tr>
+<tr>
+<td><strong>参数量</strong></td>
+<td>8B（80亿）</td>
+</tr>
+<tr>
+<td><strong>上下文窗口</strong></td>
+<td>32K tokens</td>
+</tr>
+<tr>
+<td><strong>推理速度</strong></td>
+<td>5-10 秒/条</td>
+</tr>
+<tr>
+<td><strong>微调方式</strong></td>
+<td>LoRA r=16, alpha=32, target=q/v/o（数据少，只加核心层）</td>
+</tr>
+<tr>
+<td><strong>训练数据</strong></td>
+<td>2 万条误判 case（一审/复核纠正的数据）</td>
+</tr>
+<tr>
+<td><strong>为什么用它</strong></td>
+<td>8B 能力足以做二次复核；微调后专门学"容易判错的 case"</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>三、长短文本审核难度差异（设计依据）</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>短文本（&lt;=512 字）</th>
+<th>长文本（&gt;512 字）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>典型内容</strong></td>
+<td>书名、简介、评论、弹幕</td>
+<td>章节正文（3000-8000 字/章）</td>
+</tr>
+<tr>
+<td><strong>审核难点</strong></td>
+<td>黑话/谐音/表情暗语密度高；上下文极少</td>
+<td>违规可能藏在段落中间；需跨段关联</td>
+</tr>
+<tr>
+<td><strong>典型违规</strong></td>
+<td>"加V"、"私聊"、拼音缩写、表情暗语</td>
+<td>色情暗示、暴力血腥、历史小说涉政</td>
+</tr>
+<tr>
+<td><strong>速度要求</strong></td>
+<td>毫秒级（量大，日均百万+）</td>
+<td>秒级可接受（章节更新量少）</td>
+</tr>
+<tr>
+<td><strong>准确率策略</strong></td>
+<td>宁可多拦不可漏（高召回优先）</td>
+<td>精准定位违规段落（高精确优先）</td>
+</tr>
+<tr>
+<td><strong>对应模型</strong></td>
+<td>RoBERTa（&lt;10ms）</td>
+<td>Qwen3Guard-4B（2-5s）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>业务分流与模型输入长度</strong></p>
+<p>字符数只作第一道筛选。<a href="#/wiki-roberta-short-text">roberta-short-text</a> 例子预留 128 token，<a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> 的另一配置使用 512 token。两者均须把特殊 token 算进预算，禁止用截断后的前缀判整篇。</p>
+<hr/>
+<h2>四、LoRA 微调配置对比</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>RoBERTa (110M)</th>
+<th>Qwen3Guard-4B</th>
+<th>Qwen3-8B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>微调方式</strong></td>
+<td>Full Fine-tune</td>
+<td>LoRA</td>
+<td>LoRA</td>
+</tr>
+<tr>
+<td><strong>rank</strong></td>
+<td>N/A</td>
+<td><strong>32</strong>（数据充足）</td>
+<td><strong>16</strong>（数据较少）</td>
+</tr>
+<tr>
+<td><strong>alpha</strong></td>
+<td>N/A</td>
+<td>64</td>
+<td>32</td>
+</tr>
+<tr>
+<td><strong>target_modules</strong></td>
+<td>全部参数</td>
+<td>q/k/v/o + gate/up/down</td>
+<td>q/v/o</td>
+</tr>
+<tr>
+<td><strong>学习率</strong></td>
+<td>3e-5</td>
+<td>5e-5</td>
+<td>3e-5</td>
+</tr>
+<tr>
+<td><strong>训练数据量</strong></td>
+<td>15 万条</td>
+<td>8 万条</td>
+<td>2 万条</td>
+</tr>
+<tr>
+<td><strong>epochs</strong></td>
+<td>3-5</td>
+<td>3</td>
+<td>1-2</td>
+</tr>
+<tr>
+<td><strong>显存需求</strong></td>
+<td>~2GB</td>
+<td>~6-8GB</td>
+<td>~8-12GB</td>
+</tr>
+<tr>
+<td><strong>训练时间（M4）</strong></td>
+<td>~2h</td>
+<td>~4-6h</td>
+<td>~6-8h</td>
+</tr>
+</tbody>
+</table>
+<p><strong>选择逻辑</strong>：数据越多 -&gt; rank 可以越大。4B 有 8 万条数据用 r=32，8B 只有 2 万条用 r=16。</p>
+<hr/>
+<h2>五、v1 到 v3 的演进历程</h2>
+<h3>v1（数据少，&lt;5000 条）</h3>
+<pre><code>所有文本 -&gt; Qwen3-8B (纯 Prompt，不微调)
+  问题：15-32 秒/条，日处理 ~2700 条，100% 人工
+</code></pre>
+<h3>v2（数据中等，~5 万条）</h3>
+<pre><code>短文本 -&gt; RoBERTa (Full Fine-tune)
+长文本 -&gt; Qwen3Guard-4B (LoRA r=16)
+疑难   -&gt; Qwen3-8B (纯 Prompt)
+</code></pre>
+<h3>v3（数据充足，30 万+ 条）</h3>
+<pre><code>短文本 -&gt; RoBERTa (Full Fine-tune，数据 15 万)
+长文本 -&gt; Qwen3Guard-4B (LoRA r=32，数据 8 万)
+疑难   -&gt; Qwen3-8B (LoRA r=16 微调，数据 2 万误判)
+持续学习闭环：人工纠正 -&gt; 回流 -&gt; 增量训练 -&gt; A/B -&gt; 上线
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">v1</th>
+<th style="text-align:left">v2</th>
+<th style="text-align:left">v3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">RoBERTa</td>
+<td style="text-align:left">无</td>
+<td style="text-align:left">Full Fine-tune</td>
+<td style="text-align:left">Full Fine-tune（不变）</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3Guard-4B</td>
+<td style="text-align:left">无</td>
+<td style="text-align:left">LoRA r=16</td>
+<td style="text-align:left"><strong>LoRA r=32</strong>（数据充足升级）</td>
+</tr>
+<tr>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left">纯 Prompt</td>
+<td style="text-align:left">纯 Prompt</td>
+<td style="text-align:left"><strong>LoRA r=16 微调</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">数据利用</td>
+<td style="text-align:left">精挑细选几千条</td>
+<td style="text-align:left">短长分离用</td>
+<td style="text-align:left">全量利用 + 误判回流</td>
+</tr>
+<tr>
+<td style="text-align:left">误判处理</td>
+<td style="text-align:left">靠 Prompt 修补</td>
+<td style="text-align:left">手动收集</td>
+<td style="text-align:left"><strong>自动回流持续迭代</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">方案预计人工审核量</td>
+<td style="text-align:left">100%</td>
+<td style="text-align:left">~20%</td>
+<td style="text-align:left"><strong>~5%</strong></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>六、预期效果量化</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">v1（纯 Qwen3-8B）</th>
+<th style="text-align:left">v3（三模型级联）</th>
+<th style="text-align:left">提升</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">短文本延迟</td>
+<td style="text-align:left">15-32 秒</td>
+<td style="text-align:left"><strong>&lt;10ms</strong></td>
+<td style="text-align:left"><strong>1500x+</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">长文本延迟</td>
+<td style="text-align:left">32-120 秒</td>
+<td style="text-align:left"><strong>2-5 秒/章</strong></td>
+<td style="text-align:left"><strong>10-60x</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">方案预计人工审核量</td>
+<td style="text-align:left">100%</td>
+<td style="text-align:left"><strong>~5%</strong></td>
+<td style="text-align:left"><strong>-95%</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">日处理能力</td>
+<td style="text-align:left">依原方案估算</td>
+<td style="text-align:left">按各层实际分流和并发分别压测</td>
+<td style="text-align:left">不跨口径相除</td>
+</tr>
+<tr>
+<td style="text-align:left">审核准确率</td>
+<td style="text-align:left">~60-70%</td>
+<td style="text-align:left"><strong>&gt;90%</strong>（微调后）</td>
+<td style="text-align:left"><strong>+20-30%</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">GPU 成本</td>
+<td style="text-align:left">1 台全跑 8B</td>
+<td style="text-align:left">分层分治</td>
+<td style="text-align:left"><strong>降低 80%</strong></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>七、数据分配策略</h2>
+<table>
+<thead>
+<tr>
+<th>数据类型</th>
+<th>来源</th>
+<th>数量</th>
+<th>分配给</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>短文本（标题/评论/简介）</td>
+<td>审核数据库导出</td>
+<td>15 万条</td>
+<td>RoBERTa</td>
+</tr>
+<tr>
+<td>长文本（章节正文）</td>
+<td>审核数据库导出</td>
+<td>8 万条</td>
+<td>Qwen3Guard-4B</td>
+</tr>
+<tr>
+<td>误判/纠正 case</td>
+<td>一审+终审纠正记录</td>
+<td>2 万条</td>
+<td>Qwen3-8B</td>
+</tr>
+<tr>
+<td>银标数据（LLM 打标）</td>
+<td>Qwen3-8B 批量打标</td>
+<td>5 万+</td>
+<td>RoBERTa 蒸馏增强</td>
+</tr>
+</tbody>
+</table>
+<p>详见 <a href="#/wiki-audit-data-strategy">audit-data-strategy</a> 和 <a href="#/wiki-audit-data-usage-plan">audit-data-usage-plan</a>。</p>
+<hr/>
+<h2>八、降级与容错</h2>
+<table>
+<thead>
+<tr>
+<th>故障场景</th>
+<th>降级策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RoBERTa 不可用</td>
+<td>短文本全部转发到 Qwen3Guard-4B（慢但能用）</td>
+</tr>
+<tr>
+<td>Qwen3Guard-4B 不可用</td>
+<td>长文本走 Qwen3-8B（更慢但能兜底）</td>
+</tr>
+<tr>
+<td>Qwen3-8B 不可用</td>
+<td>跳过复核层，中置信度直接人工审核（人工量增加）</td>
+</tr>
+<tr>
+<td>所有 AI 不可用</td>
+<td>仅关键词+规则引擎，未命中内容全人审</td>
+</tr>
+<tr>
+<td>S1 级漏放</td>
+<td>立即回滚到上一灰度阶段</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>长短分治是性能飞跃的核心</strong>——80% 的性能提升来自用 RoBERTa 替代 LLM 处理短文本</li>
+<li><strong>置信度路由是成本控制的关键</strong>——只有 15% 的疑难 case 需要消耗昂贵的 8B 推理资源</li>
+<li><strong>三层都必须微调</strong>——数据充足时没有理由不微调，微调后的 8B 比纯 Prompt 准得多</li>
+<li><strong>Qwen3Guard 的安全预训练是差异化优势</strong>——119 万条安全数据比通用 Qwen3 起点高</li>
+<li><strong>数据越多 -&gt; rank 越大</strong>——4B 用 r=32，8B 用 r=16，匹配数据量</li>
+<li><strong>持续学习闭环是长期护城河</strong>——人工纠正自动回流为训练数据</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> -- 更宏观的四层漏斗视角（级联是 AI 层的细化）</li>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> -- RoBERTa 短文本分类器详解</li>
+<li><a href="#/wiki-qwen3guard-long-text">qwen3guard-long-text</a> -- Qwen3Guard-4B 长文本审核详解</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> -- 置信度路由与阈值策略</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> -- 持续学习闭环</li>
+<li><a href="#/wiki-lora-and-peft">lora-and-peft</a> -- LoRA/QLoRA 参数高效微调原理</li>
+</ul>
+<h2>来源</h2>
+
+<ul>
+<li><a href="#/wiki-audit-ab-testing">audit-ab-testing</a></li>
+</ul>

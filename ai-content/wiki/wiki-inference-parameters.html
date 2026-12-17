@@ -1,0 +1,252 @@
+{
+  "id": "wiki-inference-parameters",
+  "kind": "wiki",
+  "title": "推理参数",
+  "group": "03 模型原理",
+  "slug": "inference-parameters",
+  "desc": "Temperature/Top-p/Top-k 的原理与场景选择",
+  "tags": "推理 temperature top_p top_k 采样 生成",
+  "links": [
+    "wiki-reasoning-optimization",
+    "wiki-model-distillation",
+    "wiki-llm-fundamentals",
+    "wiki-precision-and-quantization",
+    "wiki-audit-confidence-routing"
+  ],
+  "order": 301
+}
+---
+<h2>概述</h2>
+<p>推理参数控制模型"怎么说话"——是确定性地给出唯一答案，还是带有创造性地随机输出。审核场景需要确定性极高的输出，所以参数设置与聊天/写作场景截然不同。</p>
+<h2>Temperature（温度）</h2>
+<p><strong>本质</strong>：控制输出概率分布的"尖锐程度"。</p>
+<pre><code>原始概率：  安全=0.6  违规=0.3  争议=0.1
+
+Temperature=0.1（低温/冷静）：
+  → 安全=0.997  违规=0.003  争议=0.000
+  → 几乎一定选"安全"——确定性极高
+  
+Temperature=1.0（标准）：
+  → 安全=0.6  违规=0.3  争议=0.1
+  → 按原始概率随机选
+
+Temperature=2.0（高温/发烧）：
+  → 安全=0.42  违规=0.35  争议=0.23
+  → 三个选项都有可能——创造性高但不可控
+</code></pre>
+<p><strong>数学原理</strong>：</p>
+<pre><code>Softmax(x_i / T)
+
+T 小 → 除以小数 → 值被放大 → 概率差异更极端 → 输出更确定
+T 大 → 除以大数 → 值被缩小 → 概率差异更平缓 → 输出更随机
+</code></pre>
+<h3>不同场景的温度选择</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">Temperature</th>
+<th style="text-align:left">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>内容审核</strong></td>
+<td style="text-align:left">0.1</td>
+<td style="text-align:left">需要确定性判断</td>
+</tr>
+<tr>
+<td style="text-align:left">代码生成</td>
+<td style="text-align:left">0.2</td>
+<td style="text-align:left">需要正确性</td>
+</tr>
+<tr>
+<td style="text-align:left">翻译</td>
+<td style="text-align:left">0.3</td>
+<td style="text-align:left">需要准确性</td>
+</tr>
+<tr>
+<td style="text-align:left">聊天对话</td>
+<td style="text-align:left">0.7-0.9</td>
+<td style="text-align:left">需要自然感</td>
+</tr>
+<tr>
+<td style="text-align:left">创意写作</td>
+<td style="text-align:left">1.0-1.5</td>
+<td style="text-align:left">需要发散性</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么审核用 0.1 不用 0.0</strong>：temperature=0 时某些框架有数值稳定性问题，0.1 效果几乎等同于 0 但更稳定。</p>
+<h2>Top-p（核采样 / Nucleus Sampling）</h2>
+<p><strong>原理</strong>：只从累积概率达到 top_p 的候选词中选择。</p>
+<pre><code>候选词按概率排序：
+  "违规" = 0.50
+  "安全" = 0.30
+  "争议" = 0.12
+  "待定" = 0.05
+  "其他" = 0.03
+
+Top-p=0.9 → 累积到 ≥0.9 为止：0.50+0.30+0.12=0.92 &gt; 0.9
+  → 只从前三个词选，"待定"和"其他"被排除
+</code></pre>
+<p><strong>作用</strong>：排除概率极低的"离谱答案"，同时保留合理范围内的多样性。</p>
+<h2>Top-k（前 k 个候选）</h2>
+<pre><code>Top-k=3 → 不管概率多少，只从概率最高的 3 个词中选
+
+比 Top-p 更粗暴但更简单
+</code></pre>
+<h2>三者的关系与组合</h2>
+<pre><code>Temperature 控制"多随机"
+Top-p / Top-k 控制"候选池多大"
+
+组合效果：
+  温度低 + Top-p 高 = 确定性高，基本只选最优
+  温度高 + Top-p 低 = 随机性高但限制了候选范围
+</code></pre>
+<h3>审核场景最优组合</h3>
+<pre><code>temperature = 0.1    ← 确定性极高
+top_p = 0.85         ← 排除离谱答案
+top_k = 不设         ← 让 top_p 来控制
+max_tokens = 50-500  ← 审核结果不需要长篇大论
+</code></pre>
+<h2>其他推理参数</h2>
+<h3>max_tokens（最大生成长度）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">设置</th>
+<th style="text-align:left">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">短文本分类</td>
+<td style="text-align:left">50</td>
+<td style="text-align:left">只输出"安全/违规/类型"</td>
+</tr>
+<tr>
+<td style="text-align:left">长文本审核报告</td>
+<td style="text-align:left">500</td>
+<td style="text-align:left">需要违规位置、类型、说明</td>
+</tr>
+<tr>
+<td style="text-align:left">代码生成</td>
+<td style="text-align:left">2000-4000</td>
+<td style="text-align:left">需要完整代码段</td>
+</tr>
+</tbody>
+</table>
+<h3>/no_think（Qwen3 专属）</h3>
+<p>关闭 Qwen3 的思考过程，省约 50% 推理时间。审核场景不需要思考过程，直接出结果。</p>
+<h3>num_ctx（上下文长度）</h3>
+<p>Ollama 中设置模型的最大上下文窗口。设太大浪费内存，设太小截断输入。</p>
+<pre><code>审核推荐：
+  短文本模型：num_ctx = 512
+  长文本模型：num_ctx = 8192
+</code></pre>
+<h2>解码策略详解（Greedy / Beam Search / Sampling）</h2>
+<p>除了 Temperature/Top-p/Top-k 之外，模型的解码策略也决定了输出质量：</p>
+<pre><code>┌──────────────────────────────────────────────────┐
+│              解码策略选择树                        │
+│                                                  │
+│  LM Head 输出 Logits                             │
+│       │                                          │
+│       ▼                                          │
+│  ┌──────────────┐                                │
+│  │ Softmax(T)    │ ← Temperature 在此生效         │
+│  └──────┬───────┘                                │
+│         │ 概率分布 P(w|context)                    │
+│         │                                        │
+│    ┌────┴─────────────┬─────────────┐            │
+│    ▼                  ▼             ▼            │
+│  Greedy           Beam Search   Sampling          │
+│  (贪心)            (束搜索)       (采样)           │
+│  选概率最高的      保留top-b条路径  按概率抽样       │
+│  快但单一          稳但慢          多样但不稳       │
+│                                   ↓              │
+│                              Top-p / Top-k       │
+│                              (候选池裁剪)         │
+└──────────────────────────────────────────────────┘
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">速度</th>
+<th style="text-align:left">多样性</th>
+<th style="text-align:left">质量</th>
+<th style="text-align:left">审核推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Greedy</strong></td>
+<td style="text-align:left">每步选概率最高的 token</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">❌ 完全确定</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">✅ 分类任务</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Beam Search</strong></td>
+<td style="text-align:left">保留 top-b 条完整路径</td>
+<td style="text-align:left">⭐⭐</td>
+<td style="text-align:left">⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">⚠️ 翻译/摘要</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Nucleus (Top-p)</strong></td>
+<td style="text-align:left">从累积概率前 p% 中采样</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">✅ 修改建议</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Top-k</strong></td>
+<td style="text-align:left">只从前 k 个候选中采样</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">⚠️ 不如 Top-p</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核场景最佳实践</strong>：</p>
+<ul>
+<li>分类判断（安全/违规）→ Greedy（<code>do_sample=False</code>）</li>
+<li>修改建议生成 → Nucleus Sampling（<code>temperature=0.1, top_p=0.85</code>）</li>
+<li>BoN 采样选优 → 多次 Sampling + RM 打分（见 <a href="#/wiki-reasoning-optimization">reasoning-optimization</a>）</li>
+</ul>
+<hr/>
+<h2>蒸馏中的温度</h2>
+<p><a href="#/wiki-model-distillation">model-distillation</a> 中也用到温度概念，但含义不同：</p>
+<pre><code>推理温度（控制输出随机性）：T=0.1，让输出确定
+蒸馏温度（控制知识传递）：T=4.0，让概率分布变"软"
+
+蒸馏时高温的作用：
+  T=1：老师输出 [0.97, 0.02, 0.01] → 学生只学到"这是安全"
+  T=4：老师输出 [0.60, 0.25, 0.15] → 学生还学到"有点像广告"
+                                       ← 这就是"暗知识"
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>审核场景 temperature=0.1</strong>——确定性优先，不要创造性</li>
+<li><strong>Top-p 排除离谱，不是限制正确答案</strong></li>
+<li><strong>推理温度和蒸馏温度是两个概念</strong>——前者越低越好，后者越高越好</li>
+<li><strong>参数不是越多越好，而是要匹配场景</strong></li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> — 大模型基础概念</li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> — 精度与量化</li>
+<li><a href="#/wiki-model-distillation">model-distillation</a> — 蒸馏中的温度</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> — 置信度路由（模型输出的另一面）</li>
+</ul>
+<h2>来源</h2>
+
+<p>（综合分析回写）</p>

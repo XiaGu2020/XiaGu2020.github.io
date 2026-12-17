@@ -1,0 +1,28 @@
+{
+  "id": "w12",
+  "kind": "week",
+  "title": "值班室里多出的一张工单",
+  "group": "智能体实践",
+  "num": "W12",
+  "desc": "03.19 – 03.25　幂等、超时与状态恢复",
+  "links": [
+    "b3-49",
+    "b3-53",
+    "wiki-audit-agent-framework",
+    "wiki-audit-human-review",
+    "b1-03"
+  ],
+  "order": 251
+}
+---
+<div class="eyebrow">幂等、超时与状态恢复</div><div class="story"><p>复核室盖完章，回信却被雨水泡烂了。送信人以为没人接单，回去重送。傍晚，案头多了两份一模一样的工作。</p><p>小满试过只认书号，结果第二次修订被误当成了重送。她给“一次要完成的事”取了名字。重送沿用原名，新修订另起一名。</p></div><div class="concept"><h3><i>01</i>重试之前先判断什么？</h3><p>把失败拆成确定未执行、明确拒绝与结果未知。字段不合法时原样重发没有意义；超时可能发生在对方成功以后。先按请求键查询，确实需要重发时仍使用同一业务意图的键。</p></div><div class="concept"><h3><i>02</i>幂等键包含什么？</h3><p>本课用租户、作品、章节、修订、策略版本和动作区分意图。实现时也可用调用方生成的稳定请求号，并绑定原始参数摘要。相同键、不同参数是冲突，需要显式处理。</p></div><div class="concept"><h3><i>03</i>两个执行者同时到达怎么办？</h3><p>在实际系统中，“先查再插”存在竞态。用存储层唯一约束或原子条件写入认领意图。外部操作成功而本地未落库时，需要下游支持幂等或按回执对账。内存字典只够演示串行语义。</p></div><div class="concept"><h3><i>04</i>循环何时停止？</h3><p>同时设置步数、总耗时、重复动作和累计代价的上限。读取同一证据、给出同一下一步且没有新信息时结束。只靠重试次数无法约束单次长等待，必要时挂起或转人工。</p></div><div class="calc" id="calc12"><div class="eyebrow">跟着算一遍</div><h4>第一次用键 K 建单成功但响应丢失。第二次查询 K 找回单 31。新修订用 K2 建单 32</h4><p>三次接触系统，只出现两份业务单据。若每次发送都换新键会多建，若只按作品号去重又会少建。检查最终状态比检查 HTTP 返回次数更可靠。</p></div><details class="qa"><summary><small>反例</small><span>把失败也写成“完成”，就能保证永远不会重复吗？</span></summary><p>这会把真正没有执行的请求永久吞掉。至少区分进行中、可重试失败、完成和待对账，并记录恢复路径。</p></details><div class="labbox" id="lab12"><div class="eyebrow">动手练习　/　W12</div><h4>可重复回放的复核工单</h4><p>回放首次提交、响应丢失、原样重投和新修订。列出每一步工单数量及状态。</p><p><b>选做</b>　补入同时到达和进程重启两例。纸上标出必须由持久存储或下游保障的边界，不能用单进程演示替代并发测试。</p></div><details class="lab"><summary><small>PYTHON</small><span>核对算例与输出</span></summary><div class="codeblock"><b>W12.py　/　标准库 · 离线</b><pre><code># 串行演示，字典不提供跨进程保障
+tickets = {}
+def submit(revision):
+    key = ("东馆", "007", "17", revision, "R2", "复核")
+    if key not in tickets:
+        tickets[key] = 31 + len(tickets)
+    return tickets[key]
+for revision in [2, 2, 3]:
+    print("单号", submit(revision), "工单数", len(tickets))</code></pre><div class="result"><b>样例输出</b><pre>单号 31 工单数 1
+单号 31 工单数 1
+单号 32 工单数 2</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol3-ch4"><summary><small>终止条件</small><span>如果观察结果不变，换种说法再查一次应算新进展吗？</span></summary><p>把动作、规范化参数与证据版本组成可比较的记录。重复读取同一状态不能抵销预算，连续无增量时停止并给出缺少的事实。</p></details><details class="qa sideq" id="vol3-ch5"><summary><small>失败分类</small><span>为什么把所有错误改成“再试一次”会拖累服务？</span></summary><p>格式不符需要修正输入，明确拒绝需要更换授权条件，短时故障才考虑有限重试。并发请求统一重试还可能在故障后叠加负载，需共享总预算。</p></details><div class="heading" id="test12"><h3>周四验收</h3></div><p style="padding-bottom:13px">同一请求重投只生效一次，新修订仍能创建新单；未知结果先核对。</p><details class="qa defense"><summary><small>答辩 1</small><span>保留幂等记录多久？</span></summary><p>依据重试、延迟和补发窗口决定，另看业务可接受的重复代价。超出保存期的历史补发需要单独对账。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>查不到回执就一定没有执行吗？</span></summary><p>可能刚写入尚不可见，也可能查错分区。事先约定查询一致性与超时行为，结果仍未知时保留待核状态。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-49">49 工具与环境反馈</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-53">53 仓库级修复</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-audit-agent-framework">审核助手架构 ↗</a>　·　<a href="#/wiki-audit-human-review">人工复核 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/" rel="noopener noreferrer" target="_blank">AWS · 幂等接口与重试 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W12</div><h4 style="margin:.6em 0">幂等回放记录</h4><details class="qa"><summary>修订 2 被重投两次，随后出现修订 3，正确工单数是多少？</summary><p>同一操作的修订 2 只记一单，修订 3 在另行获准后另建一单。最终是两单，重试次数另计。</p></details><p>第 14 周加入回执丢失和审批过期。</p><p class="read"><a href="#/b1-03/read-03">第一季 03　没有盖章的那一页 ↗</a>　<a href="#/b3-53">译馆 53　代码生成与仓库级修复 ↗</a></p></div>

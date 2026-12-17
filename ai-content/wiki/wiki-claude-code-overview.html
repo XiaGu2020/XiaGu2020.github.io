@@ -1,0 +1,464 @@
+{
+  "id": "wiki-claude-code-overview",
+  "kind": "wiki",
+  "title": "Claude Code 项目总览",
+  "group": "B Claude Code 工程案例",
+  "slug": "claude-code-overview",
+  "desc": "51 万行 TypeScript 源码架构",
+  "tags": "Claude-Code Anthropic Agent 源码分析",
+  "links": [
+    "wiki-asyncgenerator-pipeline",
+    "wiki-claude-code-best-practices",
+    "wiki-claude-code-extension-system",
+    "wiki-context-compression",
+    "wiki-deferred-decision",
+    "wiki-eval-driven-development",
+    "wiki-fault-taxonomy",
+    "wiki-layered-distrust",
+    "wiki-memory-system-design",
+    "wiki-multi-agent-coordination",
+    "wiki-permission-system",
+    "wiki-abort-controller-topology",
+    "wiki-everything-claude-code"
+  ],
+  "order": 430
+}
+---
+<h2>概述</h2>
+<p>Claude Code 是 Anthropic 官方的 CLI AI 编程助手，基于 TypeScript 构建，运行在 Bun 运行时上。2026 年 3 月 31 日因构建配置失误（Source Map 文件打包发布），~1906 个 TypeScript 文件、51 万行代码完整泄露，成为学习生产级 AI Agent 架构的绝佳教材。</p>
+<p>对于 Java Spring Boot 背景的开发者而言，Claude Code 值得深入研究的原因在于：它是目前<strong>公开可见的最复杂的生产级 AI Agent 系统</strong>——不是论文中的 Toy 示例，而是经过真实用户流量检验的工业级代码。其架构决策（流式处理、多 Agent 协调、容错降级、缓存优化）对任何 AI 工程项目（包括 AI 内容审核系统）都有直接的参考价值。</p>
+<h2>核心技术栈</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">技术</th>
+<th style="text-align:left">用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Bun</strong></td>
+<td style="text-align:left">运行时（非 Node.js），利用死代码消除和更快启动</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>React + Ink</strong></td>
+<td style="text-align:left">终端 UI，基于组件的 TUI</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Zod v4</strong></td>
+<td style="text-align:left">数据验证（1139 处使用）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MCP SDK</strong></td>
+<td style="text-align:left">Model Context Protocol 集成</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>OpenTelemetry</strong></td>
+<td style="text-align:left">分布式追踪和指标</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>GrowthBook</strong></td>
+<td style="text-align:left">Feature Flag 管理</td>
+</tr>
+</tbody>
+</table>
+<h3>技术选型分析</h3>
+<p><strong>为什么选 Bun 而非 Node.js？</strong> Claude Code 面临的核心挑战是 CLI 的冷启动体验——用户输入命令后期望即时响应。Bun 的原生 TypeScript 执行（跳过 tsc 编译）和内置打包器带来的死代码消除，使得启动时间显著优于 Node.js。此外，Bun 的内置 SQLite 绑定为本地持久化提供了零依赖方案。这对 Java 开发者来说，类似于选择 GraalVM Native Image 替代传统 JVM 来优化 CLI 工具启动速度的思路。</p>
+<p><strong>为什么用 React + Ink 做终端 UI？</strong> 传统 CLI 工具用 <code>readline</code> 或 <code>inquirer</code> 逐行输出。但 Claude Code 的 UI 需求远超此——实时流式输出、多 Agent 并行状态面板、权限弹窗、进度追踪。React 的声明式渲染模型 + Ink 的终端适配层，让开发者能像写 Web 组件一样构建复杂 TUI。类比 Spring Boot：这相当于用 Thymeleaf 模板引擎替代手动拼接 HTTP 响应字符串。</p>
+<p><strong>Zod v4 的 1139 处使用意味着什么？</strong> Claude Code 对外部数据采取"零信任"态度——所有 API 响应、LLM 输出、用户输入、配置文件、MCP 工具返回值都必须经过 Zod Schema 验证后才能进入内部逻辑。这是防御性编程的极致体现，类似于在 Spring Boot 中对每个 <code>@RequestBody</code> 都加 <code>@Valid</code> 注解，但覆盖范围扩展到了系统的所有边界。</p>
+<h2>七层架构</h2>
+<ol>
+<li><strong>进程入口与运行模式</strong> — 交互式终端 / MCP 服务器 / 守护进程 / 远程桥接</li>
+<li><strong>命令路由</strong> — ~50 个 Slash Command</li>
+<li><strong>会话引擎</strong> — QueryEngine (~46,000 行) + query.ts (单轮执行循环)</li>
+<li><strong>工具系统</strong> — 39 个内置工具，插件式架构</li>
+<li><strong>任务系统</strong> — 可追踪的生命周期执行单元（含 DreamTask 后台整理）</li>
+<li><strong>交互状态与 UI</strong> — React 状态模型（450 行 AppState + 35 行 Store）</li>
+<li><strong>服务与外部集成</strong> — 遥测、压缩、策略、OAuth、IDE 桥接</li>
+</ol>
+<h3>各层详解</h3>
+<p><strong>第 1 层：进程入口</strong>。<code>main.ts</code> 是唯一入口，通过参数解析 (<code>meow</code>) 决定运行模式。四种模式共享相同的依赖注入容器，但各自拥有不同的生命周期管理。守护进程模式 (Daemon) 用于 KAIROS 持久化 Agent——进程不退出，通过 WebSocket 接收 GitHub Webhook 事件。这一设计类似 Spring Boot 的 <code>@Profile</code> 机制：同一代码库，按启动参数切换行为。</p>
+<p><strong>第 2 层：命令路由</strong>。约 50 个 Slash Command 注册在统一的命令注册表中，每个命令是一个实现 <code>CommandDefinition</code> 接口的对象。命令可以声明自身的 <code>isAvailable()</code> 条件——例如 <code>/pr-review</code> 只在 Git 仓库中可用。类比 Spring MVC 的 <code>@RequestMapping</code>：URL 路由变成了命令名路由。</p>
+<p><strong>第 3 层：会话引擎</strong>。整个系统的心脏。<code>QueryEngine</code> 管理会话状态（消息历史、工具注册、权限策略），<code>query.ts</code> 是单轮执行的 AsyncGenerator 管线（详见 <a href="#/wiki-asyncgenerator-pipeline">asyncgenerator-pipeline</a>）。46,000 行代码覆盖了上下文窗口管理、Token 计算、消息压缩、多模态处理等复杂逻辑。</p>
+<p><strong>第 4 层：工具系统</strong>。39 个内置工具 + MCP 外部工具 + 用户自定义工具，统一注册在 <code>ToolRegistry</code> 中。每个工具声明输入 Schema (Zod)、权限需求、超时设定。工具执行结果经过 <code>ToolResultProcessor</code> 标准化后回注到会话上下文。详见 <a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a>。</p>
+<p><strong>第 5 层：任务系统</strong>。<code>Task</code> 是带生命周期的执行单元（pending → running → completed/failed）。<code>DreamTask</code> 是一个特殊的后台任务——当用户空闲时自动运行，执行记忆整理、上下文蒸馏等"家务活"。这与 JVM 的 GC 线程有异曲同工之妙：利用空闲时段做非紧急但重要的维护工作。</p>
+<p><strong>第 6 层：交互状态与 UI</strong>。450 行的 <code>AppState</code> 类型定义覆盖了 UI 需要的所有状态——当前消息、工具执行状态、权限弹窗队列、Agent 树状态等。35 行的 <code>Store</code> 是一个极简的发布-订阅容器。React + Ink 组件订阅 Store 变化进行重绘。</p>
+<p><strong>第 7 层：服务与外部集成</strong>。包括 OpenTelemetry 遥测（每次工具调用产生 span）、上下文压缩服务（详见 <a href="#/wiki-context-compression">context-compression</a>）、OAuth 认证流程、VS Code / JetBrains IDE 桥接等。GrowthBook Feature Flag 控制新功能的灰度发布。</p>
+<h3>五大核心模块详解</h3>
+<p>Claude Code 的代码库可以归纳为五大核心模块，每个模块职责清晰：</p>
+<h4>模块 1: QueryEngine（会话引擎）</h4>
+<p><strong>职责</strong>：管理完整的 AI 对话会话，是系统的心脏。</p>
+<p><strong>关键文件</strong>：</p>
+<ul>
+<li><code>query.ts</code> (~3,500 行)：单轮执行循环，AsyncGenerator 管线</li>
+<li><code>QueryEngine.ts</code> (~46,000 行)：会话状态管理</li>
+</ul>
+<p><strong>核心逻辑</strong>：</p>
+<pre><code class="language-typescript">// query.ts 核心循环（简化版）
+export async function* query(
+  messages: Message[],
+  tools: ToolRegistry
+): AsyncGenerator&lt;StreamEvent&gt; {
+  // 1. 预处理：压缩上下文、计算 token 数
+  const processed = await preprocess(messages);
+  
+  // 2. 调用 LLM API（流式）
+  const stream = await llm.chat({
+    messages: processed,
+    tools: tools.toSchema(),
+    stream: true
+  });
+  
+  // 3. 处理流式响应
+  for await (const chunk of stream) {
+    yield { type: 'content', data: chunk };
+    
+    // 4. 检测工具调用
+    if (chunk.tool_calls) {
+      const result = await tools.execute(chunk.tool_calls);
+      yield { type: 'tool_result', data: result };
+    }
+  }
+}
+</code></pre>
+<p><strong>与审核系统的结合点</strong>：</p>
+<ul>
+<li>审核流水线可以用相同的 AsyncGenerator 模式实现流式审核</li>
+<li>预处理阶段可以插入审核规则检查</li>
+<li>工具调用机制可以映射为审核动作（阻断/放行/人工复审）</li>
+</ul>
+<h4>模块 2: ToolRegistry（工具系统）</h4>
+<p><strong>职责</strong>：统一管理所有可用工具（内置 + MCP + 自定义）</p>
+<p><strong>工具分类</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具类型</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">内置工具</td>
+<td style="text-align:left">Bash, Read, Write, Edit</td>
+<td style="text-align:left">文件操作</td>
+</tr>
+<tr>
+<td style="text-align:left">MCP 工具</td>
+<td style="text-align:left">外部服务（GitHub, Jira）</td>
+<td style="text-align:left">集成第三方</td>
+</tr>
+<tr>
+<td style="text-align:left">自定义工具</td>
+<td style="text-align:left">用户定义</td>
+<td style="text-align:left">扩展能力</td>
+</tr>
+</tbody>
+</table>
+<p><strong>权限控制</strong>：</p>
+<pre><code class="language-typescript">// 工具权限声明示例
+const ReadTool: ToolDefinition = {
+  name: 'Read',
+  description: '读取文件内容',
+  inputSchema: z.object({ path: z.string() }),
+  async execute(params) {
+    // 权限检查：不能读取 .env 等敏感文件
+    if (params.path.includes('.env')) {
+      throw new PermissionError('Cannot read .env files');
+    }
+    return await fs.readFile(params.path, 'utf-8');
+  }
+};
+</code></pre>
+<h4>模块 3: PermissionSystem（权限系统）</h4>
+<p><strong>职责</strong>：多层权限控制，保护用户系统安全。</p>
+<p><strong>权限层级</strong>：</p>
+<ol>
+<li><strong>工具级</strong>：每个工具声明自己的权限需求</li>
+<li><strong>会话级</strong>：用户可以在会话开始时设置权限策略</li>
+<li><strong>全局级</strong>：~/.claude/settings.json 中的全局规则</li>
+<li><strong>临时级</strong>：用户实时批准的临时权限（本次会话有效）</li>
+</ol>
+<p><strong>审核系统启示</strong>：</p>
+<ul>
+<li>审核系统的权限控制可以借鉴此设计</li>
+<li>例如：AI 审核（低权限）→ 人工复审（中权限）→ 管理员覆写（高权限）</li>
+</ul>
+<h4>模块 4: MemorySystem（记忆系统）</h4>
+<p><strong>职责</strong>：管理 CLAUDE.md（项目记忆）和 ~/.claude/CLAUDE.md（用户记忆）</p>
+<p><strong>记忆类型</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">位置</th>
+<th style="text-align:left">用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">项目记忆</td>
+<td style="text-align:left"><code>./CLAUDE.md</code></td>
+<td style="text-align:left">项目特定指令</td>
+</tr>
+<tr>
+<td style="text-align:left">用户记忆</td>
+<td style="text-align:left"><code>~/.claude/CLAUDE.md</code></td>
+<td style="text-align:left">跨项目偏好</td>
+</tr>
+<tr>
+<td style="text-align:left">自动记忆</td>
+<td style="text-align:left"><code>./.claude/memory/</code></td>
+<td style="text-align:left">LLM 自动生成的记忆</td>
+</tr>
+<tr>
+<td style="text-align:left">会话记忆</td>
+<td style="text-align:left">内存</td>
+<td style="text-align:left">当前会话的临时记忆</td>
+</tr>
+</tbody>
+</table>
+<p><strong>审核系统应用</strong>：</p>
+<ul>
+<li>项目记忆 → 审核规则库</li>
+<li>用户记忆 → 审核员偏好设置</li>
+<li>自动记忆 → 误判模式自动总结</li>
+</ul>
+<h4>模块 5: ContextCompression（上下文压缩）</h4>
+<p><strong>职责</strong>：在 token 预算有限的情况下，智能保留最重要的上下文。</p>
+<p><strong>压缩策略</strong>：</p>
+<ol>
+<li><strong>保留最近 N 条消息</strong>（滑动窗口）</li>
+<li><strong>保留第一条系统消息</strong>（设定基调）</li>
+<li><strong>智能摘要中间消息</strong>（用 LLM 生成摘要）</li>
+<li><strong>优先级队列</strong>（用户标记重要的消息不被压缩）</li>
+</ol>
+<p><strong>审核系统应用</strong>：</p>
+<ul>
+<li>长文本审核时，保留关键段落</li>
+<li>多轮对话审核时，压缩历史对话但保留关键决策</li>
+</ul>
+<h2>产品演进三阶段</h2>
+<pre><code>阶段 1: 工具（当前公开版）— CLI AI 编码助手
+阶段 2: 助手（KAIROS）— 持久化 Agent + 后台守护 + GitHub Webhook
+阶段 3: 操作系统（隐含）— Agent Swarm + Computer Use + Voice + Speculation
+</code></pre>
+<h3>从工具到操作系统的架构演进</h3>
+<p><strong>阶段 1 → 阶段 2 的关键变化</strong>：进程模型从"启动-执行-退出"变为"常驻守护进程"。KAIROS 模式下，Claude Code 作为 Daemon 运行，监听 GitHub Webhook（PR 创建、Issue 分配、Review 请求），自动触发对应的 Subagent 工作流。这要求：</p>
+<ul>
+<li>进程生命周期管理（优雅重启、健康检查）</li>
+<li>持久化消息队列（不依赖进程内存）</li>
+<li>资源配额管理（避免单个 Webhook 事件耗尽 Token 预算）</li>
+</ul>
+<p>这对 Java 开发者来说非常熟悉——本质上是从"命令行工具"演进为"后台服务"，类似于从一个 CLI JAR 发展成 Spring Boot 常驻服务。</p>
+<p><strong>阶段 2 → 阶段 3 的隐含方向</strong>：代码中存在大量 <code>Computer Use</code>（桌面操作）和 <code>Speculation</code>（推测执行）的桩代码。Speculation 模式尤其有趣——AI 在等待用户确认时预先执行下一步操作（写入 <code>/tmp/</code> 覆盖层），确认后 copy 到真实位置，拒绝后丢弃。这是乐观并发控制在 AI Agent 中的应用。</p>
+<h3>对审核系统的架构启示</h3>
+<p>Claude Code 的架构演进为 AI 内容审核系统提供了直接的参考模板：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Claude Code 架构</th>
+<th style="text-align:left">内容审核系统对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">query() 管线</td>
+<td style="text-align:left">审核流水线（预检 → AI 审核 → 人工复审 → 处置）</td>
+</tr>
+<tr>
+<td style="text-align:left">15 种 reason 值</td>
+<td style="text-align:left">审核拒绝原因分类体系</td>
+</tr>
+<tr>
+<td style="text-align:left">渐进式降级</td>
+<td style="text-align:left">审核服务故障时的降级策略（AI 不可用 → 规则引擎 → 人工兜底）</td>
+</tr>
+<tr>
+<td style="text-align:left">Fork 子代理</td>
+<td style="text-align:left">多维度并行审核（文本 + 图片 + 音频各自独立 Agent）</td>
+</tr>
+<tr>
+<td style="text-align:left">DreamTask</td>
+<td style="text-align:left">审核策略的离线优化（用空闲时段分析误判/漏判模式）</td>
+</tr>
+<tr>
+<td style="text-align:left">Prompt Cache</td>
+<td style="text-align:left">审核 prompt 模板的缓存复用（同类内容共享前缀）</td>
+</tr>
+</tbody>
+</table>
+<h3>代码规模与工程复杂度</h3>
+<pre><code>总文件数:     ~1906 个 TypeScript 文件
+总代码行数:   ~510,000 行
+核心引擎:     query.ts ~3,500 行 + QueryEngine ~46,000 行
+工具定义:     39 个内置工具 × 平均 ~200 行/工具
+测试覆盖:     大量 Eval（评测用例）而非传统单元测试
+              — 这是 EDD（评测驱动开发）方法论的实践
+</code></pre>
+<h2>关键要点</h2>
+<ul>
+<li>系统心脏是 <code>QueryEngine</code> + <code>query()</code> 的 AsyncGenerator 管线</li>
+<li>设计哲学："缓存为王" + "渐进式降级" + "永远有 Plan B"</li>
+<li>工程精髓体现在 fault-taxonomy|故障区分学、layered-distrust|分层不信任、deferred-decision|延迟决策 三大元原则</li>
+</ul>
+<h3>设计哲学详述</h3>
+<p><strong>缓存为王</strong>。Claude Code 对 Anthropic API 的 Prompt Cache 做了极致优化：Fork 子代理克隆父消息以保持字节级前缀相同，最大化 cache hit；上下文压缩不是简单截断而是保留开头（缓存友好）；MEMORY.md 限制 200 行以确保始终命中缓存块。对于 Java 开发者，这类似于精心设计 Redis 缓存键的前缀策略——相同前缀的键在同一 slot 中获得更好的局部性。</p>
+<p><strong>渐进式降级</strong>。当 API 调用失败时，Claude Code 不会直接报错退出，而是按照降级梯度处理：重试（指数退避）→ 切换模型（从 Opus 降级到 Sonnet）→ 截断上下文重试 → 返回部分结果 → 最终才报错。每一级降级都记录在 OpenTelemetry span 中，保证可观测性。这与 Spring Cloud 的 Resilience4j 熔断降级链异曲同工。</p>
+<p><strong>永远有 Plan B</strong>。代码中大量使用 <code>??</code>（nullish coalescing）和多级 fallback 模式。例如，配置读取的优先级链：命令行参数 → 环境变量 → 项目级 <code>.claude/settings.json</code> → 用户级 <code>~/.claude/settings.json</code> → 硬编码默认值。权限系统同样有多级回退。</p>
+<p><strong>三大元原则</strong>的深层含义：</p>
+<ul>
+<li><strong>故障区分学</strong>：不是所有错误都平等——网络超时 vs API 限流 vs 模型拒绝是完全不同的故障类型，需要不同的恢复策略。query.ts 的 15 种 <code>reason</code> 值就是这一原则的具体实现。</li>
+<li><strong>分层不信任</strong>：外部数据（LLM 输出、用户输入、MCP 返回）不可信 → Zod 验证；记忆数据半可信 → 使用前验证；内部状态可信 → 直接使用。信任边界清晰。</li>
+<li><strong>延迟决策</strong>：能推迟的决策就推迟——例如工具执行结果的格式化延迟到 UI 层、权限策略延迟到执行时评估。这避免了过早绑定带来的灵活性损失。</li>
+</ul>
+<h3>TypeScript 源码关键片段解读</h3>
+<h4>片段 1: Zod Schema 验证（防御性编程）</h4>
+<pre><code class="language-typescript">// 所有外部输入都必须通过 Zod Schema 验证
+import { z } from 'zod';
+
+const ToolCallSchema = z.object({
+  name: z.string(),
+  parameters: z.record(z.any()),
+  id: z.string().optional()
+});
+
+// 在工具执行前验证
+export async function executeTool(call: unknown) {
+  // 1. 解析并验证输入
+  const validated = ToolCallSchema.parse(call);  // 失败会 throw
+  
+  // 2. 查找工具
+  const tool = this.registry.get(validated.name);
+  if (!tool) throw new Error(`Tool not found: ${validated.name}`);
+  
+  // 3. 用工具的 inputSchema 再次验证参数
+  const params = tool.inputSchema.parse(validated.parameters);
+  
+  // 4. 执行
+  return await tool.execute(params);
+}
+</code></pre>
+<p><strong>关键点</strong>：</p>
+<ul>
+<li>双层验证：先验证工具调用结构，再验证具体参数</li>
+<li>失败即 throw：不符合 schema 的数据绝不进入内部逻辑</li>
+<li>这与 Java 的 Bean Validation（<code>@Valid</code> + <code>@NotNull</code>）异曲同工</li>
+</ul>
+<h4>片段 2: AsyncGenerator 管线（流式处理）</h4>
+<pre><code class="language-typescript">// query.ts 中的核心管线模式
+export async function* queryPipeline(
+  messages: Message[]
+): AsyncGenerator&lt;StreamEvent, void, unknown&gt; {
+  try {
+    // 阶段 1: 预处理（压缩上下文）
+    const compressed = await compressContext(messages);
+    yield { type: 'status', message: '上下文压缩完成' };
+    
+    // 阶段 2: 调用 LLM
+    const stream = await llm.chat({
+      messages: compressed,
+      stream: true
+    });
+    
+    // 阶段 3: 流式处理响应
+    let buffer = '';
+    for await (const chunk of stream) {
+      buffer += chunk.content;
+      
+      // 检测到完整工具调用
+      if (buffer.includes('&lt;tool_call&gt;')) {
+        const toolCall = parseToolCall(buffer);
+        yield { type: 'tool_call', data: toolCall };
+        
+        // 执行工具
+        const result = await executeTool(toolCall);
+        yield { type: 'tool_result', data: result };
+        
+        buffer = '';  // 清空缓冲区
+      } else {
+        yield { type: 'content', data: chunk };
+      }
+    }
+    
+    yield { type: 'done' };
+    
+  } catch (error) {
+    // 渐进式降级
+    if (error instanceof RateLimitError) {
+      yield { type: 'error', message: 'API 限流，等待重试...' };
+      await sleep(5000);
+      // 重试逻辑...
+    } else {
+      yield { type: 'error', message: error.message };
+    }
+  }
+}
+</code></pre>
+<p><strong>关键点</strong>：</p>
+<ul>
+<li><code>yield</code> 使得调用方可以实时获取处理进度</li>
+<li>错误分类处理：不同类型的错误有不同的恢复策略</li>
+<li>这与 Java 的 Stream API 的 <code>generate()</code> 或 Reactive Streams 类似</li>
+</ul>
+<h4>片段 3: 多层级 Fallback（延迟决策）</h4>
+<pre><code class="language-typescript">// 配置读取的优先级链
+export function getConfig(key: string): any {
+  // 1. 命令行参数（最高优先级）
+  if (process.argv.includes(`--${key}`)) {
+    return parseArg(key);
+  }
+  
+  // 2. 环境变量
+  const envKey = key.toUpperCase();
+  if (process.env[envKey] !== undefined) {
+    return process.env[envKey];
+  }
+  
+  // 3. 项目级配置
+  const projectConfig = loadJson('./.claude/settings.json');
+  if (projectConfig[key] !== undefined) {
+    return projectConfig[key];
+  }
+  
+  // 4. 用户级配置
+  const userConfig = loadJson('~/.claude/settings.json');
+  if (userConfig[key] !== undefined) {
+    return userConfig[key];
+  }
+  
+  // 5. 硬编码默认值（最低优先级）
+  return DEFAULTS[key];
+}
+</code></pre>
+<p><strong>关键点</strong>：</p>
+<ul>
+<li>优先级清晰：命令行 &gt; 环境变量 &gt; 项目配置 &gt; 用户配置 &gt; 默认值</li>
+<li>这与 Spring Boot 的配置优先级（<code>@PropertySource</code> &gt; <code>application.properties</code> &gt; 默认值）完全一致</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-asyncgenerator-pipeline">asyncgenerator-pipeline</a> — 核心管线范式</li>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> — 多代理编排</li>
+<li><a href="#/wiki-permission-system">permission-system</a> — 多层权限系统</li>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> — 评测驱动开发方法论</li>
+<li><a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a> — 社区沉淀的 69 条最佳实践</li>
+<li><a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a> — 八大扩展机制详解</li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> — 四类型记忆系统</li>
+</ul>
+<h3>推荐阅读路径</h3>
+<p>对于 Java 后端开发者，建议按以下顺序阅读 Claude Code 源码分析系列：</p>
+<ol>
+<li><strong>本文</strong>（总览）→ 建立整体架构认知</li>
+<li><a href="#/wiki-asyncgenerator-pipeline">asyncgenerator-pipeline</a> → 理解核心范式（对比 Java 的 Reactive Streams）</li>
+<li><a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a> → 理解扩展机制（对比 Spring 的 SPI + 自动装配）</li>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> → 理解并发编排（对比 Spring Cloud 微服务编排）</li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> → 理解记忆设计（对比 Redis 缓存策略）</li>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> → 理解质量保障（对比 TDD / BDD 方法论）</li>
+</ol>
+<h2>来源</h2>
+<ul>
+
+<li><a href="#/wiki-everything-claude-code">everything-claude-code</a></li>
+</ul>

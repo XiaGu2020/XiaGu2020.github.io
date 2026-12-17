@@ -1,0 +1,849 @@
+{
+  "id": "wiki-roberta-training-handbook",
+  "kind": "wiki",
+  "title": "RoBERTa 训练手册（从零到部署）",
+  "group": "05 文本审核模型",
+  "slug": "roberta-training-handbook",
+  "desc": "10 步实操：环境→数据→增强→Focal Loss+FGM→训练→评估→ONNX→部署",
+  "tags": "RoBERTa 训练手册 微调 Focal-Loss FGM 短文本 内容审核 实操",
+  "links": [
+    "wiki-python-env-setup",
+    "wiki-audit-data-usage-plan",
+    "wiki-roberta-short-text",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-finetune-glossary",
+    "wiki-data-preprocessing",
+    "wiki-audit-data-labeling",
+    "wiki-fastapi-audit-service",
+    "wiki-training-efficiency-tricks"
+  ],
+  "order": 327
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>以下为分步教学片段，沿用同一组前置变量。通过 15 类业务标签与一个安全类演示互斥分类。以当前设备、权重和数据实测分类效果与延迟。脚本分拆时要补齐依赖与变量，不能把下面的示例日志当作本次训练记录。</p>
+<p><strong>前置知识</strong>：Python 基础语法（参考 <a href="#/wiki-python-env-setup">python-env-setup</a>）</p>
+<p><strong>预计耗时</strong>：首次完整跑通约 4-6 小时（含环境搭建和训练时间）</p>
+<hr/>
+<h2>全流程路线图</h2>
+<pre><code>Step 0  环境搭建 ─────────────────────── 30 分钟
+Step 1  准备数据 ─────────────────────── 1-2 小时（取决于数据规模）
+Step 2  数据清洗与预处理 ────────────── 30 分钟
+Step 3  按作品切分，只增强训练集
+Step 4  核对隔离与输入长度，再分词
+Step 5  定义模型与损失函数 ──────────── 15 分钟（代码写一次）
+Step 6  配置训练参数 ──────────────── 10 分钟
+Step 7  启动训练 ─────────────────── 1-3 小时（M4 MPS，取决于数据量）
+Step 8  评估模型 ─────────────────── 15 分钟
+Step 9  导出部署 ─────────────────── 15 分钟
+Step 10 验证上线 ─────────────────── 30 分钟
+</code></pre>
+<hr/>
+<h2>Step 0：环境搭建</h2>
+<blockquote>
+<p>详细环境配置见 <a href="#/wiki-python-env-setup">python-env-setup</a>，这里只列最小步骤。</p>
+</blockquote>
+<pre><code class="language-bash"># 1. 安装 Miniconda（如果没有）
+brew install --cask miniconda
+conda init zsh &amp;&amp; source ~/.zshrc
+
+# 2. 创建项目环境
+conda create -n roberta-audit python=3.12 -y
+conda activate roberta-audit
+
+# 3. 安装依赖
+pip install torch transformers datasets peft accelerate
+pip install scikit-learn pandas numpy matplotlib seaborn
+pip install imblearn   # 类别均衡
+
+# 4. 验证 MPS 可用（Mac M 系列）
+python -c "import torch; print(f'PyTorch {torch.__version__}, MPS: {torch.backends.mps.is_available()}')"
+# 应输出：PyTorch 2.x.x, MPS: True
+</code></pre>
+<p><strong>目录结构</strong>（建议）：</p>
+<pre><code>roberta-audit/
+├── data/
+│   ├── raw/           # 原始数据
+│   ├── processed/     # 清洗后数据
+│   └── splits/        # 划分后数据集
+├── models/            # 训练产出
+├── scripts/           # Python 脚本
+├── notebooks/         # Jupyter 实验
+└── requirements.txt
+</code></pre>
+<hr/>
+<h2>Step 1：准备数据</h2>
+<h3>1.1 数据来源（利用现有审核数据）</h3>
+<blockquote>
+<p>你有<strong>大量章节数据 + 多条人工审核记录</strong>，这是碾压级优势。详见 <a href="#/wiki-audit-data-usage-plan">audit-data-usage-plan</a>。</p>
+</blockquote>
+<pre><code class="language-sql">-- 脱敏教学示例。book_id 与 source_id 指作品键和原稿键，按实际导出字段映射。
+-- 隐式标注：一审放出=safe，上报后屏蔽=违规类型
+SELECT 
+    c.book_id AS book_id, c.id AS source_id,
+    c.content AS text,
+    CASE 
+        WHEN ar.final_action = 'PASS' THEN 'safe'
+        WHEN ar.violation_type IS NOT NULL THEN ar.violation_type
+        ELSE NULL
+    END AS label,
+    ar.severity,
+    ar.channel AS source_channel
+FROM chapters c
+JOIN audit_records ar ON c.id = ar.chapter_id
+WHERE CHAR_LENGTH(c.content) &lt;= 1000      -- 短文本
+  AND ar.review_stage IN ('first_review', 'report_review')  -- 一审或上报
+  AND ar.created_at &gt;= '2024-01-01'       -- 近两年数据
+ORDER BY RAND()
+LIMIT 500000;                              -- 先抽 50 万条
+</code></pre>
+<h3>1.2 导出为 CSV</h3>
+<pre><code class="language-python"># export_data.py
+import pandas as pd
+
+# 假设已从数据库导出到 CSV
+df = pd.read_csv("data/raw/audit_export.csv", dtype={"book_id": str, "source_id": str}, keep_default_na=False)
+print(f"总数据量：{len(df)}")
+print(f"标签分布：\n{df['label'].value_counts()}")
+print(f"文本长度分布：\n{df['text'].str.len().describe()}")
+</code></pre>
+<h3>1.3 标签映射</h3>
+<pre><code class="language-python"># 将业务标签映射到统一的 16 类标签体系
+LABEL_MAP = {
+    "safe": 0,              "porn_explicit": 1,     "porn_implicit": 2,
+    "violence": 3,          "political": 4,         "ad_guidance": 5,
+    "gambling": 6,          "drug": 7,              "vulgarity": 8,
+    "fraud": 9,             "minor_protection": 10, "hate_speech": 11,
+    "self_harm": 12,        "privacy_leak": 13,     "copyright": 14,
+    "other_violation": 15,
+}
+LABEL_NAMES = list(LABEL_MAP.keys())
+NUM_LABELS = len(LABEL_MAP)
+
+# 映射标签为整数
+df["label_id"] = df["label"].map(LABEL_MAP)
+
+# 检查是否有未映射的标签
+unmapped = df[df["label_id"].isna()]
+if len(unmapped) &gt; 0:
+    print(f"⚠️ {len(unmapped)} 条数据标签未映射：{unmapped['label'].unique()}")
+    raise ValueError("需先复核未映射标签，不能写入正常或其他违规类")
+
+print(f"标签分布（映射后）：\n{df['label_id'].value_counts().sort_index()}")
+</code></pre>
+<hr/>
+<h2>Step 2：数据清洗与预处理</h2>
+<pre><code class="language-python"># preprocess.py
+import re
+import unicodedata
+import pandas as pd
+from hashlib import md5
+
+def clean_text(text):
+    """基本清洗"""
+    if not isinstance(text, str) or len(text.strip()) &lt; 2:
+        return None
+    
+    # Unicode 归一化
+    text = unicodedata.normalize('NFKC', text)
+    
+    # 全角→半角（数字和字母）
+    text = text.translate(str.maketrans(
+        '０１２３４５６７８９ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ',
+        '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+    ))
+    
+    # 多余空白合并
+    text = re.sub(r'\s+', ' ', text).strip()
+    
+    # 连续标点去重
+    text = re.sub(r'([！？。，…])\1+', r'\1', text)
+    
+    return text
+
+def adversarial_normalize(text):
+    """对抗性标准化：还原变形文本"""
+    # 谐音还原
+    homophone_map = {'薇': '微', '芯': '信', '莪': '我', '妳': '你', '殺': '杀'}
+    for k, v in homophone_map.items():
+        text = text.replace(k, v)
+    
+    # 中文间空格去除（"微 信" → "微信"）
+    text = re.sub(r'(?&lt;=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])', '', text)
+    
+    # 字母间特殊字符去除（"V♥X" → "VX"）
+    text = re.sub(r'(?&lt;=[a-zA-Z])[^\w](?=[a-zA-Z])', '', text)
+    
+    return text
+
+def deduplicate(df):
+    """去重（完全重复 + 近似重复）"""
+    before = len(df)
+    df = df.drop_duplicates(subset=["text", "label_id"])
+    
+    # 近似去重：标准化后文本相同的
+    df["text_hash"] = df["text"].apply(lambda x: md5(re.sub(r'[^\w]', '', x).encode()).hexdigest())
+    df = df.drop_duplicates(subset=["book_id", "source_id", "text_hash", "label_id"])
+    df = df.drop(columns=["text_hash"])
+    
+    print(f"去重：{before} → {len(df)}（去掉 {before - len(df)} 条）")
+    return df
+
+# ===== 执行清洗 =====
+df["text"] = df["text"].apply(clean_text)
+df = df.dropna(subset=["text"])                    # 去空
+df = df[df["text"].str.len() &gt;= 5]                 # 去过短
+df = df[df["text"].str.len() &lt;= 1000]              # 去过长（短文本上限 1000 字）
+df["text"] = df["text"].apply(adversarial_normalize)
+df = deduplicate(df)
+
+print(f"\n清洗完成，剩余 {len(df)} 条")
+df.to_csv("data/processed/cleaned.csv", index=False)
+</code></pre>
+<hr/>
+<h2>Step 3：先冻结作品，再增强训练集</h2>
+<p>训练目标是外推到新作品。先从原稿划分三组，再生成训练变体。验证与测试保留原始类别比例。下面的步骤共用前面的变量，若分开运行，请从保存的清洗结果及标签表恢复输入。作品键、原稿键按字符串读取。先固定一次切分，把清单随本次实验保存。若同文跨作品，先查是否同源，必要时把同源作品归为同组后重切。</p>
+<pre><code class="language-python"># augment.py
+import random
+import pandas as pd
+
+def augment_blackword_variants(text, label_id):
+    """对抗性增强：模拟黑话变体"""
+    if label_id == 0:  # safe 不增强
+        return []
+    
+    variants = []
+    augment_fns = [
+        lambda t: t.replace("微信", random.choice(["V信", "薇信", "vx", "微❤️信"])),
+        lambda t: re.sub(r'(?&lt;=[\u4e00-\u9fff])', random.choice([".", " ", "~"]), t, count=2),
+        lambda t: t[:len(t)//2] + random.choice(["…", "——"]) + t[len(t)//2:],
+    ]
+    
+    for fn in augment_fns:
+        try:
+            v = fn(text)
+            if v != text and len(v) &gt; 5:
+                variants.append(v)
+        except:
+            pass
+    
+    return variants
+
+# ===== 执行增强 =====
+from sklearn.model_selection import GroupShuffleSplit
+df = pd.read_csv("data/processed/cleaned.csv", dtype={"book_id": str, "source_id": str},
+                 keep_default_na=False)
+if df.loc[:, ["book_id", "source_id"]].eq("").any().any() or df.book_id.nunique() &lt; 10:
+    raise ValueError("补齐身份，演示至少需要 10 部作品")
+def holdout(frame, ratio):
+    splitter = GroupShuffleSplit(n_splits=1, test_size=ratio, random_state=42)
+    left, right = next(splitter.split(frame, groups=frame.book_id))
+    return frame.iloc[left].copy(), frame.iloc[right].copy()
+
+df, held = holdout(df, 0.2)
+val, test = holdout(held, 0.5)
+# 80/10/10 是作品数近似占比，不保证行数或各类占比严格相等。
+manifest = pd.concat([t.assign(split=k) for k,t in
+                      [("train",df), ("val",val), ("test",test)]])
+manifest.loc[:, ["book_id","source_id","split"]].to_csv("data/processed/manifest.csv",index=False)
+for k,t in [("val",val), ("test",test)]:
+    t.to_csv(f"data/processed/{k}.csv",index=False)
+random.seed(42)
+augmented_rows = []
+
+for _, row in df.iterrows():
+    if row["label_id"] != 0:  # 只增强违规类
+        variants = augment_blackword_variants(row["text"], row["label_id"])
+        for v in variants:
+            augmented_rows.append({**row.to_dict(), "text": v})
+
+aug_df = pd.DataFrame(augmented_rows)
+df_final = pd.concat([df, aug_df], ignore_index=True)
+
+# 类别均衡：safe 类降采样到违规类总量的 1.5 倍
+n_violation = len(df_final[df_final["label_id"] != 0])
+n_safe_target = int(n_violation * 1.5)
+safe_df = df_final[df_final["label_id"] == 0].sample(n=min(n_safe_target, len(df_final[df_final["label_id"] == 0])), random_state=42)
+violation_df = df_final[df_final["label_id"] != 0]
+df_balanced = pd.concat([safe_df, violation_df], ignore_index=True).sample(frac=1, random_state=42)
+
+print(f"增强+均衡后：{len(df_balanced)} 条")
+print(f"标签分布：\n{df_balanced['label_id'].value_counts().sort_index()}")
+df_balanced.to_csv("data/processed/augmented.csv", index=False)
+</code></pre>
+<hr/>
+<h2>Step 4：核对数据隔离与分词</h2>
+<pre><code class="language-python"># split_and_tokenize.py
+import pandas as pd
+from datasets import Dataset
+from transformers import AutoTokenizer
+def read_part(name):
+    t = pd.read_csv(f"data/processed/{name}.csv",dtype={"book_id":str,"source_id":str},
+                    keep_default_na=False)
+    return t.rename(columns={"label_id":"label"})
+train_df, val_df, test_df = map(read_part, ["augmented","val","test"])
+for left,right in [(train_df,val_df),(train_df,test_df),(val_df,test_df)]:
+    for col in ["book_id","source_id","text"]:
+        if set(left[col]) &amp; set(right[col]):
+            raise ValueError(f"{col} 跨集合，先审查原稿谱系再继续")
+
+print(f"训练集: {len(train_df)}, 验证集: {len(val_df)}, 测试集: {len(test_df)}")
+
+# ===== 分词 =====
+MODEL_NAME = "hfl/chinese-roberta-wwm-ext"
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+
+def tokenize_fn(examples):
+    return tokenizer(examples["text"], truncation=False, padding="max_length", max_length=128)
+
+def encode(part, split):
+    sizes = part["text"].map(lambda x: len(tokenizer(x, truncation=False)["input_ids"]))
+    ok = (sizes &lt;= 128) &amp; (part["text"].str.len() &lt;= 512)
+    part.loc[~ok].to_csv(f"data/processed/{split}_long.csv", index=False)
+    print(split, "短文", int(ok.sum()), "转长文", int((~ok).sum()))
+    if not ok.any():
+        raise ValueError("没有合格短文，不能报告该组分数")
+    selected = part.loc[ok, ["text","label"]].copy()
+    return Dataset.from_pandas(selected, preserve_index=False).map(tokenize_fn, batched=True)
+
+train_ds = encode(train_df, "train")
+val_ds = encode(val_df, "val")
+test_ds = encode(test_df, "test")
+
+# 设置 PyTorch 格式
+cols = ["input_ids", "attention_mask", "label"]
+train_ds.set_format("torch", columns=cols)
+val_ds.set_format("torch", columns=cols)
+test_ds.set_format("torch", columns=cols)
+
+# 保存
+train_ds.save_to_disk("data/splits/train")
+val_ds.save_to_disk("data/splits/val")
+test_ds.save_to_disk("data/splits/test")
+print("✅ 数据集划分+分词完成")
+</code></pre>
+<hr/>
+<h2>Step 5：定义模型与损失函数</h2>
+<pre><code class="language-python"># model.py
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from transformers import AutoModelForSequenceClassification
+
+NUM_LABELS = 16
+
+# ===== Focal Loss：与交叉熵对比的候选 =====
+class FocalLoss(nn.Module):
+    """
+    解决类别不均衡：自动降低"简单样本"（safe 类大多数）的权重，
+    放大"困难样本"（违规少数类）的权重。
+    
+    参数：
+    - alpha: 类别权重（传入各类别的逆频率权重）
+    - gamma: 聚焦参数，越大越聚焦困难样本。审核场景用 2.0
+    """
+    def __init__(self, alpha=None, gamma=2.0):
+        super().__init__()
+        self.alpha = alpha
+        self.gamma = gamma
+    
+    def forward(self, inputs, targets):
+        ce_loss = F.cross_entropy(inputs, targets, weight=self.alpha, reduction='none')
+        pt = torch.exp(-ce_loss)
+        focal_loss = ((1 - pt) ** self.gamma) * ce_loss
+        return focal_loss.mean()
+
+# ===== FGM 对抗训练：防黑话变形绕过 =====
+class FGM:
+    """
+    Fast Gradient Method：在词嵌入层加微小扰动，模拟对抗攻击。
+    让模型对 "加V" → "加Ｖ" → "薇信" 这类变形更鲁棒。
+    
+    原理：在 embedding 层参数上加一个方向为梯度方向、大小为 epsilon 的扰动。
+    """
+    def __init__(self, model, epsilon=1.0):
+        self.model = model
+        self.epsilon = epsilon
+        self.backup = {}  # 备份原始参数
+    
+    def attack(self, emb_name='word_embeddings'):
+        """添加扰动"""
+        for name, param in self.model.named_parameters():
+            if param.requires_grad and emb_name in name:
+                self.backup[name] = param.data.clone()
+                norm = torch.norm(param.grad)
+                if norm != 0 and not torch.isnan(norm):
+                    r_at = self.epsilon * param.grad / norm
+                    param.data.add_(r_at)
+    
+    def restore(self, emb_name='word_embeddings'):
+        """恢复原始参数"""
+        for name, param in self.model.named_parameters():
+            if param.requires_grad and emb_name in name:
+                assert name in self.backup
+                param.data = self.backup[name]
+        self.backup = {}
+
+def load_model(model_name=MODEL_NAME, num_labels=NUM_LABELS, device="mps"):
+    """加载 RoBERTa 模型"""
+    model = AutoModelForSequenceClassification.from_pretrained(
+        model_name,
+        num_labels=num_labels,
+    )
+    model = model.to(device)
+    return model
+</code></pre>
+<hr/>
+<h2>Step 6：配置训练参数</h2>
+<pre><code class="language-python"># config.py
+
+# ===== 快速验证配置（首次跑通用这个） =====
+QUICK_CONFIG = {
+    "learning_rate": 2e-5,
+    "batch_size": 16,
+    "epochs": 5,
+    "max_length": 128,
+    "warmup_ratio": 0.1,
+    "weight_decay": 0.01,
+    "label_smoothing": 0.1,
+    "focal_gamma": 2.0,
+    "fgm_epsilon": 1.0,
+    "use_fgm": False,       # 首次可以不用 FGM，先看基础效果
+}
+
+# ===== 生产推荐配置（数据 ≥ 5 万条时用） =====
+PROD_CONFIG = {
+    "learning_rate": 3e-5,
+    "batch_size": 64,        # 大 batch 收敛更稳定
+    "epochs": 10,
+    "max_length": 128,
+    "warmup_ratio": 0.1,
+    "weight_decay": 0.01,
+    "label_smoothing": 0.1,
+    "focal_gamma": 2.0,
+    "fgm_epsilon": 1.0,
+    "use_fgm": True,        # 生产环境必须开
+}
+
+# 根据数据量自动选择
+def get_config(data_size):
+    if data_size &lt; 50000:
+        print("📌 使用快速验证配置（数据 &lt; 5万）")
+        return QUICK_CONFIG
+    else:
+        print("📌 使用生产推荐配置（数据 ≥ 5万）")
+        return PROD_CONFIG
+</code></pre>
+<hr/>
+<h2>Step 7：启动训练</h2>
+<pre><code class="language-python"># train.py
+import torch
+import numpy as np
+from datasets import load_from_disk
+from transformers import AutoModelForSequenceClassification, TrainingArguments, Trainer
+from sklearn.metrics import f1_score, precision_score, recall_score, classification_report
+import os
+
+# ===== 配置 =====
+MODEL_NAME = "hfl/chinese-roberta-wwm-ext"
+NUM_LABELS = 16
+DEVICE = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
+print(f"🖥️ 使用设备：{DEVICE}")
+
+# 加载数据集
+train_ds = load_from_disk("data/splits/train")
+val_ds = load_from_disk("data/splits/val")
+
+# 选择配置
+config = get_config(len(train_ds))
+
+# ===== 加载模型 =====
+model = AutoModelForSequenceClassification.from_pretrained(MODEL_NAME, num_labels=NUM_LABELS)
+model = model.to(DEVICE)
+
+# ===== 计算类别权重（用于 Focal Loss）=====
+labels = train_ds["label"]
+if isinstance(labels, torch.Tensor):
+    labels = labels.numpy()
+else:
+    labels = np.array(labels)
+    
+class_counts = np.bincount(labels, minlength=NUM_LABELS)
+total = len(labels)
+class_weights = total / (NUM_LABELS * class_counts + 1e-6)  # 逆频率
+class_weights = class_weights / class_weights.sum() * NUM_LABELS  # 归一化
+class_weights_tensor = torch.FloatTensor(class_weights).to(DEVICE)
+print(f"📊 类别权重：{dict(zip(LABEL_NAMES, class_weights.round(2)))}")
+
+# ===== Focal Loss =====
+focal_loss = FocalLoss(alpha=class_weights_tensor, gamma=config["focal_gamma"])
+
+# ===== FGM 对抗训练 =====
+fgm = FGM(model, epsilon=config["fgm_epsilon"]) if config["use_fgm"] else None
+
+# ===== 评估函数 =====
+def compute_metrics(eval_pred):
+    logits, labels = eval_pred
+    preds = np.argmax(logits, axis=-1)
+    return {
+        "f1_macro": f1_score(labels, preds, average="macro", zero_division=0),
+        "f1_weighted": f1_score(labels, preds, average="weighted", zero_division=0),
+        "precision_macro": precision_score(labels, preds, average="macro", zero_division=0),
+        "recall_macro": recall_score(labels, preds, average="macro", zero_division=0),
+    }
+
+# ===== 自定义 Trainer（支持 Focal Loss + FGM）=====
+class AuditTrainer(Trainer):
+    def compute_loss(self, model, inputs, return_outputs=False, **kwargs):
+        labels = inputs.pop("labels")
+        outputs = model(**inputs)
+        logits = outputs.logits
+        loss = focal_loss(logits, labels)
+        return (loss, outputs) if return_outputs else loss
+    
+    def training_step(self, model, inputs, num_items_in_batch=None):
+        """重写训练步骤，加入 FGM 对抗训练"""
+        model.train()
+        inputs = self._prepare_inputs(inputs)
+        
+        # 正常前向+反向
+        with self.compute_loss_context_manager():
+            loss = self.compute_loss(model, inputs)
+        
+        if self.args.gradient_accumulation_steps &gt; 1:
+            loss = loss / self.args.gradient_accumulation_steps
+        
+        self.accelerator.backward(loss)
+        
+        # FGM 对抗训练
+        if fgm is not None:
+            fgm.attack()
+            with self.compute_loss_context_manager():
+                loss_adv = self.compute_loss(model, inputs)
+            if self.args.gradient_accumulation_steps &gt; 1:
+                loss_adv = loss_adv / self.args.gradient_accumulation_steps
+            self.accelerator.backward(loss_adv)
+            fgm.restore()
+        
+        return loss.detach()
+
+# ===== 训练参数 =====
+training_args = TrainingArguments(
+    output_dir="./models/roberta-audit-v1",
+    
+    num_train_epochs=config["epochs"],
+    per_device_train_batch_size=config["batch_size"],
+    per_device_eval_batch_size=config["batch_size"] * 2,
+    learning_rate=config["learning_rate"],
+    weight_decay=config["weight_decay"],
+    warmup_ratio=config["warmup_ratio"],
+    label_smoothing_factor=config["label_smoothing"],
+    
+    eval_strategy="epoch",
+    save_strategy="epoch",
+    load_best_model_at_end=True,
+    metric_for_best_model="f1_macro",
+    greater_is_better=True,
+    
+    logging_steps=50,
+    logging_dir="./models/roberta-audit-v1/logs",
+    
+    fp16=(DEVICE == "cuda"),
+    dataloader_num_workers=4,
+    seed=42,
+    
+    report_to="none",  # 不上报到 wandb（本地训练）
+)
+
+# ===== 启动训练 =====
+trainer = AuditTrainer(
+    model=model,
+    args=training_args,
+    train_dataset=train_ds,
+    eval_dataset=val_ds,
+    compute_metrics=compute_metrics,
+)
+
+print("🚀 开始训练...")
+train_result = trainer.train()
+print(f"✅ 训练完成！最佳 F1: {trainer.state.best_metric:.4f}")
+</code></pre>
+<p><strong>训练过程你会看到</strong>：</p>
+<pre><code>🚀 开始训练...
+Epoch 1/10: 100%|██████████| 1000/1000 [08:30&lt;00:00]
+  train_loss: 1.234, eval_f1_macro: 0.6500
+Epoch 2/10: ...
+  train_loss: 0.856, eval_f1_macro: 0.7800   ← 正常上升
+...
+Epoch 7/10: ...
+  train_loss: 0.312, eval_f1_macro: 0.8700   ← 接近目标
+Epoch 8/10: ...
+  train_loss: 0.289, eval_f1_macro: 0.8650   ← Val F1 开始微降 = 过拟合信号
+✅ 训练完成！最佳 F1: 0.8700（自动加载 Epoch 7 的模型）
+</code></pre>
+<p><strong>异常处理速查</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">现象</th>
+<th style="text-align:left">原因</th>
+<th style="text-align:left">解决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Loss = NaN</td>
+<td style="text-align:left">学习率太大</td>
+<td style="text-align:left">lr 降为 1e-5</td>
+</tr>
+<tr>
+<td style="text-align:left">Val Loss 持续升高</td>
+<td style="text-align:left">过拟合</td>
+<td style="text-align:left">减少 epochs / 加 weight_decay</td>
+</tr>
+<tr>
+<td style="text-align:left">F1 卡在 0.5 左右</td>
+<td style="text-align:left">数据问题</td>
+<td style="text-align:left">检查标签映射是否正确</td>
+</tr>
+<tr>
+<td style="text-align:left">OOM（内存不足）</td>
+<td style="text-align:left">batch 太大</td>
+<td style="text-align:left">减小 batch_size 到 8</td>
+</tr>
+<tr>
+<td style="text-align:left">训练很慢</td>
+<td style="text-align:left">没用 MPS/CUDA</td>
+<td style="text-align:left">检查 DEVICE 是否正确</td>
+</tr>
+<tr>
+<td style="text-align:left">某个类 F1 = 0</td>
+<td style="text-align:left">该类样本太少</td>
+<td style="text-align:left">增加数据增强或调整 Focal Loss alpha</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>Step 8：评估模型</h2>
+<pre><code class="language-python"># evaluate.py
+from sklearn.metrics import classification_report, confusion_matrix
+import matplotlib.pyplot as plt
+import seaborn as sns
+import numpy as np
+
+# 加载测试集
+test_ds = load_from_disk("data/splits/test")
+
+# 评估
+results = trainer.evaluate(test_ds)
+print(f"\n📊 测试集评估结果：")
+print(f"  F1 Macro:     {results['eval_f1_macro']:.4f}")
+print(f"  F1 Weighted:  {results['eval_f1_weighted']:.4f}")
+print(f"  Precision:    {results['eval_precision_macro']:.4f}")
+print(f"  Recall:       {results['eval_recall_macro']:.4f}")
+
+# 详细分类报告
+predictions = trainer.predict(test_ds)
+preds = np.argmax(predictions.predictions, axis=-1)
+labels = predictions.label_ids
+
+all_ids = list(range(len(LABEL_NAMES)))
+report = classification_report(labels, preds, labels=all_ids, target_names=LABEL_NAMES,
+                               zero_division=0, digits=4)
+metrics_by_label = classification_report(labels, preds, labels=all_ids, target_names=LABEL_NAMES,
+                                         zero_division=0, output_dict=True)
+print(f"\n📋 分类详细报告：\n{report}")
+
+# ===== 混淆矩阵可视化 =====
+cm = confusion_matrix(labels, preds, labels=all_ids)
+plt.figure(figsize=(14, 12))
+sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
+            xticklabels=LABEL_NAMES, yticklabels=LABEL_NAMES)
+plt.xlabel("预测标签")
+plt.ylabel("真实标签")
+plt.title("RoBERTa 审核分类器 - 混淆矩阵")
+plt.tight_layout()
+plt.savefig("models/roberta-audit-v1/confusion_matrix.png", dpi=150)
+print("📊 混淆矩阵已保存")
+
+# ===== 验收标准检查 =====
+print("\n✅ 验收标准检查：")
+checks = {
+    "F1 Macro ≥ 0.85": results['eval_f1_macro'] &gt;= 0.85,
+    "Recall Macro ≥ 0.90": results['eval_recall_macro'] &gt;= 0.90,
+    "各类 F1 ≥ 0.70": all(metrics_by_label[n]["support"] &gt; 0 and metrics_by_label[n]["f1-score"] &gt;= 0.70 for n in LABEL_NAMES),
+}
+for check, passed in checks.items():
+    print(f"  {'✅' if passed else '❌'} {check}")
+</code></pre>
+<hr/>
+<h2>Step 9：导出部署</h2>
+<pre><code class="language-python"># export.py
+
+# ===== 1. 保存 HuggingFace 格式（FastAPI 用）=====
+best_model_dir = "./models/roberta-audit-v1-best"
+trainer.save_model(best_model_dir)
+tokenizer.save_pretrained(best_model_dir)
+print(f"✅ 模型已保存到 {best_model_dir}")
+
+# ===== 2. 导出 ONNX（高性能推理）=====
+import torch
+
+model_for_export = AutoModelForSequenceClassification.from_pretrained(best_model_dir)
+model_for_export.eval()
+
+dummy_input = {
+    "input_ids": torch.randint(0, 21128, (1, 128)),
+    "attention_mask": torch.ones(1, 128, dtype=torch.long),
+}
+
+torch.onnx.export(
+    model_for_export,
+    (dummy_input["input_ids"], dummy_input["attention_mask"]),
+    f"{best_model_dir}/model.onnx",
+    input_names=["input_ids", "attention_mask"],
+    output_names=["logits"],
+    dynamic_axes={
+        "input_ids": {0: "batch", 1: "seq_len"},
+        "attention_mask": {0: "batch", 1: "seq_len"},
+    },
+    opset_version=14,
+)
+print(f"✅ ONNX 模型已导出到 {best_model_dir}/model.onnx")
+
+# ===== 3. 推理速度测试 =====
+import time
+
+model_for_export = model_for_export.to(DEVICE)
+test_text = "测试一下审核速度"
+inputs = tokenizer(test_text, return_tensors="pt", truncation=True, max_length=128, padding="max_length")
+inputs = {k: v.to(DEVICE) for k, v in inputs.items()}
+
+# 预热
+for _ in range(5):
+    with torch.no_grad():
+        model_for_export(**inputs)
+
+# 计时
+times = []
+for _ in range(100):
+    start = time.time()
+    with torch.no_grad():
+        model_for_export(**inputs)
+    times.append((time.time() - start) * 1000)
+
+print(f"\n⚡ 推理性能（{DEVICE}）：")
+print(f"  平均延迟：{np.mean(times):.2f}ms")
+print(f"  P99 延迟：{np.percentile(times, 99):.2f}ms")
+print(f"  日处理量（估）：{86400 * 1000 / np.mean(times):.0f} 条/天")
+</code></pre>
+<hr/>
+<h2>Step 10：验证上线</h2>
+<pre><code class="language-python"># inference_demo.py
+"""单条推理 demo，可直接嵌入 FastAPI"""
+import torch
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+
+class RoBERTaAuditor:
+    def __init__(self, model_path="./models/roberta-audit-v1-best"):
+        self.device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self.tokenizer = AutoTokenizer.from_pretrained(model_path)
+        self.model = AutoModelForSequenceClassification.from_pretrained(model_path)
+        self.model.to(self.device).eval()
+        self._warmup()
+    
+    def _warmup(self):
+        self.predict("预热")
+    
+    def predict(self, text):
+        inputs = self.tokenizer(text, return_tensors="pt", truncation=False)
+        if len(text)&gt;512 or inputs["input_ids"].shape[-1]&gt;128:
+            return {"label": None, "route":"long_text", "status":"review"}
+        inputs = {k: v.to(self.device) for k, v in inputs.items()}
+        
+        with torch.no_grad():
+            outputs = self.model(**inputs)
+        
+        probs = torch.softmax(outputs.logits, dim=-1)[0]
+        pred_idx = torch.argmax(probs).item()
+        confidence = probs[pred_idx].item()
+        
+        return {
+            "label": LABEL_NAMES[pred_idx],
+            "label_id": pred_idx,
+            "confidence": round(confidence, 4),
+            "all_probs": {LABEL_NAMES[i]: round(p.item(), 4) for i, p in enumerate(probs) if p &gt; 0.01},
+        }
+
+# ===== 测试 =====
+auditor = RoBERTaAuditor()
+
+test_cases = [
+    "这是一段正常的小说描写，主角在山间修炼。",
+    "加V看完整版，微信号xxx",
+    "他举起屠刀，鲜血喷涌而出，染红了整个大厅",
+    "叶辰一剑斩出，三千里山河尽碎",   # 仙侠修真，应为 safe
+]
+
+print("\n🧪 测试结果：")
+for text in test_cases:
+    result = auditor.predict(text)
+    print(f"  {result['label']:20s} ({result['confidence']:.2%}) ← {text[:30]}...")
+</code></pre>
+<hr/>
+<h2>完整文件清单</h2>
+<p>训练完成后你应该有这些文件：</p>
+<pre><code>roberta-audit/
+├── data/
+│   ├── raw/audit_export.csv          # 原始导出数据
+│   ├── processed/cleaned.csv         # 清洗后
+│   ├── processed/augmented.csv       # 仅训练集增强，另存 manifest.csv、val.csv、test.csv
+│   └── splits/{train,val,test}/      # 划分+分词后的 Dataset
+├── models/
+│   ├── roberta-audit-v1/             # 训练过程检查点
+│   │   ├── checkpoint-500/
+│   │   ├── checkpoint-1000/
+│   │   └── logs/                     # TensorBoard 日志
+│   └── roberta-audit-v1-best/        # 最终模型
+│       ├── config.json
+│       ├── model.safetensors         # 模型权重（~400MB）
+│       ├── tokenizer.json
+│       ├── model.onnx                # ONNX 导出（可选）
+│       └── confusion_matrix.png      # 评估报告
+└── scripts/
+    ├── preprocess.py
+    ├── augment.py
+    ├── split_and_tokenize.py
+    ├── model.py
+    ├── config.py
+    ├── train.py
+    ├── evaluate.py
+    ├── export.py
+    └── inference_demo.py
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>先比较，再选损失</strong>。本手册是互斥标签任务。固定切分与预算，比较交叉熵、加权版和 Focal Loss。若 100 条有 85 条安全且全猜安全，准确率 85%，风险类召回与 F1 均为零，安全类 F1 为 170/185，二分类宏平均约 45.9%。不要从类别分布推出某种损失必需。<ul>
+<li>短文成绩只对短文子集有效。还要记录转长文数量、两条路径各自召回率与合并后的全量结果。训练、验证和测试中缺失的类别要单列。</li>
+</ul>
+</li>
+<li><strong>FGM 对抗训练生产必开</strong> — 防止"加V"→"加Ｖ"→"薇信"等变形绕过，短文本黑话密度高</li>
+<li><strong>数据质量 &gt; 数据量</strong> — 5 万高质量标注 F1=0.92 &gt; 20 万噪声标注 F1=0.85</li>
+<li><strong>看 F1 不看 Accuracy</strong> — 全判 safe 准确率就有 85%，这在审核场景毫无意义</li>
+<li><strong>Val Loss 开始升就该停</strong> — Train Loss 降但 Val Loss 升 = 过拟合，load_best_model_at_end=True 帮你自动选最佳</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-roberta-short-text">roberta-short-text</a> — 模型选型与标签体系概述</li>
+<li><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> — 长文本模型训练手册</li>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 所有训练参数的详细含义</li>
+<li><a href="#/wiki-data-preprocessing">data-preprocessing</a> — 数据预处理的完整 Pipeline</li>
+<li><a href="#/wiki-audit-data-labeling">audit-data-labeling</a> — 标注规范与质检体系</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> — 训练完成后的 API 部署</li>
+</ul>
+<h2>来源</h2>
+
+<ul>
+<li><a href="#/wiki-training-efficiency-tricks">training-efficiency-tricks</a></li>
+</ul>

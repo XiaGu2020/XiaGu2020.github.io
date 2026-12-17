@@ -1,0 +1,148 @@
+{
+  "id": "wiki-interview-moderation-system-design",
+  "kind": "wiki",
+  "title": "审核系统设计练习",
+  "group": "11 项目与答辩",
+  "slug": "interview-moderation-system-design",
+  "desc": "用五组设计题练习容量估算、路由与处置追踪。",
+  "tags": "面试 系统设计 审核系统 架构",
+  "links": [
+    "wiki-interview-p8-p9-strategy",
+    "wiki-three-model-cascade",
+    "wiki-audit-four-layer-funnel",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-data-flywheel",
+    "wiki-sensitive-word-engineering",
+    "wiki-fastapi-audit-service",
+    "wiki-observability-llm-systems",
+    "wiki-audit-cost-roi",
+    "wiki-llm-inference-engines",
+    "wiki-audit-llm-integration",
+    "wiki-audit-ab-testing",
+    "wiki-audit-anti-evasion",
+    "wiki-audit-human-review",
+    "wiki-rag-engineering",
+    "wiki-audit-prompt-templates",
+    "wiki-synthetic-content-disclosure",
+    "wiki-interview-star-case-bank"
+  ],
+  "order": 421
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<blockquote>
+<p>本页为面试练习提纲。归档材料可核对技术或业务背景，具体公司的题频、职级口径与个人项目成效仍待原始材料佐证。</p>
+</blockquote>
+<p>本页用五道系统设计练习串起网文审核场景。容量估算从输入量、文本长度和复核比例开始，面试时应能说明每项假设及其验证方式。</p>
+<hr/>
+<h2>〇、答题总框架（任何设计题都套）</h2>
+<pre><code>1. 澄清需求（3min）：规模？延迟要求？一致性要求？预算？
+   —— 主动问，别假设完美条件
+2. 容量估算（3min）：QPS × token 均长 → 显存/带宽/成本算数
+   —— P8/P9 必须张口就来，见 §一
+3. 架构骨架（5min）：分层画图，先跑通主链路
+4. 深挖 trade-off（10min）：降级 / 缓存 / 队列 / 一致性
+   —— 定级就在这一步
+5. 演进路线（3min）：MVP → 优化 → 平台化
+   —— 体现体系思维（P9 信号）
+</code></pre>
+<h2>一、容量估算速查（背下来）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">快速算法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">LLM 服务吞吐上限</td>
+<td style="text-align:left">batch 吞吐 ≈ 显存带宽 / 模型字节数（Decode 受带宽限制）</td>
+</tr>
+<tr>
+<td style="text-align:left">KV Cache 显存</td>
+<td style="text-align:left"><code>2 × layers × kv_heads × head_dim × seq_len × batch × dtype字节</code></td>
+</tr>
+<tr>
+<td style="text-align:left">日审核成本</td>
+<td style="text-align:left">日均章节 × 入审率 × 均token × 单价（GPT 级 vs 自部署 4B 差 10-100 倍）</td>
+</tr>
+<tr>
+<td style="text-align:left">人工兜底容量</td>
+<td style="text-align:left">机审漏过率 × 日量 × 人均时薪 → <strong>算出"为什么必须级联"</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>读者的杀手锏</strong>：把假设指标带进去——"大量历史章节、当前入审率 35%、日增量按万级章节算，全量上 LLM 的成本是级联方案的 20 倍以上，所以置信度路由不是优化项，是生存项（<a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a>）。"</p>
+<hr/>
+<h2>二、题 1：设计一个内容审核中台（旗舰题 ★★★）</h2>
+<p><strong>需求澄清要点</strong>：多业务接入（文本/图/视频）？SLA？审核准确率优先还是成本优先？</p>
+<p><strong>骨架</strong>（全部是读者做过的东西）：</p>
+<pre><code>接入层：统一 API + businessid 隔离 + 灰度开关
+      ↓
+预处理：敏感词引擎（AC 自动机，几十万词 O(n)）→ 命中即短路
+      ↓
+规则层：风险评分卡（涉政/涉黄/关键词/拼音关键词 加权着色）
+      ↓                ↓ 高置信放过/拦截      ↓ 中间置信
+模型层：小模型快筛（4B 判别）→ LLM 深审（边界 case + 修改建议）
+      ↓
+人审层：一审 → 上报 → 终审 → 质检（回流）
+      ↓
+数据层：审核记录 → 标注池 → 周期再训练（飞轮）
+</code></pre>
+<p><strong>必答 trade-off</strong>：</p>
+<ol>
+<li><strong>级联 vs 单大模型</strong>：延迟/成本/可解释性三维对比（<a href="#/wiki-three-model-cascade">three-model-cascade</a>）</li>
+<li><strong>短路设计</strong>：敏感词命中直接短路，为什么不全走模型？（成本 + 时延 + 可解释）</li>
+<li><strong>降级链路</strong>：LLM 超时 → 回退规则 + 小模型，<strong>保可用性牺牲精度</strong>（<a href="#/wiki-audit-llm-integration">audit-llm-integration</a>）</li>
+<li><strong>灰度与回滚</strong>：新模型版本按流量百分比上线，AB 对照误伤率（<a href="#/wiki-audit-ab-testing">audit-ab-testing</a>）</li>
+</ol>
+<p><strong>P9 升维</strong>：主动谈"中台的成功标准不是技术指标，是<strong>接入成本</strong>——新业务 3 天接入 vs 3 周，这才是平台价值"。</p>
+<h2>三、题 2：设计高并发 LLM 推理服务（★★★）</h2>
+<ul>
+<li><strong>骨架</strong>：网关（限流/配额）→ 路由（模型选择）→ 推理集群（vLLM + continuous batching）→ 结果缓存（语义缓存）→ 异步落库</li>
+<li><strong>追问链</strong>：① 长尾延迟怎么治（请求分级 + 预留副本）？② 语义缓存命中率怎么提（prompt 归一化）？③ 冷启动（权重加载 30s+）怎么藏（预热池）？</li>
+<li><strong>锚点</strong>：<a href="#/wiki-llm-inference-engines">llm-inference-engines</a> · <a href="#/wiki-observability-llm-systems">observability-llm-systems</a>（P99 追踪 + token 维度计费）</li>
+<li><strong>业务弹药</strong>："审核回调里我做过 businessid=4 场景——l5 直接返回成功不等回调，异步兜底对账。LLM 服务同理：<strong>先收单后出结果，别让慢推理堵死网关线程</strong>。"</li>
+</ul>
+<h2>四、题 3：设计敏感词/规则引擎服务（★☆ 读者绝对主场）</h2>
+<ul>
+<li><strong>骨架</strong>：AC 自动机构建（几十万词毫秒匹配）+ DFA + 变体归一化（拼音/谐音/拆字/Unicode 混淆）+ 规则热更新（双 buffer 原子切换）</li>
+<li><strong>追问链</strong>：① 为什么不用正则（回溯爆炸）？② 词库热更新怎么不打断流量（<a href="#/wiki-sensitive-word-engineering">sensitive-word-engineering</a>）？③ 对抗演化怎么追（命中日志聚类 → 新词发现 → 人工确认回流，<a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a>）？</li>
+<li><strong>一句话碾压</strong>："这套系统我维护了 7 年，词库从 X 涨到几十万，每周都在和作者的反规避对抗——敏感词引擎的真实难点从来不是算法，是<strong>词库运营体系</strong>。"</li>
+</ul>
+<h2>五、题 4：设计 RAG 审核知识库 / 判例检索（★★）</h2>
+<ul>
+<li><strong>骨架</strong>：审核规范/历史判例入库 → 语义切块 → 混合检索（BM25+向量+RRF）→ rerank → LLM 引用判据生成</li>
+<li><strong>追问链</strong>：① 判例为什么比规范更重要（规范是死的，判例带上下文）？② 新规范发布怎么防止旧判例污染（元数据版本戳 + 重建索引）？③ 审核员不信任 AI 建议怎么办（引用溯源 + 采纳率埋点，<a href="#/wiki-audit-human-review">audit-human-review</a>）？</li>
+<li><strong>锚点</strong>：<a href="#/wiki-rag-engineering">rag-engineering</a> · <a href="#/wiki-audit-prompt-templates">audit-prompt-templates</a></li>
+</ul>
+<h2>六、题 5：设计 AIGC 检测与标识合规系统（2026 新题 ★★）</h2>
+<ul>
+<li><strong>骨架</strong>：多层信号——核验 C2PA 来源记录或支持的水印→ 统计检测器（弱信号，只做加分项）→ 行为分析（发布频率/风格突变）→ 人工复核队列</li>
+<li>对人机混写样本单列误报与漏报。按证据类型展示生成提示，作品是否违规另行判定。见 <a href="#/wiki-synthetic-content-disclosure">synthetic-content-disclosure</a>。</li>
+<li><strong>P8 升维</strong>："合规系统设计的第一性原理是<strong>可解释性优先于召回率</strong>——监管问'为什么屏蔽'时必须能拿出证据链。"</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li>五步框架里<strong>容量估算是硬通货</strong>，P8/P9 必须张口就能算</li>
+<li>每道题都主动把话题引到自己做过的真实系统上——<strong>面试官顺着你的主场问，你就赢了</strong></li>
+<li>降级链路 + 灰度回滚是必答项：LLM 系统的可用性设计比性能优化更显 senior</li>
+<li>2026 新增考点：AIGC 标识合规（EU AI Act）——提前准备就是降维打击</li>
+<li>演进路线（MVP→优化→平台化）是 P9 信号，最后 3 分钟一定要留</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-interview-p8-p9-strategy">interview-p8-p9-strategy</a> — 总战略</li>
+<li><a href="#/wiki-interview-star-case-bank">interview-star-case-bank</a> — 案例素材（系统设计的证据库）</li>
+<li><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> / <a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> — 审核体系全景</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>2026 面经：字节/快手"设计百万级内容审核系统"真题变体</p>
+</li>
+</ul>

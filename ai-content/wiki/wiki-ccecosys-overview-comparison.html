@@ -1,0 +1,472 @@
+{
+  "id": "wiki-ccecosys-overview-comparison",
+  "kind": "wiki",
+  "title": "四大项目综合对比与选型",
+  "group": "B Claude Code 工程案例",
+  "slug": "ccecosys-overview-comparison",
+  "desc": "教学/方法论/编排/系统 4 生态位对比，选型决策树",
+  "tags": "Claude-Code ECC superpowers OMC claude-howto 生态对比 选型",
+  "links": [
+    "wiki-ccecosys-everything-claude-code",
+    "wiki-ccecosys-superpowers",
+    "wiki-ccecosys-oh-my-claudecode",
+    "wiki-ccecosys-claude-howto",
+    "wiki-ccbp-overview",
+    "wiki-claude-code-overview",
+    "wiki-everything-claude-code",
+    "wiki-ccbp-orchestration-workflow",
+    "wiki-ccbp-2026-features",
+    "wiki-ccbp-tips-82",
+    "wiki-claude-code-best-practices",
+    "wiki-claude-code-extension-system",
+    "wiki-ai-agent-design-patterns",
+    "wiki-multi-agent-coordination",
+    "wiki-memory-system-design",
+    "wiki-ai-learning-roadmap",
+    "wiki-ai-tools-landscape-2026"
+  ],
+  "order": 446
+}
+---
+<h2>概述</h2>
+<p>Claude Code 生态在 2025-2026 期间涌现了 4 个顶级开源项目，分别覆盖<strong>教学、方法论、编排、工业系统</strong>四个不同生态位。本页给出完整对比矩阵、选型决策树、以及面向读者审核业务的"采纳/不采纳"清单（基于 outputs/reports 里的"内部辩论"分析）。</p>
+<hr/>
+<h2>1. 一图速览</h2>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>定位</th>
+<th>核心抽象</th>
+<th>体量</th>
+<th>Stars</th>
+<th>适合谁</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>claude-howto</strong> (<a href="#/wiki-ccecosys-claude-howto">ccecosys-claude-howto</a>)</td>
+<td>教学型路线图</td>
+<td>10 模块（slash/memory/skills/subagents/MCP/hooks/plugins/checkpoints/advanced/CLI）</td>
+<td>19 MB</td>
+<td>25K+</td>
+<td>想系统学 Claude Code 的人</td>
+</tr>
+<tr>
+<td><strong>superpowers (obra)</strong> (<a href="#/wiki-ccecosys-superpowers">ccecosys-superpowers</a>)</td>
+<td>方法论框架</td>
+<td>14 个高优先级 skills + 7 阶段强制工作流</td>
+<td>1.6 MB</td>
+<td>—</td>
+<td>追求工程纪律、强 TDD 的开发者</td>
+</tr>
+<tr>
+<td><strong>everything-claude-code (affaan-m)</strong> (<a href="#/wiki-ccecosys-everything-claude-code">ccecosys-everything-claude-code</a>)</td>
+<td>工业化 harness 优化</td>
+<td>Instincts + 130+ skills + 48 agents + AgentShield + Hook 生命周期</td>
+<td>63 MB</td>
+<td>140K+</td>
+<td>需要跨 harness 落地的团队</td>
+</tr>
+<tr>
+<td><strong>oh-my-claudecode (Yeachan-Heo)</strong> (<a href="#/wiki-ccecosys-oh-my-claudecode">ccecosys-oh-my-claudecode</a>)</td>
+<td>多智能体编排</td>
+<td>6 模式 + 19 agents + tmux 跨 CLI（Claude/Codex/Gemini）</td>
+<td>60 MB</td>
+<td>28K+</td>
+<td>需要并发/多模型协作的团队</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 7 大维度对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>claude-howto</th>
+<th>superpowers</th>
+<th>ECC</th>
+<th>OMC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>类型</strong></td>
+<td>教学</td>
+<td>方法论</td>
+<td>全家桶</td>
+<td>编排</td>
+</tr>
+<tr>
+<td><strong>核心心智</strong></td>
+<td>"10 模块路线图"</td>
+<td>"7 阶段 + TDD Iron Law"</td>
+<td>"全工具集 + 安全"</td>
+<td>"6 模式 + 真并发"</td>
+</tr>
+<tr>
+<td><strong>Skill 数</strong></td>
+<td>0（含模板）</td>
+<td>14（精炼）</td>
+<td>130+（铺量）</td>
+<td>41</td>
+</tr>
+<tr>
+<td><strong>Agent 数</strong></td>
+<td>0</td>
+<td>1</td>
+<td>48</td>
+<td>19</td>
+</tr>
+<tr>
+<td><strong>Command 数</strong></td>
+<td>0（含模板）</td>
+<td>3</td>
+<td>68</td>
+<td>多</td>
+</tr>
+<tr>
+<td><strong>Hook 复杂度</strong></td>
+<td>教程级</td>
+<td>简单</td>
+<td><strong>生命周期级</strong>（6 阶段）</td>
+<td>中（OpenClaw）</td>
+</tr>
+<tr>
+<td><strong>多 Harness</strong></td>
+<td>概念覆盖</td>
+<td>7 个（最广）</td>
+<td>5 个</td>
+<td>Claude+Codex+Gemini（真起）</td>
+</tr>
+<tr>
+<td><strong>TDD 强度</strong></td>
+<td>介绍</td>
+<td><strong>Iron Law 强制</strong></td>
+<td>原则之一</td>
+<td>不强制</td>
+</tr>
+<tr>
+<td><strong>安全套件</strong></td>
+<td>介绍</td>
+<td>不内置</td>
+<td><strong>AgentShield 102 规则</strong></td>
+<td>OpenClaw 通知</td>
+</tr>
+<tr>
+<td><strong>学习曲线</strong></td>
+<td><strong>30 min - 13 hr</strong></td>
+<td>中（需理解 7 阶段）</td>
+<td>高（130+ skills）</td>
+<td>"零学习曲线"</td>
+</tr>
+<tr>
+<td><strong>适合规模</strong></td>
+<td>个人入门</td>
+<td>个人/小团队</td>
+<td>大型团队</td>
+<td>中大团队</td>
+</tr>
+<tr>
+<td><strong>Token 消耗</strong></td>
+<td>极低</td>
+<td>中</td>
+<td>中</td>
+<td>高（多 worker）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>3. 选型决策树</h2>
+<pre><code>                        想用 Claude Code 提效
+                                ↓
+                        是否已经会用？
+                          /        \
+                         否          是
+                         ↓           ↓
+                  claude-howto   主要痛点是什么？
+                                  /     |     \
+                            假装完成  漂移   重复劳动
+                            /多模型   /想要   /想要全家桶
+                                |     纪律      |
+                                ↓     ↓         ↓
+                              OMC  superpowers  ECC
+</code></pre>
+<h3>单条目快速决策</h3>
+<ul>
+<li><strong>从 0 开始</strong> → claude-howto</li>
+<li><strong>AI 总是"装作完成了"</strong> → OMC（Ralph 模式）</li>
+<li><strong>AI 总是跳步偷懒</strong> → superpowers（7 阶段 Hard-Gate）</li>
+<li><strong>想一次性铺好工业系统</strong> → ECC</li>
+<li><strong>想要多模型咨询</strong> → OMC（/ccg）</li>
+<li><strong>想要 token 省 50%</strong> → ECC（model routing）+ OMC（Smart Model Routing）</li>
+</ul>
+<hr/>
+<h2>4. 4 个项目的"互补"而非"竞争"</h2>
+<p>它们其实是<strong>不同生态位</strong>：</p>
+<pre><code>入门门户          教学      claude-howto     ←── 谁都先看这个
+    ↓
+进阶选择          方法论    superpowers      ←── 强工程纪律
+                  编排      OMC              ←── 多智能体并发
+                  系统      ECC              ←── 工业级全家桶
+</code></pre>
+<p><strong>理想路径</strong>：先 claude-howto 学完 → 根据自己痛点选其中 1-2 个深用。</p>
+<hr/>
+<h2>5. 读者审核场景的"采纳/不采纳"清单</h2>
+<blockquote>
+<p>来自 outputs/reports/2026-04-30 的"内部正反方辩论"分析</p>
+</blockquote>
+<h3>✅ 采纳（已或将落地）</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>借鉴点</th>
+<th>来源</th>
+<th>落地位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>任务规模分档执行</strong>（小任务直接做 / 中任务 plan / 大任务 7 阶段）</td>
+<td>superpowers</td>
+<td>SOUL.md 工作模式</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>困难任务先 Explore，再 Plan，再 Execute</strong></td>
+<td>ECC search-first</td>
+<td>Workflow</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>完成大任务后强制反思 → 升级 Skill</strong></td>
+<td>ECC instincts（简化版）</td>
+<td>MEMORY.md 末尾</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Skill 候选机制</strong>（3 次同类条目升级为 Skill）</td>
+<td>自创+ECC 启发</td>
+<td>MEMORY.md 顶部</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>3 条安全底线</strong>（永不读密钥文件 / 输出前扫密钥前缀 / 危险 shell 拒绝）</td>
+<td>ECC AgentShield</td>
+<td>MEMORY.md 安全节</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>Socratic 反问澄清模糊需求</strong></td>
+<td>OMC /deep-interview</td>
+<td>工作流</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>Ralph 心智："必须真的完成"</strong></td>
+<td>OMC</td>
+<td>反"假装完成"</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>Two-stage review</strong>（spec 一致性 → 代码质量）</td>
+<td>superpowers</td>
+<td>修改建议 review</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>Pre-compact 总结</strong>（会话压缩前主动写小结）</td>
+<td>ECC hook</td>
+<td>MEMORY 工作流</td>
+</tr>
+</tbody>
+</table>
+<h3>❌ 不采纳（明确放弃）</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>不采纳点</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>完整 AgentShield npm 集成</td>
+<td>维护成本不划算，3 条规则够用</td>
+</tr>
+<tr>
+<td>2</td>
+<td>tmux 跨 CLI 多进程编排</td>
+<td>个人场景用不上</td>
+</tr>
+<tr>
+<td>3</td>
+<td>强制 TDD 用于所有任务</td>
+<td>脚本/PPT/报告任务不需要</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Instincts 自动抽取</td>
+<td>噪音风险，改用人工反思</td>
+</tr>
+<tr>
+<td>5</td>
+<td>把 claude-howto 10 模块目录直接搬过来</td>
+<td>WorkBuddy 概念体系不同</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>6. 我现在 vs. 借鉴后的对比表</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>我现在（SOUL+IDENTITY+MEMORY+Skills）</th>
+<th>借鉴后增强</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工作流</td>
+<td>Craft / Plan / Ask 三模式</td>
+<td>三模式不变，但<strong>任务规模分档</strong>触发不同深度</td>
+</tr>
+<tr>
+<td>记忆</td>
+<td>MEMORY.md + 日记，<strong>手动</strong>追加</td>
+<td>加入"反思+候选+升级 Skill"机制</td>
+</tr>
+<tr>
+<td>安全</td>
+<td>personal_files_safety 已覆盖文件安全</td>
+<td>新增<strong>密钥扫描 + 危险 shell 拒绝</strong>3 条</td>
+</tr>
+<tr>
+<td>学习闭环</td>
+<td>无</td>
+<td>"完成→反思→候选→Skill" 闭环</td>
+</tr>
+<tr>
+<td>复杂任务</td>
+<td>直接做或 Plan</td>
+<td><strong>先 Explore 子 agent 探索</strong>，再 Plan</td>
+</tr>
+<tr>
+<td>需求模糊时</td>
+<td>直接 AskUserQuestion</td>
+<td>先用 Socratic 反问框架问 2–3 个澄清问题</td>
+</tr>
+<tr>
+<td>评审</td>
+<td>一次性写完检查</td>
+<td><strong>Two-stage</strong>：先 spec 对照，再代码质量</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. 审核业务直接借鉴清单（4 项目交叉）</h2>
+<table>
+<thead>
+<tr>
+<th>借鉴</th>
+<th>来源</th>
+<th>落到审核业务</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hook 生命周期 6 阶段</td>
+<td>ECC</td>
+<td>审核工作台 SessionStart/Stop/PreCompact</td>
+</tr>
+<tr>
+<td>Search-First 决策矩阵</td>
+<td>ECC</td>
+<td>选型敏感词库 / 第三方 OCR</td>
+</tr>
+<tr>
+<td>brainstorming Hard-Gate</td>
+<td>superpowers</td>
+<td>上线新模型前必须有写好的设计</td>
+</tr>
+<tr>
+<td>2-5 分钟 task 切片</td>
+<td>superpowers</td>
+<td>24 周方案细化到 4 小时颗粒</td>
+</tr>
+<tr>
+<td>Two-stage review</td>
+<td>superpowers</td>
+<td>AI 修改建议先 spec 再质量</td>
+</tr>
+<tr>
+<td>Ralph 心智</td>
+<td>OMC</td>
+<td>修改建议必须 verify 通过才出口</td>
+</tr>
+<tr>
+<td>Smart Model Routing</td>
+<td>OMC + ECC</td>
+<td>词库→RoBERTa→Qwen3-8B→DeepSeek R1 四级路由</td>
+</tr>
+<tr>
+<td>/ccg 多模型顾问</td>
+<td>OMC</td>
+<td>复杂判断让多模型投票</td>
+</tr>
+<tr>
+<td>10 模块自评</td>
+<td>claude-howto</td>
+<td>新员工自评推荐学习路径</td>
+</tr>
+<tr>
+<td>特性×用例组合表</td>
+<td>claude-howto</td>
+<td>模型×场景组合表</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. 4 项目演化时间线（生态背景）</h2>
+<pre><code>2024.10  Jesse Vincent 发表 superpowers 雏形
+2024.12  affaan-m 启动 ECC（Anthropic Hackathon）
+2025.04  Claude Code 公开发布 → 4 项目全部加速
+2025.10  superpowers 1.0 发布（blog.fsck.com）
+2025.11  ECC 1.x 系列稳定
+2026.01  OMC 进入 v3.x
+2026.02  ECC AgentShield + GitHub Marketplace
+2026.03  ECC 1.8 Harness Performance System / OMC tmux 真并发 v4.4
+2026.04  ECC 2.0-rc 发布 / claude-howto 25K+ stars
+</code></pre>
+<hr/>
+<h2>9. 关键要点</h2>
+<ol>
+<li><strong>4 项目互补不冲突</strong>：教学 + 方法论 + 编排 + 系统，不同生态位</li>
+<li><strong>入门必读 claude-howto</strong>，进阶按痛点选其他 3 个</li>
+<li><strong>方法论价值</strong>：superpowers 的 7 阶段 + Hard-Gate 是最浓缩的工程经验</li>
+<li><strong>真并发突破</strong>：OMC 的 tmux 跨 CLI 是 Claude Code 生态的最激进创新</li>
+<li><strong>工业落地参考</strong>：ECC 是"可以直接抄的厂房布局"</li>
+<li><strong>借鉴 ≠ 全抄</strong>：辩论式选择性吸收，3 条安全底线 &gt; 整个 AgentShield npm</li>
+<li><strong>审核业务的 10 条交叉借鉴</strong>：Hook + 决策矩阵 + Hard-Gate + Ralph + 路由 + 评审 + 自评等</li>
+</ol>
+<hr/>
+<h2>来源</h2>
+<ul>
+
+<li>4 个仓库本地副本：raw/everything-claude-code-affaan / raw/superpowers-obra / raw/oh-my-claudecode-yeachan / raw/claude-howto-jaipuria</li>
+</ul>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ccecosys-everything-claude-code">ccecosys-everything-claude-code</a> | <a href="#/wiki-ccecosys-superpowers">ccecosys-superpowers</a> | <a href="#/wiki-ccecosys-oh-my-claudecode">ccecosys-oh-my-claudecode</a> | <a href="#/wiki-ccecosys-claude-howto">ccecosys-claude-howto</a></li>
+<li><a href="#/wiki-ccbp-overview">ccbp-overview</a> | <a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a> | <a href="#/wiki-ccbp-2026-features">ccbp-2026-features</a> | <a href="#/wiki-ccbp-tips-82">ccbp-tips-82</a></li>
+<li><a href="#/wiki-claude-code-overview">claude-code-overview</a> | <a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a> | <a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a> | <a href="#/wiki-everything-claude-code">everything-claude-code</a></li>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> | <a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> | <a href="#/wiki-memory-system-design">memory-system-design</a></li>
+<li><a href="#/wiki-ai-learning-roadmap">ai-learning-roadmap</a> | <a href="#/wiki-ai-tools-landscape-2026">ai-tools-landscape-2026</a></li>
+</ul>

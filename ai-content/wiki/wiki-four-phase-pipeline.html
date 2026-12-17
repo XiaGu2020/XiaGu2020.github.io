@@ -1,0 +1,390 @@
+{
+  "id": "wiki-four-phase-pipeline",
+  "kind": "wiki",
+  "title": "四阶段工作流",
+  "group": "C 知识库维护",
+  "slug": "four-phase-pipeline",
+  "desc": "Ingest → Compile → Query → Lint",
+  "tags": "工作流 Karpathy 核心概念",
+  "links": [
+    "wiki-ingest-workflow",
+    "wiki-knowledge-compounding",
+    "wiki-lint-workflow",
+    "wiki-query-workflow",
+    "wiki-three-layer-architecture"
+  ],
+  "order": 457
+}
+---
+<h2>概述</h2>
+<p>LLM Wiki 的运行遵循四个阶段的循环流水线：摄取（Ingest）→ 编译（Compile）→ 查询与增强（Query &amp; Augment）→ 检查与维护（Lint &amp; Maintain）。四阶段形成闭环，知识库持续生长。每个阶段都有明确的输入输出、触发条件和异常处理机制。</p>
+<h2>详细内容</h2>
+<h3>阶段总览</h3>
+<pre><code>┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐
+│  Ingest │───→│ Compile │───→│  Query  │───→│  Lint   │
+│  (摄取) │    │  (编译) │    │ (查询)  │    │ (检查)  │
+└────┬────┘    └─────────┘    └────┬────┘    └────┬────┘
+     │                             │              │
+     └─────────────────────────────┘──────────────┘
+                   持续循环
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">触发方式</th>
+<th style="text-align:left">输入</th>
+<th style="text-align:left">输出</th>
+<th style="text-align:left">耗时预期</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Ingest</td>
+<td style="text-align:left">人工触发（新资料入库）</td>
+<td style="text-align:left">raw/ 新文件</td>
+<td style="text-align:left">wiki/ 新页面 + 索引更新</td>
+<td style="text-align:left">每篇 1-3 轮对话</td>
+</tr>
+<tr>
+<td style="text-align:left">Compile</td>
+<td style="text-align:left">Ingest 后自动触发</td>
+<td style="text-align:left">raw/ 文件 + 现有 wiki/</td>
+<td style="text-align:left">摘要页 + 概念页 + 交叉引用</td>
+<td style="text-align:left">自动完成</td>
+</tr>
+<tr>
+<td style="text-align:left">Query</td>
+<td style="text-align:left">人工触发（提问）</td>
+<td style="text-align:left">问题 + wiki/ 知识</td>
+<td style="text-align:left">回答 + 可能的回写页面</td>
+<td style="text-align:left">即时</td>
+</tr>
+<tr>
+<td style="text-align:left">Lint</td>
+<td style="text-align:left">定时触发 / 人工触发</td>
+<td style="text-align:left">全量 wiki/ 页面</td>
+<td style="text-align:left">健康报告 + 修复建议</td>
+<td style="text-align:left">定期执行</td>
+</tr>
+</tbody>
+</table>
+<h3>阶段 1：摄取（Ingest）</h3>
+<p>摄取是知识库生长的入口，将新原始资料转化为结构化知识。</p>
+<p><strong>详细流程</strong>：</p>
+<pre><code>1. 人类将新资料放入 raw/ 目录
+   └→ 格式要求：Markdown（非 MD 需先转换）
+   └→ 命名规范：raw/source-{来源简称}.md
+
+2. 通知 LLM 处理新资料
+   └→ 指令示例："请摄取 "
+
+3. LLM 执行摄取流程：
+   a. 读取 AGENTS.md（Schema）确认规则
+   b. 读取 wiki/index.md 了解已有知识结构
+   c. 读取新 raw 文件，提取关键信息
+   d. 与人类讨论重点和关注方向
+   e. 生成 wiki/source-{name}.md（来源摘要页）
+   f. 创建或更新相关概念页
+   g. 更新 wiki/index.md 索引
+   h. 更新受影响页面的交叉引用
+</code></pre>
+<p><strong>摄取质量检查清单</strong>：</p>
+<ul>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>来源摘要页是否准确反映原文核心观点</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>新概念是否与已有概念建立了合理的关联</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>index.md 是否已更新且未超出 Token 预算</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>frontmatter 字段是否完整（title, type, tags, sources, confidence）</li>
+<li class="task-list-item"><input class="task-list-item-checkbox" disabled="" type="checkbox"/>所有事实性陈述是否可追溯到 raw/ 来源</li>
+</ul>
+<h3>阶段 2：编译（Compile）</h3>
+<p>编译是 LLM 将原始数据转化为结构化知识的核心过程。</p>
+<p><strong>详细流程</strong>：</p>
+<pre><code>1. 生成来源摘要页
+   └→ 提取核心论点（3-5 条）
+   └→ 记录关键细节和数据
+   └→ 标注与现有知识的关联点
+
+2. 创建/更新概念页
+   └→ 新概念：创建独立概念页
+   └→ 已有概念：合并新信息，标注来源
+   └→ 矛盾信息：并列呈现，标注各自来源
+
+3. 建立交叉引用
+   └→ 新页面引用相关已有页面（related 字段）
+   └→ 已有页面反向引用新页面
+   └→ 使用 双向链接 语法
+
+4. 维护全局索引
+   └→ 在 index.md 中添加新页面条目
+   └→ 检查 Token 预算（&lt; 4000 tokens）
+   └→ 超出预算时拆分为子索引
+</code></pre>
+<p><strong>编译策略</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">编译策略</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">全新主题</td>
+<td style="text-align:left">创建新概念页 + 摘要页</td>
+<td style="text-align:left">建立新的知识节点</td>
+</tr>
+<tr>
+<td style="text-align:left">已有主题的新信息</td>
+<td style="text-align:left">更新现有概念页</td>
+<td style="text-align:left">合并信息，标注新来源</td>
+</tr>
+<tr>
+<td style="text-align:left">跨主题关联</td>
+<td style="text-align:left">创建对比页或分析页</td>
+<td style="text-align:left">建立知识间的桥梁</td>
+</tr>
+<tr>
+<td style="text-align:left">矛盾信息</td>
+<td style="text-align:left">并列展示 + 标注 confidence</td>
+<td style="text-align:left">不删除旧信息，让人类判断</td>
+</tr>
+</tbody>
+</table>
+<h3>阶段 3：查询与增强（Query &amp; Augment）</h3>
+<p>查询是知识库的核心价值输出环节，也是知识复利的驱动力。</p>
+<p><strong>详细流程</strong>：用户提问 → LLM 读 index.md 定位相关页面 → 深读相关 Wiki 页面（必要时回溯 raw/）→ 综合回答 → 触发知识回写。</p>
+<p><strong>知识回写（File Back）触发条件</strong>：</p>
+<ul>
+<li>查询揭示了新的概念关联</li>
+<li>回答包含跨多页面的综合洞察</li>
+<li>用户确认回答质量高、值得沉淀</li>
+</ul>
+<p><strong>查询输出格式</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">输出类型</th>
+<th style="text-align:left">适用场景</th>
+<th style="text-align:left">存放位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">对话回答</td>
+<td style="text-align:left">简单事实查询</td>
+<td style="text-align:left">不持久化</td>
+</tr>
+<tr>
+<td style="text-align:left">Markdown 报告</td>
+<td style="text-align:left">深度分析、周报</td>
+<td style="text-align:left"><code>outputs/reports/</code></td>
+</tr>
+<tr>
+<td style="text-align:left">对比表格</td>
+<td style="text-align:left">方案选型、技术对比</td>
+<td style="text-align:left"><code>outputs/reports/</code> 或回写 wiki/</td>
+</tr>
+<tr>
+<td style="text-align:left">新 Wiki 页面</td>
+<td style="text-align:left">高质量洞察沉淀</td>
+<td style="text-align:left"><code>wiki/</code></td>
+</tr>
+</tbody>
+</table>
+<h3>阶段 4：检查与维护（Lint &amp; Maintain）</h3>
+<p>Lint 是知识库的"健康体检"，确保知识质量不退化。</p>
+<p><strong>触发方式</strong>：定时触发（推荐每周一次）、人工触发（重大变更后）、WorkBuddy 自动化执行。</p>
+<p><strong>检查流程</strong>：结构性检查（死链、孤立页、缺失摘要、索引完整性）→ 内容质量检查（矛盾、过时、来源验证、frontmatter 合规）→ 生成健康报告（<code>outputs/lint-report-{date}.md</code>，分 Critical/Warning/Info 三级）→ 可选自动修复。</p>
+<p><strong>Lint 检查项清单</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">检查项</th>
+<th style="text-align:left">级别</th>
+<th style="text-align:left">自动修复</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">死链</td>
+<td style="text-align:left">Critical</td>
+<td style="text-align:left">否</td>
+<td style="text-align:left">需要人工判断是删除链接还是创建缺失页</td>
+</tr>
+<tr>
+<td style="text-align:left">缺失来源摘要</td>
+<td style="text-align:left">Warning</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">自动触发 Ingest 流程</td>
+</tr>
+<tr>
+<td style="text-align:left">孤立页面</td>
+<td style="text-align:left">Warning</td>
+<td style="text-align:left">否</td>
+<td style="text-align:left">可能是新页面尚未关联</td>
+</tr>
+<tr>
+<td style="text-align:left">frontmatter 缺失</td>
+<td style="text-align:left">Warning</td>
+<td style="text-align:left">部分</td>
+<td style="text-align:left">可自动补全 created/updated</td>
+</tr>
+<tr>
+<td style="text-align:left">索引遗漏</td>
+<td style="text-align:left">Info</td>
+<td style="text-align:left">是</td>
+<td style="text-align:left">自动添加到 index.md</td>
+</tr>
+<tr>
+<td style="text-align:left">过时内容</td>
+<td style="text-align:left">Info</td>
+<td style="text-align:left">否</td>
+<td style="text-align:left">标注后等待人工确认</td>
+</tr>
+</tbody>
+</table>
+<h3>状态转换模型</h3>
+<p>每个 Wiki 页面在四阶段中有明确的状态：</p>
+<pre><code>[不存在] ──Ingest──→ [草稿] ──Compile──→ [已发布]
+                                            │
+                          Query 回写 ←──────┤
+                                            │
+                          Lint 标注 ←────────┤
+                                            │
+                       [需更新] ←── Lint 发现过时
+                          │
+                     重新 Compile ──→ [已发布]
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">状态</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">触发转换的阶段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">不存在</td>
+<td style="text-align:left">raw/ 中有资料但 wiki/ 无对应页面</td>
+<td style="text-align:left">-</td>
+</tr>
+<tr>
+<td style="text-align:left">草稿</td>
+<td style="text-align:left">LLM 初步生成，待完善</td>
+<td style="text-align:left">Ingest</td>
+</tr>
+<tr>
+<td style="text-align:left">已发布</td>
+<td style="text-align:left">内容完整、引用正确、已加入索引</td>
+<td style="text-align:left">Compile</td>
+</tr>
+<tr>
+<td style="text-align:left">需更新</td>
+<td style="text-align:left">Lint 发现内容过时或存在问题</td>
+<td style="text-align:left">Lint</td>
+</tr>
+</tbody>
+</table>
+<h3>异常处理</h3>
+<p>各阶段的典型异常及处理方案：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">异常</th>
+<th style="text-align:left">处理方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Ingest</td>
+<td style="text-align:left">Raw 文件格式不规范</td>
+<td style="text-align:left">拒绝摄取，提示人类修复格式后重试</td>
+</tr>
+<tr>
+<td style="text-align:left">Ingest</td>
+<td style="text-align:left">Raw 文件过大（&gt; 50k tokens）</td>
+<td style="text-align:left">分段摄取，生成多个摘要页</td>
+</tr>
+<tr>
+<td style="text-align:left">Ingest</td>
+<td style="text-align:left">内容与已有知识严重矛盾</td>
+<td style="text-align:left">创建 low confidence 页面，等待人工确认</td>
+</tr>
+<tr>
+<td style="text-align:left">Compile</td>
+<td style="text-align:left">索引 Token 超出预算</td>
+<td style="text-align:left">自动拆分为子索引（按主题分类）</td>
+</tr>
+<tr>
+<td style="text-align:left">Compile</td>
+<td style="text-align:left">概念页合并冲突</td>
+<td style="text-align:left">并列展示不同来源的说法，标注各自 confidence</td>
+</tr>
+<tr>
+<td style="text-align:left">Query</td>
+<td style="text-align:left">知识库中无相关信息</td>
+<td style="text-align:left">告知"未覆盖"，建议添加相关 raw 资料</td>
+</tr>
+<tr>
+<td style="text-align:left">Query</td>
+<td style="text-align:left">File Back 时页面已存在</td>
+<td style="text-align:left">合并更新而非覆盖，保留已有内容</td>
+</tr>
+<tr>
+<td style="text-align:left">Lint</td>
+<td style="text-align:left">大量死链（&gt; 10 条）</td>
+<td style="text-align:left">生成批量修复建议，优先处理 Critical 级别</td>
+</tr>
+<tr>
+<td style="text-align:left">Lint</td>
+<td style="text-align:left">自动修复引入新问题</td>
+<td style="text-align:left">回滚修复，标记为需人工介入</td>
+</tr>
+</tbody>
+</table>
+<h3>优化策略</h3>
+<p><strong>效率优化</strong>：</p>
+<ol>
+<li><strong>增量编译</strong>：仅重新编译受新资料影响的页面，而非全量重建</li>
+<li><strong>索引分层</strong>：主索引 + 主题子索引，减少每次查询的 Token 消耗</li>
+<li><strong>批量摄取</strong>：多个相关资料一次性摄取，减少重复的索引更新</li>
+<li><strong>Lint 缓存</strong>：记录上次 Lint 结果，仅检查有变更的页面</li>
+</ol>
+<p><strong>质量优化</strong>：</p>
+<ol>
+<li><strong>人工审核环节</strong>：关键概念页编译后放入 <code>_drafts/</code>，人工确认后移入正式目录</li>
+<li><strong>多轮对话摄取</strong>：复杂资料通过多轮对话确认重点，而非一次性自动编译</li>
+<li><strong>交叉验证</strong>：同一事实要求至少 2 个独立来源才标注为 high confidence</li>
+<li><strong>定期深度 Lint</strong>：每月进行一次全面的内容一致性检查（不仅是结构检查）</li>
+</ol>
+<h3>闭环循环</h3>
+<pre><code>阶段 1 → 阶段 2 → 阶段 3 → 阶段 4 → 回到阶段 1
+        (摄取)  (编译)   (查询)   (检查)
+</code></pre>
+<p>四阶段不是一次性的线性过程，而是<strong>持续螺旋上升</strong>的循环：</p>
+<ul>
+<li>每次 Ingest 新资料，知识库体量增长</li>
+<li>每次 Query 回写，知识库深度增长</li>
+<li>每次 Lint 修复，知识库质量提升</li>
+</ul>
+<h2>关键要点</h2>
+<ul>
+<li>四阶段是<strong>循环</strong>的，不是一次性的线性过程</li>
+<li>阶段 3 的"回写机制"是知识复利的核心驱动力</li>
+<li>阶段 4 的 Lint 可通过 WorkBuddy 自动化定时执行</li>
+<li>每个阶段都需要明确的异常处理策略，避免错误传播</li>
+<li>增量编译和索引分层是规模化后的关键优化手段</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ingest-workflow">ingest-workflow</a> — 摄取工作流详解</li>
+<li><a href="#/wiki-query-workflow">query-workflow</a> — 查询工作流详解</li>
+<li><a href="#/wiki-lint-workflow">lint-workflow</a> — 检查维护详解</li>
+<li><a href="#/wiki-knowledge-compounding">knowledge-compounding</a> — 知识复利</li>
+<li><a href="#/wiki-three-layer-architecture">three-layer-architecture</a> — 四阶段管线运行于三层架构之上</li>
+</ul>

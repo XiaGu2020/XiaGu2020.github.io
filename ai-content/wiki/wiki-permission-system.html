@@ -1,0 +1,259 @@
+{
+  "id": "wiki-permission-system",
+  "kind": "wiki",
+  "title": "多层权限系统",
+  "group": "B Claude Code 工程案例",
+  "slug": "permission-system",
+  "desc": "7+ 层检查、Fail-Closed/Open",
+  "tags": "安全 权限 Agent Claude-Code",
+  "links": [
+    "wiki-abort-controller-topology",
+    "wiki-layered-distrust",
+    "wiki-claude-code-overview",
+    "wiki-claude-code-extension-system"
+  ],
+  "order": 439
+}
+---
+<h2>概述</h2>
+<p>Claude Code 实现了 7+ 层权限检查体系和最多 9 路并行竞赛的权限决策模式。核心安全设计是"分类器转录排除 assistant 的 text 内容"——因为主模型的输出是不可信输入（layered-distrust|分层不信任 原则）。</p>
+<p>这套权限体系的设计哲学与企业级内容审核系统高度相似——都需要在"不信任任何单一来源"的前提下做出安全决策。</p>
+<h2>多层权限模型</h2>
+<p>Claude Code 的权限体系可以抽象为四个维度：</p>
+<h3>用户权限层</h3>
+<p>用户是权限的最终授权者，但系统不完全信任用户的判断：</p>
+<pre><code>settings.json (持久化白名单/黑名单)
+├── allowedTools: ["Bash(git *)", "Read"]     # 工具白名单
+├── deniedTools: ["Bash(rm -rf *)"]           # 工具黑名单（不可覆盖）
+└── trustPrompt: false                        # 是否信任 .claude/ 提示
+</code></pre>
+<p>用户权限的三级模式：</p>
+<ul>
+<li><strong>Plan 模式</strong>：只读分析，不执行任何工具（最安全）</li>
+<li><strong>Normal 模式</strong>：需逐一确认高危工具调用</li>
+<li><strong>Auto 模式</strong>：信任 ML 分类器自动审批（最高效但需分类器保障安全）</li>
+</ul>
+<h3>工具权限层</h3>
+<p>每个工具有独立的权限等级，形成细粒度的访问控制矩阵：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具类型</th>
+<th style="text-align:left">默认权限</th>
+<th style="text-align:left">风险等级</th>
+<th style="text-align:left">自动审批条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Read / Glob / Grep</td>
+<td style="text-align:left">始终允许</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">无需审批</td>
+</tr>
+<tr>
+<td style="text-align:left">Edit / Write</td>
+<td style="text-align:left">需确认</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">acceptEdits 快速路径</td>
+</tr>
+<tr>
+<td style="text-align:left">Bash</td>
+<td style="text-align:left">需分类器</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">ML 分类器判定安全</td>
+</tr>
+<tr>
+<td style="text-align:left">MCP 外部工具</td>
+<td style="text-align:left">严格审批</td>
+<td style="text-align:left">极高</td>
+<td style="text-align:left">仅白名单匹配</td>
+</tr>
+</tbody>
+</table>
+<h3>文件权限层（8 层路径验证）</h3>
+<pre><code>引号清理 → UNC 阻断 → 波浪号变体 → Shell 展开
+→ Glob 写阻断 → 路径解析+符号链接 → isPathAllowed → 危险删除检测
+</code></pre>
+<p>每一层解决一类路径注入攻击：</p>
+<ul>
+<li><strong>引号清理</strong>：防止 <code>"path"</code> 中嵌入转义字符</li>
+<li><strong>UNC 阻断</strong>：拒绝 <code>\\server\share</code> 路径（Windows 网络路径攻击）</li>
+<li><strong>波浪号变体</strong>：处理 <code>~</code>, <code>~user</code>, <code>~+</code>, <code>~-</code> 等 shell 展开</li>
+<li><strong>符号链接解析</strong>：<code>realpath()</code> 防止通过软链接逃逸到 <code>cwd</code> 之外</li>
+<li><strong>危险删除检测</strong>：匹配 <code>rm -rf /</code>, <code>rm -rf ~</code> 等模式</li>
+</ul>
+<h3>网络权限层</h3>
+<p>网络访问受到最严格的限制：</p>
+<ul>
+<li>MCP 服务器连接需要显式配置</li>
+<li>WebFetch 受域名白名单限制</li>
+<li>Bash 中的 <code>curl</code>/<code>wget</code> 受工具权限约束</li>
+</ul>
+<h2>7+ 层权限检查流程</h2>
+<pre><code>用户指令 → 规则引擎 → 模式转换 → 安全检查前置 → acceptEdits 快速路径
+                → 安全白名单 → ML 分类器 → 断路器 → Hook 系统
+</code></pre>
+<p>完整的权限检查是一个责任链模式（Chain of Responsibility），每一层可以做三种决策：</p>
+<ol>
+<li><strong>ALLOW</strong> — 明确放行，跳过后续检查</li>
+<li><strong>DENY</strong> — 明确拒绝，立即返回</li>
+<li><strong>PASS</strong> — 本层无法决定，传递给下一层</li>
+</ol>
+<pre><code class="language-typescript">// 伪代码：权限检查责任链
+type Decision = 'allow' | 'deny' | 'pass';
+
+const checkChain: PermissionChecker[] = [
+  ruleEngineCheck,       // settings.json 中的显式规则
+  modeCheck,             // Plan 模式直接拒绝写操作
+  safetyPreCheck,        // 危险命令模式匹配
+  acceptEditsShortcut,   // 编辑确认快速路径
+  whitelistCheck,        // 安全命令白名单（git status 等）
+  mlClassifierCheck,     // ML 分类器（2s 超时）
+  circuitBreakerCheck,   // 断路器（分类器失败时 fail-closed）
+  hookCheck,             // 用户自定义 Hook
+];
+</code></pre>
+<h2>权限决策的 Race Pattern</h2>
+<p>最多 9 路并行竞赛，<code>createResolveOnce&lt;T&gt;</code> 保证只有一个胜出：</p>
+<pre><code>Race 1: Coordinator Handler       ← 多代理协调模式
+Race 2: Swarm Worker Handler      ← Swarm 工作节点
+Race 3: Speculative Classifier    ← 2s 超时的 ML 预判
+Race 4: Interactive Handler       ← 用户交互（5 个子通道）
+  ├── Local UI（终端按钮）
+  ├── Bridge（claude.ai 远程）
+  ├── Channel（Telegram/iMessage）
+  ├── Permission Hook（自定义钩子）
+  └── Bash Classifier（异步 ML 分类）
+</code></pre>
+<p>分类器自动审批后显示短暂 checkmark（聚焦 3s / 失焦 1s），200ms 宽限期忽略意外按键。</p>
+<h3>白名单机制</h3>
+<p>白名单是权限检查的"快速通道"，分为静态和动态两类：</p>
+<p><strong>静态白名单</strong>（settings.json 配置）：</p>
+<pre><code class="language-json">{
+  "allowedTools": [
+    "Bash(git *)",
+    "Bash(npm test)",
+    "Bash(cargo build)",
+    "Read",
+    "Glob"
+  ]
+}
+</code></pre>
+<p><strong>动态白名单</strong>（运行时积累）：</p>
+<ul>
+<li><code>acceptEdits</code> 快速路径：用户确认一次编辑后，同类编辑自动放行</li>
+<li>ML 分类器缓存：相同命令模式的分类结果可复用</li>
+<li>会话级信任提升：用户连续 allow 同一工具后自动建议加入白名单</li>
+</ul>
+<h2>Hook 安全不变量</h2>
+<p><strong>Hook 的 allow 永远不能覆盖 settings.json 中的 deny 规则</strong>（inc-4788 安全修复）。</p>
+<p>26 种 Hook 事件 × 5 种 Hook 类型（command / prompt / agent / http / function），但安全边界严格：</p>
+<h3>Fail-Closed vs Fail-Open 精细分层</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">策略</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">ML 分类器失败</td>
+<td style="text-align:left"><strong>Fail-Closed</strong></td>
+<td style="text-align:left">网络 DoS 不能绕过安全</td>
+</tr>
+<tr>
+<td style="text-align:left">Handoff 审查失败</td>
+<td style="text-align:left">Fail-Open + 警告</td>
+<td style="text-align:left">工作已完成，阻断无意义</td>
+</tr>
+<tr>
+<td style="text-align:left">Permission Hook 失败</td>
+<td style="text-align:left">Fail-through</td>
+<td style="text-align:left">扩展点不能阻断核心流程</td>
+</tr>
+</tbody>
+</table>
+<h3>安全不变量总结</h3>
+<ol>
+<li><strong>deny 优先</strong>：deny 规则在任何层级都不可被 allow 覆盖</li>
+<li><strong>分类器不信任 LLM 输出</strong>：转录内容排除 assistant 的 text</li>
+<li><strong>projectSettings 隔离</strong>：仓库中的 <code>.claude/</code> 配置不能修改 autoMemoryDirectory</li>
+<li><strong>Hook 边界</strong>：Hook 只能收紧权限，不能放宽</li>
+</ol>
+<h2>在审核系统中的权限设计借鉴</h2>
+<p>Claude Code 的权限模型与内容审核系统有深层的架构对应：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Claude Code 概念</th>
+<th style="text-align:left">审核系统类比</th>
+<th style="text-align:left">设计原理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">7 层权限检查</td>
+<td style="text-align:left">4 层审核漏斗（规则→ML→人工→复审）</td>
+<td style="text-align:left">责任链逐层过滤</td>
+</tr>
+<tr>
+<td style="text-align:left">ML 分类器 Fail-Closed</td>
+<td style="text-align:left">审核模型不确定时转人工</td>
+<td style="text-align:left">安全优先于效率</td>
+</tr>
+<tr>
+<td style="text-align:left">白名单快速路径</td>
+<td style="text-align:left">已知安全内容直接放行</td>
+<td style="text-align:left">减少不必要的计算</td>
+</tr>
+<tr>
+<td style="text-align:left">deny 不可覆盖</td>
+<td style="text-align:left">法律违规内容无论如何都拒绝</td>
+<td style="text-align:left">硬性安全底线</td>
+</tr>
+<tr>
+<td style="text-align:left">Race Pattern</td>
+<td style="text-align:left">多模型并行审核取最快</td>
+<td style="text-align:left">低延迟决策</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-java">// Java 审核系统中的责任链模式类比
+public interface AuditChecker {
+    AuditDecision check(Content content);
+}
+
+public class AuditChain {
+    private final List&lt;AuditChecker&gt; checkers = List.of(
+        new BlacklistChecker(),      // ≈ deny 规则
+        new WhitelistChecker(),      // ≈ 白名单快速路径
+        new RuleEngineChecker(),     // ≈ 规则引擎
+        new MLModelChecker(),        // ≈ ML 分类器
+        new HumanReviewChecker()     // ≈ Interactive Handler
+    );
+
+    public AuditDecision evaluate(Content content) {
+        for (AuditChecker checker : checkers) {
+            AuditDecision decision = checker.check(content);
+            if (decision != AuditDecision.PASS) return decision;
+        }
+        return AuditDecision.DENY; // fail-closed
+    }
+}
+</code></pre>
+<h2>关键要点</h2>
+<ul>
+<li><strong>安全边界不是"人 vs AI"，而是"任何一层 AI 的输出 vs 另一层 AI 的输入"</strong></li>
+<li>projectSettings 被排除在 autoMemoryDirectory 之外——防止恶意仓库通过提交配置获取写权限</li>
+<li>分类器不信任主模型输出是 AI 安全最前沿的认知</li>
+<li>权限模型的四个维度（用户/工具/文件/网络）形成纵深防御，任一维度的突破不会导致全面失陷</li>
+<li>与 Java 企业级安全框架（Spring Security 的 FilterChain）设计思路一脉相承</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-layered-distrust">layered-distrust</a> — 权限系统是分层不信任的具体落地</li>
+<li><a href="#/wiki-abort-controller-topology">abort-controller-topology</a> — 并发控制中的权限传播</li>
+</ul>

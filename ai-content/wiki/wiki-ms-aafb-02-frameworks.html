@@ -1,0 +1,268 @@
+{
+  "id": "wiki-ms-aafb-02-frameworks",
+  "kind": "wiki",
+  "title": "L02 框架：MAF vs Azure AI Agent Service",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-02-frameworks",
+  "desc": "SDK vs PaaS 选型、微软组合最佳实践",
+  "tags": "Agent MAF Azure 框架对比",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-ms-aafb-14-microsoft-agent-framework",
+    "wiki-agent-engineering-practice",
+    "wiki-function-calling-tool-use",
+    "wiki-ms-aafb-01-intro",
+    "wiki-ms-aafb-03-design-principles"
+  ],
+  "order": 359
+}
+---
+<h2>概述</h2>
+<p>本课讲清楚 Agent Framework 是什么、为什么需要它，重点对比微软自家两大方案：<strong>Microsoft Agent Framework (MAF)</strong> 与 <strong>Azure AI Agent Service</strong>。简单说：MAF 是 SDK，AIAS 是 PaaS，前者编程，后者托管，组合使用是推荐路径。</p>
+<hr/>
+<h2>1. 什么是 Agent Framework</h2>
+<h3>1.1 与传统 AI Framework 区别</h3>
+<p>传统 AI 框架做 3 件事：个性化、自动化、增强 UX。
+Agent 框架还要做 3 件事：</p>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Agent Collaboration</strong></td>
+<td>多 Agent 协作通信</td>
+</tr>
+<tr>
+<td><strong>Task Automation</strong></td>
+<td>多步工作流自动化、任务委派</td>
+</tr>
+<tr>
+<td><strong>Contextual Adaptation</strong></td>
+<td>实时理解环境，动态决策</td>
+</tr>
+</tbody>
+</table>
+<h3>1.2 框架带来的 3 大加速</h3>
+<ul>
+<li><strong>模块组件</strong>：AI/Memory 连接器、function calling、prompt 模板</li>
+<li><strong>协作工具</strong>：定义角色，测试协作流</li>
+<li><strong>实时学习</strong>：反馈闭环</li>
+</ul>
+<hr/>
+<h2>2. Microsoft Agent Framework (MAF)</h2>
+<h3>2.1 一句话</h3>
+<p><strong>MAF = 简化版 SDK，让你 5 行代码创建带工具调用的 Agent</strong>，与 Azure 身份原生集成。</p>
+<h3>2.2 核心 API</h3>
+<pre><code class="language-python">from agent_framework.azure import AzureAIProjectAgentProvider
+from azure.identity import AzureCliCredential
+
+def book_flight(date: str, location: str) -&gt; str:
+    return f"Booked to {location} on {date}"
+
+provider = AzureAIProjectAgentProvider(credential=AzureCliCredential())
+agent = await provider.create_agent(
+    name="travel_agent",
+    instructions="Help book travel.",
+    tools=[book_flight],
+)
+response = await agent.run("Go to NYC on Jan 1")
+</code></pre>
+<h3>2.3 核心概念</h3>
+<ul>
+<li><strong>Agent</strong>：name + instructions + tools</li>
+<li><strong>Tools</strong>：Python 函数，自动序列化成 schema</li>
+<li><strong>Multi-Agent Coordination</strong>：planner + executor 等</li>
+<li><strong>Azure Identity</strong>：keyless 认证，不再写 API KEY</li>
+</ul>
+<hr/>
+<h2>3. Azure AI Agent Service (AIAS)</h2>
+<h3>3.1 一句话</h3>
+<p><strong>AIAS = 托管平台</strong>，跑在 Azure AI Foundry 里，提供 Bing/Code Interpreter/Azure Search 内置工具，企业级安全。</p>
+<h3>3.2 核心代码</h3>
+<pre><code class="language-python">from azure.ai.projects import AIProjectClient
+from azure.identity import DefaultAzureCredential
+
+project_client = AIProjectClient.from_connection_string(
+    credential=DefaultAzureCredential(), conn_str="..."
+)
+agent = project_client.agents.create_agent(
+    model="gpt-4o-mini",
+    name="Host",
+    instructions="Answer questions about the menu.",
+    tools=[get_specials, get_item_price],
+)
+thread = project_client.agents.create_thread()
+project_client.agents.create_message(thread_id=thread.id, role="user", content="What is the special?")
+run = project_client.agents.create_and_process_run(thread_id=thread.id, agent_id=agent.id)
+</code></pre>
+<h3>3.3 核心概念</h3>
+<ul>
+<li><strong>Agent</strong>：跑在 AI Foundry 上的"智能微服务"</li>
+<li><strong>Thread</strong>：对话线程，自动维护历史</li>
+<li><strong>Message</strong>：text/image/file 多类型</li>
+<li><strong>Run</strong>：执行一次回合</li>
+<li><strong>Toolset</strong>：Code Interpreter / OpenAPI / Function / Azure Functions</li>
+</ul>
+<h3>3.4 工具分类</h3>
+<ul>
+<li><strong>Knowledge Tools</strong>：Bing Grounding / File Search / Azure AI Search</li>
+<li><strong>Action Tools</strong>：Function Calling / Code Interpreter / OpenAPI / Azure Functions</li>
+</ul>
+<hr/>
+<h2>4. MAF vs AIAS 选型对照</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Microsoft Agent Framework</th>
+<th>Azure AI Agent Service</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>定位</strong></td>
+<td>SDK</td>
+<td>PaaS</td>
+</tr>
+<tr>
+<td><strong>目标</strong></td>
+<td>写代码构建 Agent</td>
+<td>部署/运维 Agent</td>
+</tr>
+<tr>
+<td><strong>核心抽象</strong></td>
+<td>Agent + Tools + Identity</td>
+<td>Agent + Thread + Message + Run</td>
+</tr>
+<tr>
+<td><strong>运行位置</strong></td>
+<td>你的代码</td>
+<td>Azure 托管</td>
+</tr>
+<tr>
+<td><strong>状态管理</strong></td>
+<td>你管</td>
+<td>平台管（Thread）</td>
+</tr>
+<tr>
+<td><strong>内置工具</strong></td>
+<td>用户定义</td>
+<td>Bing/Search/CodeInterpreter 等</td>
+</tr>
+<tr>
+<td><strong>使用方式</strong></td>
+<td><code>AzureAIProjectAgentProvider</code></td>
+<td><code>AIProjectClient.agents.*</code></td>
+</tr>
+<tr>
+<td><strong>典型场景</strong></td>
+<td>快速原型、自定义编排</td>
+<td>企业部署、合规、规模化</td>
+</tr>
+</tbody>
+</table>
+<h3>微软官方推荐路径</h3>
+<blockquote>
+<p><strong>MAF 写 Agent → AIAS 部署运行</strong></p>
+</blockquote>
+<hr/>
+<h2>5. 与开源框架的横向比较</h2>
+<table>
+<thead>
+<tr>
+<th>框架</th>
+<th>相对 MAF/AIAS 的差异</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LangGraph</strong></td>
+<td>状态机更强，可控性 vs MAF 的简洁</td>
+</tr>
+<tr>
+<td><strong>AutoGen</strong>（微软另一项目）</td>
+<td>多 Agent 对话原生，比 MAF 更灵活但更重</td>
+</tr>
+<tr>
+<td><strong>CrewAI</strong></td>
+<td>角色分工最直观</td>
+</tr>
+<tr>
+<td><strong>LlamaIndex Agents</strong></td>
+<td>RAG 集成最强</td>
+</tr>
+<tr>
+<td><strong>手撸</strong></td>
+<td>完全可控但工作量大</td>
+</tr>
+</tbody>
+</table>
+<p>参考 <a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> 的 9 大框架对比。</p>
+<hr/>
+<h2>6. 关键问答（微软常见问题）</h2>
+<blockquote>
+<p>Q：我要快速构建 production Agent → A：用 <strong>MAF</strong>（5 行起步）
+Q：要企业级安全 + Azure 集成 → A：用 <strong>AIAS</strong>
+Q：还是不知道选哪个 → A：<strong>MAF 写 + AIAS 部署</strong></p>
+</blockquote>
+<hr/>
+<h2>7. 与本知识库连接</h2>
+<ul>
+<li>与 <a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a>：MAF/AIAS 都基于 OpenAI 风格 Function Calling</li>
+<li>与 <a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a>：MAF 是 LangGraph 之外的另一选项</li>
+<li>与 <a href="#/wiki-ms-aafb-14-microsoft-agent-framework">ms-aafb-14-microsoft-agent-framework</a>：第 14 课深入讲 MAF 的 Workflow/Middleware/Memory</li>
+<li>与审核业务：MAF 的"代码定义工具" + AIAS 的"线程+消息" 模型，可对照设计审核 Agent 服务化</li>
+</ul>
+<hr/>
+<h2>8. 读者的取舍建议</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>选择</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>公司用 Azure</td>
+<td>MAF + AIAS（顺水推舟）</td>
+</tr>
+<tr>
+<td>公司用阿里云/腾讯云</td>
+<td>LangGraph + 自建（MAF 强绑定 Azure）</td>
+</tr>
+<tr>
+<td>想学 Agent 思想</td>
+<td>读 MAF 源码（Apache 2.0），不必上 Azure</td>
+</tr>
+<tr>
+<td>想做 PoC</td>
+<td>MAF 起步最快</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>MAF = SDK，AIAS = PaaS</strong>，定位互补</li>
+<li><strong>MAF 的卖点</strong>：简洁 API + 自动 schema + Azure Identity</li>
+<li><strong>AIAS 的卖点</strong>：托管 Thread + 内置工具 + 企业安全</li>
+<li><strong>微软官方组合</strong>：MAF 写 + AIAS 部署</li>
+<li><strong>国内业务</strong>：MAF 思想可学，但部署仍倾向 LangGraph + 国内云</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-ms-aafb-14-microsoft-agent-framework">ms-aafb-14-microsoft-agent-framework</a> — MAF 深度</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — 框架对比</li>
+<li><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> — Tool 调用机制</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（396 行）</li>
+</ul>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI 自学研习录</title>
+    <link rel="stylesheet" href="assets/css/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="mast">
+        <button id="burger" aria-label="展开目录">☰</button
+        ><a class="brand" href="#/home"><i>研</i>AI 自学研习录</a
+        ><a class="back" href="/">返回博客</a>
+        <nav id="nav"></nav>
+        <button id="search">
+          <svg
+            viewBox="0 0 24 24"
+            width="19"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 6 6" /></svg
+          ><span>全站搜索　<kbd>⌘ K</kbd></span></button
+        ><button id="prefs" title="阅读设置">Aa</button
+        ><button id="moon" title="切换明暗主题">☾</button>
+      </div>
+      <div id="progress"></div>
+    </header>
+    <div id="layout">
+      <div id="veil"></div>
+      <aside id="left"></aside>
+      <main id="main"></main>
+      <aside id="right"></aside>
+    </div>
+    <dialog id="finder">
+      <div class="findline">
+        <input
+          id="query"
+          type="search"
+          autocomplete="off"
+          aria-label="搜索"
+          placeholder="搜索章节、正文、标签、论文…"
+        /><button onclick="this.closest('dialog').close()">关闭</button>
+      </div>
+      <div id="matches"></div>
+    </dialog>
+    <dialog id="settings">
+      <h2>阅读设置</h2>
+      <label
+        >字号 <output id="sizeLabel"></output
+        ><input id="size" type="range" min="15" max="24" /></label
+      ><label
+        >行距 <output id="leadingLabel"></output
+        ><input
+          id="leading"
+          type="range"
+          min="1.5"
+          max="2.5"
+          step=".1" /></label
+      ><button class="primary" onclick="this.closest('dialog').close()">
+        完成
+      </button>
+    </dialog>
+    <div id="msg" role="status"></div>
+    <template id="painting"
+      ><img src="assets/images/home.svg" alt=""
+    /></template>
+    <script src="data/catalog.js"></script>
+    <script src="assets/js/labs.js"></script>
+    <script src="assets/js/app.js"></script>
+  </body>
+</html>

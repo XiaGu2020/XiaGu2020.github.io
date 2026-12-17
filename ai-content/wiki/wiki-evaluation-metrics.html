@@ -1,0 +1,500 @@
+{
+  "id": "wiki-evaluation-metrics",
+  "kind": "wiki",
+  "title": "审核模型评估指标",
+  "group": "04 数据与评测",
+  "slug": "evaluation-metrics",
+  "desc": "结合类占比、误报和漏报选择阈值。",
+  "tags": "内容审核 模型训练 评估",
+  "links": [
+    "wiki-roberta-training-handbook",
+    "wiki-finetune-glossary",
+    "wiki-audit-confidence-routing",
+    "wiki-loss-functions",
+    "wiki-llm-benchmarks",
+    "wiki-ml-basics-learning-doc",
+    "wiki-llm-as-judge-and-red-teaming",
+    "wiki-eval-driven-development",
+    "wiki-policy-conditioned-moderation",
+    "wiki-moderation-2026-09",
+    "wiki-moderation-2026-10",
+    "wiki-moderation-2026-11",
+    "wiki-audit-metric-denominators",
+    "wiki-ai-ml-basics-for-devs"
+  ],
+  "order": 311
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>当安全样本占 90% 时，全部判安全也能取得 90% 的准确率，而违规召回为零。应按违规类别同时报告样本数、召回率、精确率，并依据漏审代价和人工复核能力选择阈值。</p>
+<p><strong>参考来源</strong>：scikit-learn 1.8.0 官方文档（旧例使用的版本）、Google ML Crash Course、《统计学习方法》李航</p>
+<blockquote>
+<p>📚 <strong>sklearn 1.8.0 分类评估 API 速查</strong>（常用函数选列）：
+核心 5 个：<code>accuracy_score</code> / <code>precision_score</code> / <code>recall_score</code> / <code>f1_score</code> / <code>confusion_matrix</code>
+进阶 5 个：<code>roc_auc_score</code> / <code>precision_recall_curve</code> / <code>roc_curve</code> / <code>classification_report</code> / <code>average_precision_score</code>
+审核特用：<code>cohen_kappa_score</code>（标注员一致性）/ <code>balanced_accuracy_score</code>（类别不均衡时的准确率）
+🆕 1.8.0 新增：<code>confusion_matrix_at_thresholds</code>（不同阈值下的混淆矩阵）— 适合审核阈值调优</p>
+</blockquote>
+<h2>详细内容</h2>
+<h3>指标核对</h3>
+<p>在二元分类中，漏审率以实际违规为分母，放行抽检违规率以已复核的放行样本为分母。下方目标值仅作教学示例。另见 <a href="#/wiki-audit-metric-denominators">审核指标口径与人审流量核对</a>。</p>
+<h3>为三个业务问题选对分母</h3>
+<table>
+<thead>
+<tr>
+<th>业务问题</th>
+<th>一次观测与分母</th>
+<th>易误读的情形</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>条款改了，行为跟上了吗？</td>
+<td>以一条内容在两版条款下的判定作为一对，分别统计应保持和应改变组的配对正确率</td>
+<td>一对样本中只对一次也属于该对失败</td>
+</tr>
+<tr>
+<td>一条视频的风险理由完整吗？</td>
+<td>每条记录交集与并集，说明样本平均或汇总方式，约定两组标签均为空时如何计分</td>
+<td>二元送审命中仍可能同时增加一个误报标签、漏掉一个真实标签</td>
+</tr>
+<tr>
+<td>自动处理交给了谁，错了多少？</td>
+<td>自动覆盖率以全部样本为分母，选择性风险以已自动处理样本为分母</td>
+<td>只对人工队列做质检会漏掉高置信误判</td>
+</tr>
+</tbody>
+</table>
+<p>把三者放回同一次回放，可区别“保持了一致的错误”“送进正确队列却遗漏理由”和“提高覆盖率后自动误伤增加”。对罕见类别同时列出分子和分母，以便读者看到一条例外能使比例变化多少。DECO 的参考标签与配对分母 ATPO 的多标签视频实验与训练条件 TrustMod-SM 的五维可信度评测</p>
+<h2>混淆矩阵：一切指标的起点</h2>
+<pre><code>              模型预测
+              安全    违规
+实际  安全    TN      FP（误报：安全内容被标为违规）
+      违规    FN      TP（正确识别违规）
+
+TP = True Positive  = 真阳性（预测违规，实际也违规）✅
+TN = True Negative  = 真阴性（预测安全，实际也安全）✅
+FP = False Positive = 假阳性（预测违规，实际安全）❌ → 误杀/误报
+FN = False Negative = 假阴性（预测安全，实际违规）❌ → 漏审！危险！
+</code></pre>
+<p><strong>审核场景特别说明</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">错误类型</th>
+<th style="text-align:left">后果</th>
+<th style="text-align:left">严重程度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">FP（误报）</td>
+<td style="text-align:left">安全内容被拦截 → 作者体验差</td>
+<td style="text-align:left">中等（可以申诉）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>FN（漏审）</strong></td>
+<td style="text-align:left"><strong>违规内容被放出 → 合规风险</strong></td>
+<td style="text-align:left"><strong>致命（可能上新闻）</strong></td>
+</tr>
+</tbody>
+</table>
+<p>漏审与误报的代价因风险类别而异，阈值需要结合复核容量设定。</p>
+<pre><code class="language-python">from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+import matplotlib.pyplot as plt
+
+y_true = [1, 0, 1, 1, 0, 1, 0, 0, 1, 0]  # 1=违规, 0=安全
+y_pred = [1, 0, 0, 1, 0, 1, 1, 0, 1, 0]
+
+cm = confusion_matrix(y_true, y_pred)
+# [[4, 1],   ← 安全：4个判对(TN)，1个误报(FP)
+#  [1, 4]]   ← 违规：1个漏审(FN)，4个抓到(TP)
+
+disp = ConfusionMatrixDisplay(cm, display_labels=["安全", "违规"])
+disp.plot(cmap='Blues')
+plt.title("审核模型混淆矩阵")
+plt.savefig("confusion_matrix.png")
+</code></pre>
+<h2>四大核心指标</h2>
+<h3>Accuracy（准确率）——看上去有用，实际有坑</h3>
+<pre><code>Accuracy = (TP + TN) / (TP + TN + FP + FN) = 正确数 / 总数
+
+例：1000 条文本，900 条安全，100 条违规
+  模型全判"安全"：Accuracy = 900/1000 = 90% ← 看起来很高！
+  但一条违规都没抓到 → 完全没用
+
+⚠️ 审核场景下 Accuracy 有欺骗性——因为类别严重不均衡（90% 安全 vs 10% 违规）
+</code></pre>
+<h3>Precision（精确率 / 查准率）</h3>
+<pre><code>Precision = TP / (TP + FP) = 预测为违规的里面，真的是违规的比例
+
+高 Precision = "说你违规就真违规" = 误报少
+
+例：模型预测 20 条违规
+  其中 15 条真违规（TP=15），5 条误报（FP=5）
+  Precision = 15/20 = 0.75 = 75%
+
+审核意义：Precision 高 = 审核员收到的待审内容中"真违规"比例高 → 效率高
+</code></pre>
+<h3>Recall（召回率 / 查全率）——审核最重要</h3>
+<pre><code>Recall = TP / (TP + FN) = 实际违规的里面，被模型抓到的比例
+
+高 Recall = "违规内容都被发现了" = 漏审少
+
+例：实际有 100 条违规
+  模型抓到 90 条（TP=90），漏掉 10 条（FN=10）
+  Recall = 90/100 = 0.90 = 90%
+
+审核意义：Recall 高 = 违规内容被"网住"的比例高 → 安全性高
+</code></pre>
+<p>若项目选择 Recall ≥ 0.95，含义是该测试集中至少检出 95% 的已标注正例。阈值由具体风险、样本和业务容忍度共同决定。</p>
+<h3>F1 Score（精确率和召回率的调和平均）</h3>
+<pre><code>F1 = 2 × (Precision × Recall) / (Precision + Recall)
+
+特点：
+  Precision=1.0, Recall=0.5 → F1=0.67（不均衡，F1 惩罚）
+  Precision=0.8, Recall=0.8 → F1=0.80（均衡，F1 奖励）
+  
+F1 是 Precision 和 Recall 的"折中指标"——两者都不能太差
+</code></pre>
+<pre><code class="language-python">from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
+
+y_true = [1, 0, 1, 1, 0, 1, 0, 0, 1, 0]
+y_pred = [1, 0, 0, 1, 0, 1, 1, 0, 1, 0]
+
+print(f"Accuracy:  {accuracy_score(y_true, y_pred):.2f}")   # 0.80
+print(f"Precision: {precision_score(y_true, y_pred):.2f}")   # 0.80
+print(f"Recall:    {recall_score(y_true, y_pred):.2f}")      # 0.80
+print(f"F1:        {f1_score(y_true, y_pred):.2f}")          # 0.80
+</code></pre>
+<h3>四大指标速查</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">关注点</th>
+<th style="text-align:left">审核优先级</th>
+<th style="text-align:left">目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Accuracy</td>
+<td style="text-align:left">整体正确率</td>
+<td style="text-align:left">⭐（参考）</td>
+<td style="text-align:left">&gt; 0.90</td>
+</tr>
+<tr>
+<td style="text-align:left">Precision</td>
+<td style="text-align:left">预测违规的准不准</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">&gt; 0.85</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Recall</strong></td>
+<td style="text-align:left">违规有没有漏掉</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left"><strong>≥ 0.95</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>F1</strong></td>
+<td style="text-align:left">折中平衡</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left"><strong>≥ 0.85</strong></td>
+</tr>
+</tbody>
+</table>
+<h2>多分类评估</h2>
+<p>RoBERTa 做 16 类分类时，需要看每类的 P/R/F1：</p>
+<pre><code class="language-python">from sklearn.metrics import classification_report
+
+LABELS = ["safe", "porn_explicit", "porn_implicit", "violence", 
+          "political", "ad_guidance", "gambling", "drug",
+          "vulgarity", "fraud", "minor_protection", "hate_speech",
+          "self_harm", "privacy_leak", "copyright", "other"]
+
+report = classification_report(y_true, y_pred, target_names=LABELS, digits=3)
+print(report)
+
+# 输出示例：
+#                    precision  recall  f1-score  support
+#       safe            0.950   0.980    0.965     9000
+#  porn_explicit        0.920   0.880    0.900      300
+#  porn_implicit        0.850   0.810    0.830      200
+#       violence        0.870   0.840    0.855      150
+#      political        0.950   0.930    0.940      100  ← 涉政必须高 Recall
+#    ad_guidance        0.880   0.900    0.890      250
+#       ...
+#
+#    macro avg          0.880   0.860    0.869    10000
+#   weighted avg        0.935   0.940    0.937    10000
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">平均方式</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">何时用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>macro avg</strong></td>
+<td style="text-align:left">每类同等权重取平均</td>
+<td style="text-align:left">✅ 审核推荐（关注少数类）</td>
+</tr>
+<tr>
+<td style="text-align:left">weighted avg</td>
+<td style="text-align:left">按样本量加权平均</td>
+<td style="text-align:left">参考（大类占主导）</td>
+</tr>
+<tr>
+<td style="text-align:left">micro avg</td>
+<td style="text-align:left">全局汇总计算</td>
+<td style="text-align:left">≈ Accuracy</td>
+</tr>
+</tbody>
+</table>
+<h2>AUC-ROC 曲线</h2>
+<pre><code>ROC = Receiver Operating Characteristic（接收者操作特征曲线）
+AUC = Area Under Curve（曲线下面积）
+
+ROC 曲线：
+  X 轴 = FPR = FP / (FP + TN) = 误报率
+  Y 轴 = TPR = TP / (TP + FN) = 召回率 = Recall
+  
+  AUC = 1.0 → 完美模型
+  AUC = 0.5 → 随机猜测（对角线）
+  AUC &lt; 0.5 → 比随机还差
+
+AUC 衡量排序能力，验收线按本地数据、基线和使用场景确定。
+</code></pre>
+<pre><code class="language-python">from sklearn.metrics import roc_auc_score, roc_curve
+import matplotlib.pyplot as plt
+
+# y_score = 模型输出的"违规概率"（连续值 0-1）
+y_true = [0, 0, 1, 1, 0, 1, 0, 1, 1, 0]
+y_score = [0.1, 0.3, 0.8, 0.9, 0.2, 0.7, 0.4, 0.6, 0.95, 0.15]
+
+auc = roc_auc_score(y_true, y_score)
+print(f"AUC: {auc:.3f}")  # 0.920
+
+fpr, tpr, thresholds = roc_curve(y_true, y_score)
+plt.plot(fpr, tpr, label=f'AUC = {auc:.3f}')
+plt.plot([0, 1], [0, 1], 'k--', label='随机猜测')
+plt.xlabel('FPR (误报率)')
+plt.ylabel('TPR (召回率)')
+plt.title('ROC 曲线')
+plt.legend()
+plt.savefig("roc_curve.png")
+</code></pre>
+<h2>PR 曲线（审核场景更合适）</h2>
+<pre><code>PR 曲线比 ROC 曲线更适合类别不均衡场景（如审核）：
+
+  X 轴 = Recall（召回率）
+  Y 轴 = Precision（精确率）
+
+  理想：右上角（Recall 和 Precision 都高）
+  
+  当正样本很少时（违规 10%），ROC 曲线可能过于乐观
+  PR 曲线能更真实地反映模型在少数类上的表现
+</code></pre>
+<pre><code class="language-python">from sklearn.metrics import precision_recall_curve, average_precision_score
+
+ap = average_precision_score(y_true, y_score)
+precision, recall, thresholds = precision_recall_curve(y_true, y_score)
+
+plt.plot(recall, precision, label=f'AP = {ap:.3f}')
+plt.xlabel('Recall')
+plt.ylabel('Precision')
+plt.title('PR 曲线（审核场景推荐）')
+plt.legend()
+plt.savefig("pr_curve.png")
+</code></pre>
+<h2>审核场景专用评估框架</h2>
+<h3>阶段性评估目标</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">阶段</th>
+<th style="text-align:left">优先指标</th>
+<th style="text-align:left">目标值</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>初上线</strong></td>
+<td style="text-align:left">Recall</td>
+<td style="text-align:left">≥ 0.95</td>
+<td style="text-align:left">宁可多拦截，不可漏审</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>稳定期</strong></td>
+<td style="text-align:left">F1</td>
+<td style="text-align:left">≥ 0.85</td>
+<td style="text-align:left">平衡误杀和漏审</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>精细化</strong></td>
+<td style="text-align:left">Precision</td>
+<td style="text-align:left">≥ 0.90</td>
+<td style="text-align:left">减少误杀提升效率</td>
+</tr>
+</tbody>
+</table>
+<h3>审核专用指标</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">计算方式</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">告警阈值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>漏审率</strong></td>
+<td style="text-align:left">FN / (TP + FN)</td>
+<td style="text-align:left">1 - Recall</td>
+<td style="text-align:left">&lt; 5%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>误报率</strong></td>
+<td style="text-align:left">FP / (FP + TN)</td>
+<td style="text-align:left">安全内容被误拦的比例</td>
+<td style="text-align:left">&lt; 10%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>入审率</strong></td>
+<td style="text-align:left">进入人工的比例</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">&lt; 20%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI 建议采纳率</strong></td>
+<td style="text-align:left">采纳数/建议总数</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">&gt; 60%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>申诉成功率</strong></td>
+<td style="text-align:left">申诉成功/申诉总数</td>
+<td style="text-align:left">反映误杀程度</td>
+<td style="text-align:left">&lt; 10%</td>
+</tr>
+</tbody>
+</table>
+<h3>评估代码（单标签多分类）</h3>
+<p>下面用整数类别编号。违规内容判成另一违规类别时，二元违规召回仍算检出，逐类报告会记下分类错误。样本未包含违规正例时，该项召回不可估计。</p>
+<pre><code class="language-python">from sklearn.metrics import classification_report, roc_auc_score
+import numpy as np
+
+def evaluate_audit_model(y_true, y_pred, y_scores, label_names):
+    """审核模型完整评估"""
+    
+    # 1. 分类报告
+    report = classification_report(y_true, y_pred, 
+                                    labels=range(len(label_names)), target_names=label_names,
+                                    zero_division=0, 
+                                    digits=3, output_dict=True)
+    
+    # 2. 核心指标
+    macro_f1 = report['macro avg']['f1-score']
+    macro_recall = report['macro avg']['recall']
+    macro_precision = report['macro avg']['precision']
+    
+    # AUC 需要每个待评估类别都有正例，并要求概率列按 label_names 排序。
+    auc = None
+    if y_scores is not None and len(set(y_true)) == len(label_names) &gt;= 2:
+        scores = np.asarray(y_scores)
+        if len(label_names) == 2:
+            positive_scores = scores[:, 1] if scores.ndim == 2 else scores
+            auc = roc_auc_score(y_true, positive_scores)
+        else:
+            auc = roc_auc_score(y_true, scores, multi_class='ovr', average='macro')
+
+    # 4. 审核专用指标
+    # 计算违规类别的总召回率（排除 safe 类）
+    violation_classes = [i for i, name in enumerate(label_names) if name != 'safe']
+    violation_mask = [y in violation_classes for y in y_true]
+    if sum(violation_mask) &gt; 0:
+        violation_recall = sum(
+            1 for t, p in zip(y_true, y_pred) 
+            if t in violation_classes and p in violation_classes
+        ) / sum(1 for t in y_true if t in violation_classes)
+    else:
+        violation_recall = None
+    
+    # 5. 验收判定
+    results = {
+        'macro_f1': macro_f1,
+        'macro_recall': macro_recall,
+        'macro_precision': macro_precision,
+        'auc': auc,
+        'violation_recall': violation_recall,
+        'pass_criteria': {
+            'f1_pass': macro_f1 &gt;= 0.85,
+            'recall_pass': macro_recall &gt;= 0.90,
+            'violation_recall_pass': violation_recall is not None and violation_recall &gt;= 0.95,
+        }
+    }
+    
+    # 输出
+    print("=" * 60)
+    print("审核模型评估报告")
+    print("=" * 60)
+    print(f"Macro F1:          {macro_f1:.3f}  {'✅' if macro_f1 &gt;= 0.85 else '❌'}")
+    print(f"Macro Recall:      {macro_recall:.3f}  {'✅' if macro_recall &gt;= 0.90 else '❌'}")
+    print(f"Macro Precision:   {macro_precision:.3f}")
+    if violation_recall is None:
+        print("Violation Recall:  N/A（本批无违规正例）")
+    else:
+        print(f"Violation Recall:  {violation_recall:.3f}  {'✅' if violation_recall &gt;= 0.95 else '❌'}")
+    if auc is not None:
+        print(f"AUC (macro):       {auc:.3f}")
+    print("=" * 60)
+    
+    return results
+</code></pre>
+<h2>延伸阅读</h2>
+<p>对同一输入切换准则，可检查模型在规则变化后是否作出预期判断。见 <a href="#/wiki-policy-conditioned-moderation">policy-conditioned-moderation</a>。</p>
+<h2>关键要点</h2>
+<ol>
+<li>先列出各类样本数和混淆矩阵，再一起解释 Accuracy、Recall、Precision 与 F1。</li>
+<li>记录各类阈值的依据与分母，样本数过少时同时列出命中和漏判条数。</li>
+<li><strong>PR 曲线比 ROC 更适合审核</strong>——因为违规样本占比远低于安全样本</li>
+<li><strong>多分类用 macro avg</strong>——确保少数类（涉政、色情）不被忽视</li>
+<li><strong>评估要看每个类别</strong>——整体 F1=0.85 但涉政 Recall=0.60 也不行</li>
+</ol>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-09">9 月审核专题</a> · <a href="#/wiki-moderation-2026-10">10 月审核专题</a> · <a href="#/wiki-moderation-2026-11">11 月审核专题</a></p>
+<ul>
+<li><p><a href="#/wiki-ai-ml-basics-for-devs">ai-ml-basics-for-devs</a> — 前置知识：什么是训练集/验证集/测试集</p>
+</li>
+<li><p><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> — Step 8 中使用这些指标评估模型</p>
+</li>
+<li><p><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 评估指标在微调参数中的角色</p>
+</li>
+<li><p><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> — 置信度阈值与 Recall/Precision 的 tradeoff</p>
+</li>
+<li><p><a href="#/wiki-loss-functions">loss-functions</a> — Loss 是训练时的优化目标，评估指标是最终的考核标准</p>
+</li>
+<li><p><a href="#/wiki-llm-benchmarks">llm-benchmarks</a> — 通用 LLM 评测基准（MMLU/HellaSwag/HumanEval）与自建审核评测集方案</p>
+</li>
+<li><p><a href="#/wiki-ml-basics-learning-doc">ml-basics-learning-doc</a> — 机器学习基础教程中的评估指标章节</p>
+</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li><p>参考资料：DECO 的参考标签与配对分母</p>
+</li>
+<li><p>参考资料：ATPO 的多标签视频实验与训练条件</p>
+</li>
+<li><p>参考资料：TrustMod-SM 的五维可信度评测</p>
+</li>
+
+</ul>
+<p>来源：scikit-learn 官方文档 + Google ML Crash Course + 审核行业实践（知识综合整理）</p>

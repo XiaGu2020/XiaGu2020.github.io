@@ -1,0 +1,421 @@
+{
+  "id": "wiki-reasoning-models-and-test-time-compute",
+  "kind": "wiki",
+  "title": "推理模型与测试时计算（o1/o3/R1/QwQ）",
+  "group": "03 模型原理",
+  "slug": "reasoning-models-and-test-time-compute",
+  "desc": "o1/R1/QwQ/Thinking 全面解析，训练方法",
+  "tags": "推理模型 Prompt-Engineering 内容审核",
+  "links": [
+    "wiki-llm-fundamentals",
+    "wiki-llm-vlm-model-index",
+    "wiki-reasoning-optimization",
+    "wiki-dpo-grpo-alignment",
+    "wiki-rl-fundamentals",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-multi-role-review",
+    "wiki-rag-engineering",
+    "wiki-three-model-cascade",
+    "wiki-prompt-engineering-patterns"
+  ],
+  "order": 302
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<p><strong>推理模型（Reasoning Models）</strong> 是 2024 年 9 月 OpenAI o1 发布开启的 LLM 新范式：模型在回答前先生成"长思维链"（CoT）完成内部推理，再输出最终答案。其核心是 <strong>Test-Time Compute（推理时计算）</strong> 替代部分预训练规模——同一模型，多想几步就能做更难的题。这一范式重塑了 2025-2026 的模型格局：OpenAI o1/o3/o4-mini、DeepSeek R1/V3.2、Qwen QwQ/Qwen3-Thinking、Gemini 2.0/2.5 Thinking、Claude 3.7/4 Sonnet (extended thinking)、Kimi K1.5/K2 全部走这条路。对<strong>内容审核</strong>而言，推理模型解决了"复杂语义判断 / 多规则交叉 / 修改建议"三大痛点，但带来了<strong>延迟翻 10 倍 + 成本翻 5 倍</strong>的工程问题，必须用置信度路由 + 缓存兜住成本。</p>
+<h3>怎样核对“模型帮助训练下一代”</h3>
+<p>区分数据生成、自动评分、实验设计和自主更新。要声称训练闭环有贡献，需要具体版本、参与环节和移除该环节的对照。现有材料不足以判定首创。工程选型优先看固定题库、相同生成预算下的正确率、超时与截断比例。</p>
+<hr/>
+<h2>1. 范式转移：从 Scaling Pretrain 到 Scaling Inference</h2>
+<h3>1.1 旧范式（2020-2024）：预训练规模就是一切</h3>
+<pre><code>能力 = f(模型参数, 预训练数据, 算力)
+GPT-3 (175B) -&gt; GPT-4 (~1.8T MoE)
+路线：模型越大越强，推理一次给一次答案（greedy/sampling）
+瓶颈：算力墙、数据墙、Scaling Law 边际递减
+</code></pre>
+<h3>1.2 新范式（2024.09 起）：推理时计算</h3>
+<pre><code>能力 = f(预训练, 推理时算力, RL 训练长 CoT)
+o1 / R1：内部生成 1k-100k tokens 思考，再输出 &lt; 1k 答案
+路线：训练一个会"长思考"的模型，在线再花更多 token 推理
+突破：MATH/AIME/Codeforces 飞跃，Frontier Math 首次破 25%
+</code></pre>
+<h3>1.3 时间线</h3>
+<table>
+<thead>
+<tr>
+<th>时间</th>
+<th>模型</th>
+<th>关键突破</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2024.09</td>
+<td>OpenAI <strong>o1-preview</strong></td>
+<td>首个公开推理模型，AIME 83%</td>
+</tr>
+<tr>
+<td>2024.12</td>
+<td>OpenAI <strong>o1 / o1-pro</strong></td>
+<td>全量发布，Pro 模式更深思考</td>
+</tr>
+<tr>
+<td>2025.01</td>
+<td>DeepSeek <strong>R1 / R1-Zero</strong></td>
+<td>开源首个 SOTA 推理模型，纯 RL 训练（无 SFT）</td>
+</tr>
+<tr>
+<td>2025.01</td>
+<td>Kimi <strong>K1.5</strong></td>
+<td>月之暗面 long context + reasoning</td>
+</tr>
+<tr>
+<td>2025.02</td>
+<td>Anthropic <strong>Claude 3.7 Sonnet</strong></td>
+<td>extended thinking 模式</td>
+</tr>
+<tr>
+<td>2025.04</td>
+<td>OpenAI <strong>o3 / o4-mini</strong></td>
+<td>Frontier Math 25%+，工具调用闭环</td>
+</tr>
+<tr>
+<td>2025.05</td>
+<td>Qwen <strong>Qwen3-Thinking / QwQ-32B</strong></td>
+<td>阿里开源推理</td>
+</tr>
+<tr>
+<td>2025.10</td>
+<td>DeepSeek <strong>V3.2-Speciale</strong></td>
+<td>GRPO 极致优化</td>
+</tr>
+<tr>
+<td>2025.12</td>
+<td>OpenAI <strong>o5（传）</strong></td>
+<td>内部测试</td>
+</tr>
+<tr>
+<td>2026.02</td>
+<td>DeepMind <strong>Gemini 2.5 Pro Thinking</strong></td>
+<td>多模态 + 推理融合</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 推理模型的训练方法</h2>
+<h3>2.1 SFT + RL（OpenAI 路线 / 大多数闭源）</h3>
+<ol>
+<li>收集人工标注的"长 CoT 示例"（数学/代码/科学）</li>
+<li>SFT 让模型学会写 CoT</li>
+<li>RL（PPO/DPO）+ 答案正确性奖励</li>
+<li>自我对弈（Self-Play）+ 蒸馏</li>
+</ol>
+<h3>2.2 纯 RL（DeepSeek R1-Zero 路线）</h3>
+<ol>
+<li>直接在基座模型上跑 GRPO</li>
+<li>奖励只来自最终答案正确性（rule-based reward）</li>
+<li>涌现"顿悟时刻"（Aha Moment）：模型自发学会反思、回溯、验证</li>
+<li>相关知识 -&gt; <a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a>、<a href="#/wiki-rl-fundamentals">rl-fundamentals</a></li>
+</ol>
+<h3>2.3 Process Reward Model（过程奖励）</h3>
+<ul>
+<li>ORM（Outcome Reward Model）：只看答案对不对</li>
+<li>PRM（Process Reward Model）：每一步都打分，更稳但更贵</li>
+<li>2025 年主流 = ORM + 少量 PRM 锚点</li>
+</ul>
+<hr/>
+<h2>3. Test-Time Compute 的几种用法</h2>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>描述</th>
+<th>何时用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>更长 CoT</strong></td>
+<td>模型自己多想（o1 默认）</td>
+<td>复杂问题</td>
+</tr>
+<tr>
+<td><strong>Self-Consistency</strong></td>
+<td>多次采样投票</td>
+<td>客观题</td>
+</tr>
+<tr>
+<td><strong>Best-of-N</strong></td>
+<td>N 个候选用 RM 选最好</td>
+<td>创作题</td>
+</tr>
+<tr>
+<td><strong>Tree Search</strong></td>
+<td>MCTS / ToT</td>
+<td>极难题（昂贵）</td>
+</tr>
+<tr>
+<td><strong>Tool Use 中途调用</strong></td>
+<td>推理时调搜索/计算器</td>
+<td>o3/Gemini 2.5</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>经验法则：能力提升 ≈ log(推理算力)。o1 比 GPT-4o 多算 100x token，AIME 提升 50 个点。</p>
+</blockquote>
+<hr/>
+<h2>4. 主流推理模型对照（2026.04）</h2>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>参数</th>
+<th>开源</th>
+<th>思考 token 上限</th>
+<th>中文能力</th>
+<th>审核可用性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OpenAI o1 / o1-pro</td>
+<td>闭源</td>
+<td>❌</td>
+<td>100k+</td>
+<td>强</td>
+<td>API 调用，成本高</td>
+</tr>
+<tr>
+<td>OpenAI o3 / o4-mini</td>
+<td>闭源</td>
+<td>❌</td>
+<td>100k+</td>
+<td>强</td>
+<td>API，o4-mini 性价比高</td>
+</tr>
+<tr>
+<td><strong>DeepSeek R1</strong></td>
+<td><strong>671B MoE</strong></td>
+<td>✅ MIT</td>
+<td>32k</td>
+<td>强</td>
+<td>自部署旗舰首选</td>
+</tr>
+<tr>
+<td><strong>DeepSeek V3.2-Speciale</strong></td>
+<td>671B MoE</td>
+<td>✅</td>
+<td>32k</td>
+<td>强</td>
+<td>推理 + 通用一体</td>
+</tr>
+<tr>
+<td><strong>Qwen3-235B-A22B-Thinking</strong></td>
+<td>235B MoE</td>
+<td>✅ Apache 2.0</td>
+<td>32k</td>
+<td>强</td>
+<td>阿里系审核首选</td>
+</tr>
+<tr>
+<td><strong>QwQ-32B</strong></td>
+<td>32B</td>
+<td>✅ Apache 2.0</td>
+<td>32k</td>
+<td>强</td>
+<td>中等规模本地推理</td>
+</tr>
+<tr>
+<td>Gemini 2.5 Pro Thinking</td>
+<td>闭源</td>
+<td>❌</td>
+<td>1M+</td>
+<td>中等</td>
+<td>API</td>
+</tr>
+<tr>
+<td>Claude 4 Sonnet (thinking)</td>
+<td>闭源</td>
+<td>❌</td>
+<td>64k</td>
+<td>中等</td>
+<td>API</td>
+</tr>
+<tr>
+<td>Kimi K2</td>
+<td>闭源 + 部分开源</td>
+<td>部分</td>
+<td>128k</td>
+<td>强</td>
+<td>API</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>5. 审核业务中的推理模型应用</h2>
+<h3>5.1 何时用推理模型</h3>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>是否用推理模型</th>
+<th>备选</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单关键词命中 -&gt; 直接屏蔽</td>
+<td>❌</td>
+<td>词库</td>
+</tr>
+<tr>
+<td>短句二分类（涉黄涉政）</td>
+<td>❌</td>
+<td>RoBERTa</td>
+</tr>
+<tr>
+<td>长文本多类别审核</td>
+<td>⚠️ 视情况</td>
+<td>Qwen3Guard-4B</td>
+</tr>
+<tr>
+<td><strong>复杂语义判断（暗示/隐喻/反讽）</strong></td>
+<td>✅</td>
+<td>DeepSeek R1 / Qwen3-Thinking</td>
+</tr>
+<tr>
+<td><strong>跨章节/跨人物对比审核</strong></td>
+<td>✅</td>
+<td>DeepSeek R1</td>
+</tr>
+<tr>
+<td><strong>修改建议（保留语义但去敏感）</strong></td>
+<td>✅ 强烈推荐</td>
+<td>DeepSeek R1 / o4-mini</td>
+</tr>
+<tr>
+<td><strong>质检兜底（人工的最后一道墙）</strong></td>
+<td>✅</td>
+<td>DeepSeek R1-Pro</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 三层架构升级版（含推理模型）</h3>
+<pre><code>1) 词库 + 风控通道       &lt;- 1ms / 60% 拦截
+2) RoBERTa 短句二分类   &lt;- 5ms / 25% 直放/直拦
+3) Qwen3Guard-4B 长文   &lt;- 100ms / 12% 给标签
+4) DeepSeek R1 / Qwen3-Thinking  &lt;- 5-30s / 3% 复杂语义/修改建议（仅疑难）
+5) 人工 + LLM-as-Judge 复核
+</code></pre>
+<blockquote>
+<p>关键：<strong>推理模型只用于 Top 3-5% 疑难样本</strong>（由 <a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> 决定），否则成本会爆炸。</p>
+</blockquote>
+<h3>5.3 修改建议（Rewrite）的范式革命</h3>
+<p>旧方案：<code>prompt = "把下文中的敏感词改掉" + 文本</code> -&gt; 模型直接吐结果，采纳率 35%
+新方案：用推理模型，prompt 引导先做以下思考再输出：</p>
+<ol>
+<li>识别敏感点（涉哪类、为何敏感）</li>
+<li>评估替换方案（保留语义 / 维持文风 / 不引入新风险）</li>
+<li>评估上下文连贯性</li>
+<li>生成 2-3 个候选</li>
+<li>自评最优 -&gt; 输出</li>
+</ol>
+<p>实测可把采纳率提到 60-75%（DeepSeek R1 + few-shot）。</p>
+<hr/>
+<h2>6. 工程注意事项</h2>
+<h3>6.1 延迟与成本</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>延迟（千字审核）</th>
+<th>成本（千字 RMB）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen3Guard-4B 本地</td>
+<td>100ms</td>
+<td>&lt; 0.001</td>
+</tr>
+<tr>
+<td>Qwen3-8B 本地</td>
+<td>200ms</td>
+<td>0.002</td>
+</tr>
+<tr>
+<td>DeepSeek V3 API</td>
+<td>1.5s</td>
+<td>0.005</td>
+</tr>
+<tr>
+<td><strong>DeepSeek R1 API</strong></td>
+<td><strong>8-15s</strong></td>
+<td><strong>0.020</strong></td>
+</tr>
+<tr>
+<td>OpenAI o4-mini API</td>
+<td>5-10s</td>
+<td>0.030</td>
+</tr>
+<tr>
+<td>OpenAI o1 API</td>
+<td>15-60s</td>
+<td>0.100+</td>
+</tr>
+</tbody>
+</table>
+<p><strong>经验</strong>：推理模型成本 5-100x 普通模型，必须严格路由 + 缓存。</p>
+<h3>6.2 流式输出与 UI</h3>
+<ul>
+<li>推理模型默认会流式吐"思考过程"，用户界面要分两栏：思考区 + 答案区</li>
+<li>思考过程<strong>不应</strong>直接给最终用户看（影响体验、暴露 prompt）</li>
+<li>审核工作台可以给质检/复核员看，作为决策依据</li>
+</ul>
+<h3>6.3 提示词工程要点</h3>
+<ul>
+<li>❌ 不要写 "Let's think step by step"——推理模型自带 CoT，重复指令会浪费 token</li>
+<li>❌ 不要要求"先解释再回答"——会破坏内部 CoT</li>
+<li>✅ 直接问问题，模型自己会展开</li>
+<li>✅ 用 system prompt 限定<strong>输出格式</strong>（JSON schema），CoT 部分不要加约束</li>
+</ul>
+<h3>6.4 RAG + 推理模型</h3>
+<p>推理模型对 RAG 的依赖<strong>降低</strong>了（很多事实它会自己推），但：</p>
+<ul>
+<li>私域知识（敏感词、内部判例）仍然必须通过 RAG 注入</li>
+<li>RAG 召回结果应该精简，避免淹没思考链</li>
+<li>详见 <a href="#/wiki-rag-engineering">rag-engineering</a></li>
+</ul>
+<hr/>
+<h2>7. 关键要点</h2>
+<ol>
+<li><strong>推理模型 = 慢但聪明</strong>：换了 100x 算力换 30-50% 准确率</li>
+<li><strong>审核业务核心收益</strong>：复杂语义判断 + 修改建议</li>
+<li><strong>不是银弹</strong>：90% 简单任务还是用 RoBERTa / Qwen3Guard，3% 疑难用 R1</li>
+<li><strong>开源首选 DeepSeek R1</strong>（旗舰）+ <strong>QwQ-32B</strong>（本地中等规模）+ <strong>Qwen3-Thinking</strong>（阿里生态）</li>
+<li><strong>测试时计算 ≠ 简单多采样</strong>：核心是 RL 训出来的"长思考能力"</li>
+</ol>
+<hr/>
+<h2>来源</h2>
+<ul>
+
+<li><p>LLM-RL-Visualized 项目 LLM-VLM 索引（<a href="#/wiki-llm-vlm-model-index">llm-vlm-model-index</a>）</p>
+</li>
+<li><p>DeepSeek R1 技术报告（2025.01）</p>
+</li>
+<li><p>OpenAI o1 System Card（2024.09）</p>
+</li>
+<li><p>读者审核业务实战经验（修改建议采纳率优化）</p>
+</li>
+</ul>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-fundamentals">llm-fundamentals</a> | <a href="#/wiki-llm-vlm-model-index">llm-vlm-model-index</a> | <a href="#/wiki-reasoning-optimization">reasoning-optimization</a></li>
+<li><a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a> | <a href="#/wiki-rl-fundamentals">rl-fundamentals</a></li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> | <a href="#/wiki-audit-multi-role-review">audit-multi-role-review</a> | <a href="#/wiki-three-model-cascade">three-model-cascade</a></li>
+<li><a href="#/wiki-rag-engineering">rag-engineering</a> | <a href="#/wiki-prompt-engineering-patterns">prompt-engineering-patterns</a></li>
+</ul>

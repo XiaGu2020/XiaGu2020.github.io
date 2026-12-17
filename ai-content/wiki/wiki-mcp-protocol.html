@@ -1,0 +1,443 @@
+{
+  "id": "wiki-mcp-protocol",
+  "kind": "wiki",
+  "title": "MCP 协议与工具链",
+  "group": "07 智能体与工具",
+  "slug": "mcp-protocol",
+  "desc": "梳理无状态请求、可选 HTTP 授权与测试中的扩展。",
+  "tags": "MCP 协议 AI工具 Agent 集成 WorkBuddy",
+  "links": [
+    "wiki-ai-agent-design-patterns",
+    "wiki-claude-code-extension-system",
+    "wiki-hermes-agent",
+    "wiki-toolchain",
+    "wiki-workbuddy-integration",
+    "wiki-moderation-2026-10",
+    "wiki-moderation-2026-11"
+  ],
+  "order": 353
+}
+---
+<h2>概述</h2>
+<p>MCP（Model Context Protocol）由 Anthropic 于 2024 年 11 月推出，用于让 AI 应用通过统一接口发现和调用工具、读取资源及使用提示模板。部署审核工具时，应分别核对核心协议版本、双方支持的扩展和业务系统保存的状态。</p>
+<h2>详细内容</h2>
+<h3>审核单收到重复通知时怎么办</h3>
+<p>可把任务单号、当前状态、处理版本和终审理由存入业务表，通知只负责提示客户端刷新。试验时送达两条相同通知、打乱两次更新的送达顺序，再让客户端断开后重连。重复通知若让界面多出一条任务，应检查任务单号去重；过期通知若把“已结案”恢复成“待复核”，应检查业务版本比较。结果回查应以持久化记录为准。</p>
+<p>MCP 的核心规范与可选扩展有各自的发布时间和成熟度。Skills over MCP 在 10 月进入 beta，Events 在 11 月进入 beta。上面的去重和恢复策略是工作台设计，具体客户端支持和通知语义要按实际接入验证。MCP 项目的 Skills 与 Events 时间线 MCP 核心规范与扩展</p>
+<h2>2026 年的协议变更与扩展状态</h2>
+<p>7 月 28 日规范将协议核心改为无状态请求。客户端可按需发现服务能力，各个请求可交由不同实例处理。迁移审核工具时，业务系统仍需保存复核单、操作者和处理进度等跨请求状态。</p>
+<table>
+<thead>
+<tr>
+<th>接入点</th>
+<th>实现时核对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>远程 HTTP</td>
+<td>新版取消初始化握手和会话 ID。先确认服务端、客户端协商或支持的协议版本。</td>
+</tr>
+<tr>
+<td>授权</td>
+<td>MCP 授权机制可选。支持该机制的 HTTP 实现宜遵循基于 OAuth 2.1 的授权规范；stdio 通常从环境获取凭证。</td>
+</tr>
+<tr>
+<td>主动通知与技能</td>
+<td>Skills over MCP 于 10 月进入 beta，Events 于 11 月进入 beta。接入前确认客户端具备相应能力。</td>
+</tr>
+<tr>
+<td>文件传输</td>
+<td>11 月的扩展仍处于原型阶段，业务附件应保留可用的既有传递方式。</td>
+</tr>
+</tbody>
+</table>
+<h2>核心价值：为什么需要 MCP</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">以前的方式</th>
+<th style="text-align:left">使用 MCP 之后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">每个 AI 应用为每个工具单独开发集成</td>
+<td style="text-align:left">统一协议，一次开发到处使用</td>
+</tr>
+<tr>
+<td style="text-align:left">各客户端重复实现工具发现与调用</td>
+<td style="text-align:left">可复用协议适配，开发耗时随客户端兼容性与业务鉴权而异</td>
+</tr>
+<tr>
+<td style="text-align:left">更换模型需重写所有集成</td>
+<td style="text-align:left">跨模型移植，更换 LLM 无需重写</td>
+</tr>
+<tr>
+<td style="text-align:left">各工具分别实施授权</td>
+<td style="text-align:left">支持 MCP 授权的远程实现可按协议授权规范对接</td>
+</tr>
+</tbody>
+</table>
+<p><strong>类比</strong>：USB-C 让各种设备用同一种接口充电/传数据，MCP 让各种 AI 应用用同一种协议访问外部工具。</p>
+<h2>核心架构</h2>
+<pre><code>┌───────────────────────────────────────────┐
+│              MCP Host                      │
+│    (Claude Desktop / WorkBuddy / Cursor)   │
+│                                            │
+│  ┌─────────────┐  ┌─────────────┐         │
+│  │ MCP Client A│  │ MCP Client B│  ...    │
+│  └──────┬──────┘  └──────┬──────┘         │
+└─────────┼────────────────┼────────────────┘
+          │                │
+          ▼                ▼
+   ┌─────────────┐  ┌─────────────┐
+   │ MCP Server A│  │ MCP Server B│
+   │  (GitHub)   │  │ (文件系统)   │
+   └─────────────┘  └─────────────┘
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">角色</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">举例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Host（主机）</strong></td>
+<td style="text-align:left">协调管理多个 Client 的 AI 应用</td>
+<td style="text-align:left">Claude Desktop, WorkBuddy, Cursor</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Client（客户端）</strong></td>
+<td style="text-align:left">Host 内部组件，维护与 Server 的连接</td>
+<td style="text-align:left">每个 Server 对应一个 Client 实例</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Server（服务器）</strong></td>
+<td style="text-align:left">向 Client 暴露工具、资源和提示词</td>
+<td style="text-align:left">GitHub Server, 文件系统, 数据库</td>
+</tr>
+</tbody>
+</table>
+<h2>三大核心原语（服务器端）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">原语</th>
+<th style="text-align:left">说明</th>
+<th style="text-align:left">典型用例</th>
+<th style="text-align:left">类比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Tools（工具）</strong></td>
+<td style="text-align:left">可执行的操作接口</td>
+<td style="text-align:left">搜索航班、查询 DB、发消息</td>
+<td style="text-align:left">API 接口</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Resources（资源）</strong></td>
+<td style="text-align:left">静态数据或元信息</td>
+<td style="text-align:left">配置文件、文档、表结构</td>
+<td style="text-align:left">只读文件</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Prompts（提示词）</strong></td>
+<td style="text-align:left">预定义的指令模板</td>
+<td style="text-align:left">代码审查模板、摘要模板</td>
+<td style="text-align:left">函数签名</td>
+</tr>
+</tbody>
+</table>
+<h3>客户端提供的原语</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">原语</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Sampling（采样）</strong></td>
+<td style="text-align:left">允许 Server 请求 LLM 补全（保持 Server 模型无关性）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Elicitation（引出）</strong></td>
+<td style="text-align:left">允许 Server 请求用户提供更多信息</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Logging（日志）</strong></td>
+<td style="text-align:left">Server 向 Client 发送日志</td>
+</tr>
+</tbody>
+</table>
+<h2>交互流程</h2>
+<h3>完整工作流</h3>
+<pre><code>用户输入："帮我查一下 GitHub 上的 PR"
+    │
+    ▼
+LLM 分析意图 → 识别需要 GitHub 工具
+    │
+    ▼
+Client 路由请求 → 找到 GitHub MCP Server
+    │
+    ▼
+Server 执行操作 → 调用 GitHub API 获取 PR 列表
+    │
+    ▼
+结果返回 LLM → 整合生成自然语言回复
+</code></pre>
+<h3>旧版 2025-06-18 的交互示例</h3>
+<p><strong>Step 1：初始化握手</strong></p>
+<pre><code class="language-json">// Client → Server
+{
+  "jsonrpc": "2.0", "id": 1,
+  "method": "initialize",
+  "params": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": { "tools": {} },
+    "clientInfo": { "name": "WorkBuddy", "version": "1.0.0" }
+  }
+}
+</code></pre>
+<p><strong>Step 2：能力发现</strong></p>
+<pre><code class="language-json">// Client → Server: 查询可用工具
+{ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }
+
+// Server 响应：
+{
+  "tools": [{
+    "name": "search_issues",
+    "description": "搜索 GitHub Issues",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "query": {"type": "string"} }
+    }
+  }]
+}
+</code></pre>
+<p><strong>Step 3：工具调用</strong></p>
+<pre><code class="language-json">// Client → Server
+{
+  "jsonrpc": "2.0", "id": 3,
+  "method": "tools/call",
+  "params": { "name": "search_issues", "arguments": {"query": "bug fix"} }
+}
+</code></pre>
+<p><strong>Step 4：结果返回</strong></p>
+<pre><code class="language-json">// Server → Client
+{
+  "jsonrpc": "2.0", "id": 3,
+  "result": {
+    "content": [{ "type": "text", "text": "Found 15 issues..." }]
+  }
+}
+</code></pre>
+<h2>传输机制</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方式</th>
+<th style="text-align:left">适用场景</th>
+<th style="text-align:left">特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>stdio</strong></td>
+<td style="text-align:left">本地 Server</td>
+<td style="text-align:left">进程间通信，最简单，零配置</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>HTTP + SSE</strong></td>
+<td style="text-align:left">远程 Server</td>
+<td style="text-align:left">基于 HTTP，支持流式传输，适合云部署</td>
+</tr>
+</tbody>
+</table>
+<h2>WorkBuddy 中的 MCP 配置</h2>
+<pre><code class="language-json">// ~/.workbuddy/mcp.json
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_TOKEN": "ghp_xxxx" }
+    },
+    "filesystem": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-filesystem", "~/projects"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest"]
+    }
+  }
+}
+</code></pre>
+<h2>开发自己的 MCP Server</h2>
+<h3>Python 版最小示例</h3>
+<pre><code class="language-python">from mcp.server import Server
+from mcp.types import Tool, TextContent
+import mcp.server.stdio
+
+server = Server("my-audit-server")
+
+@server.list_tools()
+async def list_tools():
+    return [Tool(
+        name="check_content",
+        description="检查内容是否违规",
+        inputSchema={
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"]
+        }
+    )]
+
+@server.call_tool()
+async def call_tool(name: str, arguments: dict):
+    if name == "check_content":
+        # 调用审核模型
+        result = audit_model.predict(arguments["text"])
+        return [TextContent(type="text", text=f"审核结果: {result}")]
+
+async def main():
+    async with mcp.server.stdio.stdio_server() as (read, write):
+        await server.run(read, write, server.create_initialization_options())
+
+import asyncio
+asyncio.run(main())
+</code></pre>
+<h3>Node.js 版</h3>
+<pre><code class="language-typescript">import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+
+const server = new Server({ name: "my-server", version: "1.0.0" },
+  { capabilities: { tools: {} } });
+
+server.setRequestHandler("tools/list", async () =&gt; ({
+  tools: [{ name: "hello", description: "Say hello", inputSchema: {
+    type: "object", properties: { name: { type: "string" } }
+  }}]
+}));
+
+const transport = new StdioServerTransport();
+await server.connect(transport);
+</code></pre>
+<h2>常用 MCP Server 推荐</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Server</th>
+<th style="text-align:left">功能</th>
+<th style="text-align:left">安装</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>filesystem</strong></td>
+<td style="text-align:left">文件读写操作</td>
+<td style="text-align:left"><code>@modelcontextprotocol/server-filesystem</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>github</strong></td>
+<td style="text-align:left">GitHub Issues/PR/Repo 操作</td>
+<td style="text-align:left"><code>@modelcontextprotocol/server-github</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>playwright</strong></td>
+<td style="text-align:left">浏览器自动化</td>
+<td style="text-align:left"><code>@playwright/mcp@latest</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>sqlite</strong></td>
+<td style="text-align:left">SQLite 数据库操作</td>
+<td style="text-align:left"><code>@modelcontextprotocol/server-sqlite</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>postgres</strong></td>
+<td style="text-align:left">PostgreSQL 查询</td>
+<td style="text-align:left"><code>@modelcontextprotocol/server-postgres</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>brave-search</strong></td>
+<td style="text-align:left">Brave 搜索</td>
+<td style="text-align:left"><code>@modelcontextprotocol/server-brave-search</code></td>
+</tr>
+</tbody>
+</table>
+<h2>安全最佳实践</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>最小权限</strong></td>
+<td style="text-align:left">Server 只暴露必要的工具，不要全部开放</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>输入验证</strong></td>
+<td style="text-align:left">对所有工具输入做 schema 校验</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>认证授权</strong></td>
+<td style="text-align:left">敏感操作需要 Token/API Key</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>审计日志</strong></td>
+<td style="text-align:left">记录所有工具调用（who/when/what）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>沙箱隔离</strong></td>
+<td style="text-align:left">文件系统操作限定在指定目录内</td>
+</tr>
+</tbody>
+</table>
+<h2>审核场景应用设想</h2>
+<pre><code>审核 MCP Server 设计：
+  ├── Tool: check_content(text) → 调用三模型级联审核
+  ├── Tool: batch_check(texts[]) → 批量审核
+  ├── Tool: get_audit_stats() → 审核统计数据
+  ├── Resource: audit_rules → 当前审核规则配置
+  └── Prompt: audit_report_template → 审核报告生成模板
+
+使用场景：
+  运营人员在 WorkBuddy 中说"帮我审核这批内容"
+  → WorkBuddy 通过 MCP 调用审核 Server
+  → 三模型级联处理
+  → 结果返回给运营人员
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>MCP 是"AI 应用的 USB-C"</strong>——统一了 AI 工具集成的协议标准</li>
+<li><strong>三大原语：Tools/Resources/Prompts</strong>——分别对应操作/数据/模板</li>
+<li><strong>stdio 本地、HTTP 远程</strong>——两种传输方式适配不同场景</li>
+<li><strong>WorkBuddy 已原生支持 MCP</strong>——在 <code>~/.workbuddy/mcp.json</code> 配置即可</li>
+<li><strong>审核系统可以封装为 MCP Server</strong>——让任何 AI 工具都能调用审核能力</li>
+</ol>
+<h2>相关概念</h2>
+<p><a href="#/wiki-moderation-2026-10">10 月审核专题</a> · <a href="#/wiki-moderation-2026-11">11 月审核专题</a></p>
+<ul>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> — Agent 调用外部工具的设计模式</li>
+<li><a href="#/wiki-toolchain">toolchain</a> — 知识库搭建的工具链</li>
+<li><a href="#/wiki-workbuddy-integration">workbuddy-integration</a> — WorkBuddy 的能力与集成</li>
+<li><a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a> — Claude Code 的扩展体系</li>
+<li><a href="#/wiki-hermes-agent">hermes-agent</a> — Hermes Agent 也通过类似机制集成外部工具</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li><p>参考资料：MCP 项目的 Skills 与 Events 时间线</p>
+</li>
+
+</ul>
+<p>（617 行完整 MCP 学习手册）</p>

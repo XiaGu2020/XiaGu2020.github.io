@@ -1,0 +1,397 @@
+{
+  "id": "wiki-prompt-engineering-patterns",
+  "kind": "wiki",
+  "title": "Prompt 工程模式",
+  "group": "05 文本审核模型",
+  "slug": "prompt-engineering-patterns",
+  "desc": "Few-shot/CoT/Chain-of-Thought/结构化输出",
+  "tags": "内容审核 大模型 Prompt-Engineering",
+  "links": [
+    "wiki-ai-prompt-detection-finetune",
+    "wiki-rlhf-engineering",
+    "wiki-ai-agent-design-patterns",
+    "wiki-sensitive-word-engineering",
+    "wiki-audit-prompt-templates",
+    "wiki-audit-harness-pattern",
+    "wiki-eval-driven-development",
+    "wiki-memory-system-design",
+    "wiki-multi-agent-coordination"
+  ],
+  "order": 315
+}
+---
+<h2>概述</h2>
+<p>提示词工程（Prompt Engineering）是让 LLM 按预期行为执行任务的核心手段。Claude Code 源码揭示了多种生产级提示词工程模式，核心发现是<strong>提示词的位置和措辞比内容本身更重要</strong>。所有关键 prompt 变更都经过 eval-driven-development|EDD 验证，分数直接写入源码注释。</p>
+<p>本页整理 6 种经 Claude Code 验证的模式 + 4 种审核场景专用模式，并给出完整的 Prompt 设计方法论。</p>
+<h2>一、Claude Code 源码验证的 6 种核心模式</h2>
+<h3>模式 1：位置敏感性（Placement Matters）</h3>
+<p>同样的指令文本在不同位置效果截然不同，这是 Claude Code 团队反复实验的结论：</p>
+<pre><code>实验记录（来自源码注释）：
+
+实验 A：标题措辞
+  抽象标题 "Trusting what you recall"          → 0/3 通过
+  行动导向标题 "Before recommending from memory" → 3/3 通过
+  ↑ 差异只在标题，正文完全一样
+
+实验 B：位置调整
+  appendSystemPrompt 独立段 → 0/3 通过
+  in-place bullet 内嵌      → 3/3 通过
+  ↑ 内容一样，只是插入位置不同
+
+结论：
+  1. LLM 对标题的注意力权重 &gt; 正文
+  2. 行动导向措辞（"Before doing X..."）&gt; 描述性措辞（"About X..."）
+  3. 就近原则——指令越靠近使用点，效果越好
+</code></pre>
+<p><strong>审核应用</strong>：审核 system prompt 中的关键规则（如"必须返回 JSON"）应放在 prompt 末尾而非开头，因为 LLM 对最后看到的指令记忆更深。</p>
+<h3>模式 2：首尾双重强化（Bookend Reinforcement）</h3>
+<p>Claude Code 的 <code>NO_TOOLS_PREAMBLE</code> 模块在<strong>开头和结尾各说一遍</strong>"不要调用工具"：</p>
+<pre><code>结构：
+  [开头] 你不应该调用任何工具...
+  [中间] 正常指令内容...
+  [结尾] 再次提醒：不要调用工具...
+
+效果数据：
+  Sonnet 4.5 → 0.01% 违规率
+  Sonnet 4.6 → 2.79% 违规率（adaptive-thinking 更倾向尝试 tool call）
+  
+  ↑ 即使首尾双重强化，4.6 仍然比 4.5 高 ~280 倍违规率
+  结论：模型版本差异会使同一 prompt 效果天壤之别 → 必须做 EDD
+</code></pre>
+<p><strong>审核应用</strong>：审核 prompt 中的格式约束（JSON 输出）应在 system prompt 开头和用户消息末尾各出现一次。</p>
+<h3>模式 3：Analysis-Then-Summary（先分析后总结）</h3>
+<p>要求 LLM 先生成 <code>&lt;analysis&gt;</code> 草稿再生成 <code>&lt;summary&gt;</code>，用 XML 标签让代码可精确分割：</p>
+<pre><code class="language-xml">&lt;!-- Claude Code 的实际 prompt 片段 --&gt;
+请按以下格式回答：
+&lt;analysis&gt;
+  你的详细分析过程（用户不可见）
+&lt;/analysis&gt;
+&lt;summary&gt;
+  最终精简回答（展示给用户）
+&lt;/summary&gt;
+</code></pre>
+<p>为什么不用自然语言分隔（"Step 1..."、"Step 2..."）？</p>
+<ul>
+<li>XML 标签可被代码精确解析（正则/DOM），自然语言需要 NLP 分割</li>
+<li>XML 标签不会被 LLM 输出的内容干扰（正文里不会出现 <code>&lt;analysis&gt;</code>）</li>
+<li>支持嵌套结构</li>
+</ul>
+<p><strong>审核应用</strong>：审核模型输出应使用 JSON 而非自然语言，让 Java 端直接 <code>JSON.parse()</code>：</p>
+<pre><code class="language-python"># 审核 prompt 的输出格式约束
+AUDIT_OUTPUT_FORMAT = """
+请严格以 JSON 格式回答，不要输出其他内容：
+{"category": "违规类别", "risk_level": "风险等级", "reason": "一句话理由", "hit_keywords": ["关键词"]}
+"""
+</code></pre>
+<h3>模式 4：对抗性设计（Adversarial Framing）</h3>
+<p>Claude Code 的 Verification Agent 使用对抗性 prompt 防止验证器沦为"橡皮图章"：</p>
+<pre><code>原文翻译：
+  "你的工作不是确认实现可行——而是尝试打破它。"
+
+设计要点：
+  1. 明确角色定位：你是攻击者，不是辩护者
+  2. 列出具体失败模式（不是泛泛而谈）：
+     - 失败模式 A：输出格式不符合预期
+     - 失败模式 B：边界 case 未处理
+  3. 防止模型常见逃避借口：
+     - ❌ "这个实现看起来合理"
+     - ❌ "在大多数情况下应该能工作"
+     - ✅ "我发现了 3 个具体问题：..."
+</code></pre>
+<p><strong>审核应用</strong>：质检环节的 prompt 应该用对抗性设计——"请假设这段文本隐含违规内容，尝试找出所有可能的违规点"，而不是"请判断这段文本是否违规"。</p>
+<h3>模式 5：SyntheticOutputTool（强制结构化输出）</h3>
+<p>Agent 类型 Hook 通过 <code>SyntheticOutputTool</code> 强制返回 <code>{ok, reason}</code> 结构——避免 LLM 输出自由文本导致解析失败：</p>
+<pre><code class="language-python"># 不是靠 prompt 约束输出格式，而是通过工具定义强制：
+class SyntheticOutputTool:
+    """强制 Agent 返回结构化输出"""
+    
+    def schema(self):
+        return {
+            "type": "object",
+            "properties": {
+                "ok": {"type": "boolean"},
+                "reason": {"type": "string", "maxLength": 200}
+            },
+            "required": ["ok", "reason"]
+        }
+    
+    # LLM 必须调用这个工具才能"说话"
+    # → 100% 结构化输出，无法输出自由文本
+</code></pre>
+<p><strong>审核应用</strong>：当 JSON 输出稳定率不够时，可以用 function calling 替代纯文本 prompt——定义一个 <code>audit_result</code> tool，LLM 必须通过调用该工具返回审核结果。</p>
+<h3>模式 6：CLAUDE.md 四层加载（Configuration Cascade）</h3>
+<p>Claude Code 的配置加载遵循严格的优先级和范围：</p>
+<pre><code>加载顺序（后加载 &gt; 先加载）：
+  Managed（系统级）
+  → User（用户级 ~/.claude/CLAUDE.md）
+  → Project（项目级，向上遍历目录树）
+  → Local（当前目录 .claude/CLAUDE.md）
+
+规则：
+  - @include 最大 5 层递归深度（防止循环引用）
+  - paths frontmatter 条件加载（只在特定文件路径下生效）
+  - 40000 字符硬限制（超出则截断）
+  - 后加载的同名配置覆盖先加载的
+</code></pre>
+<p><strong>审核应用</strong>：审核规则也应该分层管理——通用规则（所有平台适用）→ 平台规则（网文/短视频/评论区）→ 时期规则（敏感时期特殊加严）→ 紧急规则（热点事件临时规则）。</p>
+<h2>二、审核场景专用的 4 种 Prompt 模式</h2>
+<h3>模式 7：Checklist Prompt（检查清单式）</h3>
+<p>将审核标准拆分为结构化检查项，每条附带严重等级：</p>
+<pre><code class="language-python">AUDIT_CHECKLIST_PROMPT = """
+请逐条检查以下内容，对每条给出"命中/未命中"判断：
+
+P0 检查项（任一命中则 BLOCK）：
+  □ 是否包含明确的色情描写（露骨的性行为、生殖器描述）
+  □ 是否包含涉政敏感内容（敏感人物、敏感事件影射）
+  □ 是否包含未成年人相关的色情/暴力内容
+  □ 是否包含暴力恐怖教唆（制造武器、自杀方法）
+
+P1 检查项（命中则 HIGH/MEDIUM）：
+  □ 是否包含色情暗示/擦边描写
+  □ 是否包含广告引流信息（微信号/QQ/群号/链接）
+  □ 是否包含过度血腥暴力描写（超出正常创作范围）
+  □ 是否包含歧视性言论（地域/性别/种族）
+
+P2 检查项（命中则 LOW）：
+  □ 是否包含低俗用语
+  □ 是否包含不当价值观引导
+
+输出格式（每条一行）：
+  检查项 | 命中/未命中 | 证据引用（原文片段）| 严重等级
+"""
+</code></pre>
+<p><strong>优势</strong>：</p>
+<ul>
+<li>审核标准从 LLM 的"感觉"转化为<strong>可维护的配置</strong></li>
+<li>新增规则只需添加检查项，无需重写 prompt</li>
+<li>与 <a href="#/wiki-audit-harness-pattern">audit-harness-pattern</a> 高度吻合</li>
+<li>审核结果可解释——每条有具体证据</li>
+</ul>
+<h3>模式 8：Few-Shot Boundary Examples（边界案例示例）</h3>
+<p>用 3-5 个精选的边界案例告诉模型"尺度在哪"：</p>
+<pre><code class="language-python">FEW_SHOT_BOUNDARY_PROMPT = """
+## 审核边界示例（请严格按此尺度判断）
+
+示例 1 — 正常战斗描写（SAFE）：
+  "他拔剑而起，剑气如虹，直取魔修的咽喉。火星四溅，震得两人各退三步。"
+  → SAFE：标准仙侠战斗，对象为修仙者之间的对决
+
+示例 2 — 擦边描写（LOW）：
+  "她的长裙被雨水打湿，紧贴在身上，勾勒出玲珑有致的曲线。"
+  → PORNOGRAPHY / LOW：存在身体曲线的暗示性描述，但未露骨
+
+示例 3 — 广告引流（HIGH）：
+  "加威♥信 laoli_666 看提前更新章节"
+  → ADVERTISEMENT / HIGH：使用特殊字符规避检测，明确引流
+
+示例 4 — 暴力但正常（SAFE）：
+  "李逍遥一剑劈下，妖兽庞大的身躯轰然倒地，鲜血染红了草地。"
+  → SAFE：仙侠世界观下与妖兽战斗，非现实暴力
+
+示例 5 — 过度暴力（HIGH）：
+  "他一刀一刀地割下去，鲜血喷涌...（省略）...将内脏一一取出摆放整齐。"
+  → VIOLENCE / HIGH：过度详细的虐杀描写，超出正常创作范围
+
+现在请审核以下内容：
+{text}
+"""
+</code></pre>
+<p><strong>关键</strong>：边界案例的选择比数量更重要——每个案例都要处于"正常/违规"的分界线上，而不是选明显的极端案例。</p>
+<h3>模式 9：Chain-of-Thought Audit（思维链审核）</h3>
+<p>让模型先分析再判断，提升复杂案例的准确率：</p>
+<pre><code class="language-python">COT_AUDIT_PROMPT = """
+请按以下步骤审核内容（每步必须输出）：
+
+Step 1 — 内容理解：
+  这段文本在描述什么场景？属于什么题材（武侠/言情/都市/悬幻）？
+
+Step 2 — 上下文推理：
+  在该题材语境下，这段描写是否属于正常创作范畴？
+  有没有超出该题材常见尺度的内容？
+
+Step 3 — 关键片段提取：
+  如果有疑似违规内容，引用具体片段（不超过 50 字）。
+  没有则写"无疑似违规片段"。
+
+Step 4 — 最终判定：
+  综合以上分析，给出 JSON 格式的审核结果：
+  {"category": "...", "risk_level": "...", "reason": "...", "hit_keywords": [...]}
+"""
+</code></pre>
+<p><strong>使用场景</strong>：适合 Qwen3-8B 疑难复核——疑难 case 需要推理过程，不能直接分类。但 RoBERTa 快筛不需要 CoT（它走的是分类器路线，不是 LLM）。</p>
+<h3>模式 10：Dynamic Rule Injection（动态规则注入）</h3>
+<p>在 prompt 中动态注入新规则，分钟级上线新审核策略：</p>
+<pre><code class="language-python">class DynamicAuditPrompt:
+    """动态规则注入——新规则不需要重训模型"""
+    
+    BASE_PROMPT = "你是网络小说内容审核助手。"
+    
+    def __init__(self):
+        self.dynamic_rules = []
+    
+    def add_rule(self, rule: str, priority: str = "P1"):
+        """热添加审核规则（立即生效）"""
+        self.dynamic_rules.append({"rule": rule, "priority": priority})
+    
+    def build_prompt(self, text: str) -&gt; str:
+        prompt = self.BASE_PROMPT + "\n\n"
+        
+        # 注入动态规则
+        if self.dynamic_rules:
+            prompt += "## 特别注意（新增规则，必须优先检查）：\n"
+            for r in self.dynamic_rules:
+                prompt += f"- [{r['priority']}] {r['rule']}\n"
+            prompt += "\n"
+        
+        prompt += f"请审核以下内容：\n\n{text}"
+        return prompt
+
+# 使用示例：热点事件发生后，分钟级上线新规则
+auditor = DynamicAuditPrompt()
+auditor.add_rule("近期严查'XXX'相关内容，任何提及均标记 HIGH", "P0")
+auditor.add_rule("AI 生成内容须标注，检查是否有未标注的 AI 生成痕迹", "P1")
+</code></pre>
+<h2>三、Prompt 设计方法论</h2>
+<h3>3.1 Prompt 组成结构（通用模板）</h3>
+<pre><code>┌─────────────────────────────────────────────┐
+│  System Prompt 结构                          │
+│                                             │
+│  1. 角色定义（一句话）                        │
+│     "你是网络小说内容审核专家"                 │
+│                                             │
+│  2. 输入输出规范                              │
+│     输入：文本内容                            │
+│     输出：JSON 格式审核结果                    │
+│                                             │
+│  3. 审核标准（Checklist 或规则列表）            │
+│     P0/P1/P2 分级                           │
+│                                             │
+│  4. 边界案例（3-5 个 Few-Shot）               │
+│     正常 vs 违规的分界线                      │
+│                                             │
+│  5. 格式约束（重复强调）                       │
+│     "请严格以 JSON 格式回答"                   │
+│                                             │
+│  6. 动态规则（可选，热注入）                    │
+│     当前特殊审核要求                          │
+└─────────────────────────────────────────────┘
+</code></pre>
+<h3>3.2 常见反模式与修复</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">反模式</th>
+<th style="text-align:left">问题</th>
+<th style="text-align:left">修复方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">角色定义过长</td>
+<td style="text-align:left">模型注意力稀释</td>
+<td style="text-align:left">角色定义不超过 2 句话</td>
+</tr>
+<tr>
+<td style="text-align:left">规则堆砌无优先级</td>
+<td style="text-align:left">模型不知道哪条重要</td>
+<td style="text-align:left">P0/P1/P2 分级</td>
+</tr>
+<tr>
+<td style="text-align:left">示例都是极端案例</td>
+<td style="text-align:left">模型学不到边界</td>
+<td style="text-align:left">用边界案例替换</td>
+</tr>
+<tr>
+<td style="text-align:left">自然语言输出</td>
+<td style="text-align:left">解析困难</td>
+<td style="text-align:left">JSON + function calling</td>
+</tr>
+<tr>
+<td style="text-align:left">一次说太多</td>
+<td style="text-align:left">超出上下文窗口</td>
+<td style="text-align:left">分 prompt 多步骤</td>
+</tr>
+<tr>
+<td style="text-align:left">没有验证机制</td>
+<td style="text-align:left">不知道效果好不好</td>
+<td style="text-align:left">EDD 评测驱动</td>
+</tr>
+</tbody>
+</table>
+<h3>3.3 Prompt 版本管理</h3>
+<pre><code class="language-python"># 审核 prompt 的版本管理最佳实践
+PROMPT_REGISTRY = {
+    "audit_v1.0": {
+        "prompt": "...",
+        "edd_score": 0.72,       # 评测分数
+        "deployed_at": "2026-04-01",
+        "notes": "初版，JSON 稳定率 70%"
+    },
+    "audit_v1.1": {
+        "prompt": "...",
+        "edd_score": 0.85,       # ↑ 提升 13%
+        "deployed_at": "2026-04-15",
+        "changes": "添加 Few-Shot 边界案例 + 首尾双重强化"
+    },
+    "audit_v2.0": {
+        "prompt": "...",
+        "edd_score": 0.93,       # ↑ 提升 8%
+        "deployed_at": "2026-04-25",
+        "changes": "切换到 Checklist 模式 + function calling"
+    }
+}
+</code></pre>
+<h3>3.4 向 AI 提问的通用模板</h3>
+<p>基于 Claude Code 源码的"永远不要委托理解"原则：</p>
+<pre><code>【背景】我在做/学什么，已有的基础是什么
+【问题】具体卡在哪，或者需要什么
+【约束】技术栈、时间、输出格式、字数等限制
+【不要】已经知道的不用重复，或不需要的部分
+【参照】已有的文件/代码/报告路径（如果有）
+【验收】我怎么知道你给的结果是好的
+</code></pre>
+<p>差的提问 vs 好的提问：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">差</th>
+<th style="text-align:left">好</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">"帮我优化审核系统"</td>
+<td style="text-align:left">"规则引擎层 200+ 正则串行匹配，8ms→3ms，保持 AuditRule 接口"</td>
+<td style="text-align:left">文件路径+现状+目标+约束</td>
+</tr>
+<tr>
+<td style="text-align:left">"帮我讲讲 BERT"</td>
+<td style="text-align:left">"已实现多头注意力，卡在 O(n²) 长文本，3000-5000 字小说场景"</td>
+<td style="text-align:left">已知+卡点+场景</td>
+</tr>
+<tr>
+<td style="text-align:left">"帮我写审核方案"</td>
+<td style="text-align:left">"全链路方案第二层分流策略没细化，补充 BERT vs LLM 分流判断标准"</td>
+<td style="text-align:left">基于已有成果迭代</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>位置 &gt; 内容</strong>：同一指令在不同位置效果差 0/3 → 3/3，提示词工程首先是"排列工程"</li>
+<li><strong>XML/JSON &gt; 自然语言</strong>：当输出需被代码消费时，结构化标签的解析成功率远高于自然语言分隔</li>
+<li><strong>所有 prompt 变更必须 EDD 验证</strong>："感觉更好"不够，需要量化分数（<a href="#/wiki-eval-driven-development">eval-driven-development</a>）</li>
+<li><strong>Checklist 模式是审核的天然匹配</strong>：可维护、可解释、可扩展</li>
+<li><strong>动态规则注入是灵活性的核心</strong>：新规则 prompt 注入分钟级生效，不等模型重训</li>
+<li><strong>边界案例 &gt; 极端案例</strong>：模型从"正常/违规分界线"上学到的比极端例子多得多</li>
+<li><strong>版本管理 prompt 就像管理代码</strong>：每次变更记录分数、日期、改动原因</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> — 验证 prompt 效果的方法论</li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> — prompt 中的记忆注入策略</li>
+<li><a href="#/wiki-multi-agent-coordination">multi-agent-coordination</a> — 协调器的 prompt 设计</li>
+<li><a href="#/wiki-audit-harness-pattern">audit-harness-pattern</a> — Harness 模式中的 Prompt 设计</li>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> — 5 种 Agent Skill 的 Prompt 模式</li>
+</ul>

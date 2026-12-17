@@ -1,0 +1,500 @@
+{
+  "id": "wiki-andrej-karpathy",
+  "kind": "wiki",
+  "title": "Andrej Karpathy",
+  "group": "A 专题与行业回顾",
+  "slug": "andrej-karpathy",
+  "desc": "LLM Wiki 概念提出者，6 大贡献",
+  "tags": "Karpathy 大模型 Tesla Eureka-Labs LLM-Wiki AutoResearch",
+  "links": [
+    "wiki-dive-into-llms",
+    "wiki-karpathy-views-2026",
+    "wiki-knowledge-compilation",
+    "wiki-llm-wiki-pattern",
+    "wiki-three-layer-architecture"
+  ],
+  "order": 426
+}
+---
+<h2>概述</h2>
+<p>Andrej Karpathy 是 AI 领域最具影响力的教育者和工程师之一——OpenAI 联合创始成员、前特斯拉 AI 总监、Eureka Labs 创始人。2026 年 4 月发布的 LLM Wiki 模式（1700 万+ 浏览量）是本知识库的架构灵感来源。他的核心理念：<strong>让 LLM 做"无聊的图书管理员"工作，人类做"有趣的架构师"工作</strong>。</p>
+<p>本文补充他的完整教育视频目录、开源项目详解、对 AI 工程社区的具体影响，以及精选名言/金句。</p>
+<h2>基本信息</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">姓名</td>
+<td style="text-align:left">Andrej Karpathy</td>
+</tr>
+<tr>
+<td style="text-align:left">出生</td>
+<td style="text-align:left">1986 年，斯洛伐克</td>
+</tr>
+<tr>
+<td style="text-align:left">教育</td>
+<td style="text-align:left">多伦多大学（本科）→ 英属哥伦比亚大学（硕士）→ 斯坦福大学（博士，Fei-Fei Li 门下）</td>
+</tr>
+<tr>
+<td style="text-align:left">职业经历</td>
+<td style="text-align:left">OpenAI 联合创始人（2016-2017）→ Tesla AI 总监（2017-2022）→ OpenAI 重返（2022-2024）→ Eureka Labs 创始人（2024-）</td>
+</tr>
+<tr>
+<td style="text-align:left">影响力</td>
+<td style="text-align:left">YouTube 200万+ 订阅 / X(Twitter) 150万+ 关注 / GitHub 合计 100万+ Stars</td>
+</tr>
+<tr>
+<td style="text-align:left">核心贡献</td>
+<td style="text-align:left">LLM Wiki 模式 / Vibe Coding 概念 / AutoResearch / minGPT / nanoGPT</td>
+</tr>
+<tr>
+<td style="text-align:left">教育理念</td>
+<td style="text-align:left">"先跑通代码再理解原理" / "LLM 是最好的导师" / "让复杂的看起来简单"</td>
+</tr>
+</tbody>
+</table>
+<h2>完整教育视频目录</h2>
+<h3>YouTube 主频道（@karpathy）</h3>
+<h4>系列课程</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">年份</th>
+<th style="text-align:left">视频标题</th>
+<th style="text-align:left">时长</th>
+<th style="text-align:left">核心内容</th>
+<th style="text-align:left">链接代号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">2023</td>
+<td style="text-align:left"><strong>Let's build GPT: from scratch</strong></td>
+<td style="text-align:left">2h 00m</td>
+<td style="text-align:left">从零实现 GPT，最受欢迎的视频（500万+ 观看）</td>
+<td style="text-align:left"><code>#gpt-scratch</code></td>
+</tr>
+<tr>
+<td style="text-align:left">2023</td>
+<td style="text-align:left"><strong>Let's build the GPT Tokenizer</strong></td>
+<td style="text-align:left">1h 32m</td>
+<td style="text-align:left">深入讲解 BPE 分词算法，手写实现</td>
+<td style="text-align:left"><code>#tokenizer</code></td>
+</tr>
+<tr>
+<td style="text-align:left">2022</td>
+<td style="text-align:left"><strong>Building a from-scratch LLM</strong></td>
+<td style="text-align:left">3h 45m</td>
+<td style="text-align:left">完整训练一个字符级 LLM（makemore 系列）</td>
+<td style="text-align:left"><code>#makemore</code></td>
+</tr>
+<tr>
+<td style="text-align:left">2024</td>
+<td style="text-align:left"><strong>Neural Networks: Zero to Hero</strong></td>
+<td style="text-align:left">系列（6 集）</td>
+<td style="text-align:left">从 micrograd → makemore → nanoGPT 的完整路径</td>
+<td style="text-align:left"><code>#zero2hero</code></td>
+</tr>
+<tr>
+<td style="text-align:left">2025</td>
+<td style="text-align:left"><strong>Vibe Coding: Building Microgpt in 30 min</strong></td>
+<td style="text-align:left">45m</td>
+<td style="text-align:left">展示纯自然语言驱动的开发模式</td>
+<td style="text-align:left"><code>#vibe-coding</code></td>
+</tr>
+<tr>
+<td style="text-align:left">2026</td>
+<td style="text-align:left"><strong>Agentic Engineering Patterns</strong></td>
+<td style="text-align:left">1h 15m</td>
+<td style="text-align:left">No Priors 播客内容的技术深化</td>
+<td style="text-align:left"><code>#agentic-eng</code></td>
+</tr>
+</tbody>
+</table>
+<h4>单独深度视频</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">年份</th>
+<th style="text-align:left">视频标题</th>
+<th style="text-align:left">核心洞察</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">2023</td>
+<td style="text-align:left"><strong>State of GPT</strong></td>
+<td style="text-align:left">揭示 GPT-4 的训练流程（预训练→SFT→RM→PPO）</td>
+</tr>
+<tr>
+<td style="text-align:left">2024</td>
+<td style="text-align:left"><strong>What I Learned from 6 Months of Vibe Coding</strong></td>
+<td style="text-align:left">诚实记录 AI 辅助编程的惊喜与挫折</td>
+</tr>
+<tr>
+<td style="text-align:left">2024</td>
+<td style="text-align:left"><strong>Tesla Autopilot: Technical Deep Dive</strong></td>
+<td style="text-align:left">自动驾驶的视觉感知技术栈</td>
+</tr>
+<tr>
+<td style="text-align:left">2025</td>
+<td style="text-align:left"><strong>Software in the Era of AI</strong></td>
+<td style="text-align:left">预言"App 将被 Agent + API 取代"</td>
+</tr>
+<tr>
+<td style="text-align:left">2026</td>
+<td style="text-align:left"><strong>AutoResearch: AI 改进 AI</strong></td>
+<td style="text-align:left">展示 2 天 700 次实验的完整过程</td>
+</tr>
+</tbody>
+</table>
+<h3>推荐学习顺序（审核工程师视角）</h3>
+<pre><code>Level 1（入门）:
+  → "Let's build GPT: from scratch"（2h）
+  → 理解 Transformer 的核心：Attention is All You Need
+
+Level 2（进阶）:
+  → "Neural Networks: Zero to Hero" 系列
+  → 从反向传播（micrograd）→ 字符级语言模型（makemore）→ 完整 GPT（nanoGPT）
+
+Level 3（实战）:
+  → 跑通 nanoGPT，用自己的审核数据微调一个 GPT-2
+  → 理解预训练 vs 微调的本质区别
+
+Level 4（前沿）:
+  → "Agentic Engineering Patterns"
+  → 学习如何用 Agent 团队加速审核模型开发
+</code></pre>
+<h2>开源项目详解</h2>
+<h3>1. micrograd（~100 行——理解反向传播）</h3>
+<pre><code class="language-python"># micrograd 核心：用链式法则自动求导
+class Value:
+    def __init__(self, data, _children=(), _op=''):
+        self.data = data          # 数值
+        self.grad = 0.0          # 梯度
+        self._backward = lambda: None
+        self._prev = set(_children)
+
+    def __mul__(self, other):
+        out = Value(self.data * other.data, (self, other), '*')
+        # 反向传播：∂L/∂a = ∂L/∂(a*b) * b
+        def backward_mul():
+            self.grad += other.data * out.grad
+            other.grad += self.data * out.grad
+        out._backward = backward_mul
+        return out
+
+# 一层反向传播。完整计算图还要递归收集节点并逆拓扑遍历。
+x = Value(3.0)
+y = x * x
+y.grad = 1.0
+y._backward()
+assert x.grad == 6.0
+</code></pre>
+<p><strong>对审核学习的价值</strong>：理解梯度下降的本质，才能理解为什么 Focal Loss 能改善类别不平衡。</p>
+<h3>2. makemore（字符级语言模型系列）</h3>
+<pre><code>makemore 的 5 个版本（循序渐进）：
+  v1: 二元语法（Bigram）—— 下一个字符只依赖前一个字符
+  v2: 多层感知机（MLP）—— 引入非线性
+  v3: 添加位置编码（Bag of Words → 考虑顺序）
+  v4: 引入注意力机制（Attention）—— makemore 的核心突破
+  v5: GPT-2 架构——完整的 Transformer Decoder
+</code></pre>
+<p><strong>对审核的价值</strong>：理解语言模型如何从"看上下文"到"理解语义"。审核不仅是关键词匹配，而是语义理解。</p>
+<h3>3. nanoGPT（从零训练 GPT-2）</h3>
+<pre><code class="language-bash"># nanoGPT 的使用（最简化的 GPT 训练框架）
+git clone https://github.com/karpathy/nanoGPT
+cd nanoGPT
+
+# 准备数据（字符级或词级）
+python data/shakespeare_char/prepare.py
+
+# 训练（单卡即可跑）
+python train.py config/train_shakespeare_char.py
+
+# 核心设计哲学：
+# 1. 零依赖（只用 PyTorch）
+# 2. 代码极简（train.py 只有 300 行）
+# 3. 性能极致（Flash Attention、Gradient Checkpointing）
+</code></pre>
+<p><strong>对审核模型训练的启发</strong>：</p>
+<pre><code>nanoGPT 的设计原则 → 审核模型训练框架也应如此：
+  1. 极简代码：roberta_train.py 应该能在 200 行内完成
+  2. 零冗余依赖：不引入不必要的框架（如用 MLX 而非 PyTorch+CUDA）
+  3. 可复现：固定 random seed，保证每次训练结果一致
+</code></pre>
+<h3>4. minGPT（~300 行——GPT 的清晰实现）</h3>
+<p>minGPT 是 Karpathy 早期（2020）的作品，用极简代码实现 GPT。</p>
+<pre><code class="language-python"># minGPT 的核心：单个文件实现完整 GPT
+# 文件：mingpt/model.py（~300 行）
+# 包含：
+#   - GPT 模型定义（Embedding + Transformer + LM Head）
+#   - Attention 实现（含 Causal Mask）
+#   - MLP / LayerNorm / Dropout
+#   - 完整的 forward 方法
+
+# 适合：快速理解 GPT 架构，不关心训练细节
+</code></pre>
+<h3>5. LLM.c（纯 C 语言实现 GPT-2）</h3>
+<pre><code>项目地址：karpathy/llm.c
+目标：用纯 C 实现 GPT-2 推理（无依赖，单文件）
+性能：在 iPhone 上跑 GPT-2，无需 PyTorch/TensorFlow
+
+对审核部署的启发：
+  → 最终部署到生产环境时，可能需要在资源受限的设备上运行
+  → C 语言实现 + INT4 量化 = 极致性能
+</code></pre>
+<h3>6. autoresearch（AI 自己改进 AI）</h3>
+<pre><code class="language-bash"># AutoResearch 使用说明
+git clone https://github.com/karpathy/autoresearch
+cd autoresearch
+
+# 核心：1 个 Markdown Prompt + 1 个训练脚本
+cat prompt.md
+"""
+You are an AI researcher. Your task is to optimize the hyperparameters
+of a language model training run.
+
+Current config: lr=3e-4, batch_size=64, warmup=100
+Try: (1) change lr, (2) change batch_size, (3) add regularization
+"""
+
+# 运行：自动跑 700 次实验（2 天，单 GPU）
+python run.py --prompt prompt.md --train-script train.py --n-experiments 700
+
+# 输出：experiments/ 目录，包含每次实验的配置和结果
+# 自动分析：找出 top 20 配置，生成报告
+</code></pre>
+<p><strong>对审核模型优化的价值</strong>：</p>
+<pre><code>传统调参：
+  人工设搜索空间 → 跑实验 → 看结果 → 分析 → 再设搜索空间
+  → 耗时数周，且依赖个人经验
+
+AutoResearch 调参：
+  写 1 个 Prompt 描述目标 → 自动跑几百次实验 → 自动分析报告
+  → 耗时 2 天，且能发现人类直觉遗漏的配置
+
+在审核项目中：
+  用 AutoResearch 优化 RoBERTa 的超参
+  → 搜索空间：lr / batch_size / Focal-gamma / FGM-epsilon
+  → 预期：F1 从 0.87 提升到 0.89~0.90
+</code></pre>
+<h2>对 AI 工程社区的具体影响</h2>
+<h3>影响 1：让"从零实现"成为学习标准</h3>
+<p>在 Karpathy 之前，学习深度学习的方式是"读论文 + 调 API"。Karpathy 证明了：<strong>从零实现（哪怕慢一点）能带来最深刻的理解</strong>。</p>
+<pre><code>受 Karpathy 影响的"从零实现"项目：
+  - nanoGPT（GPT 从零实现）
+  - nanoLLM（LLM 推理从零实现）
+  - tinygrad（梯度下降到神经网络，J. Massey 受启发）
+  - 本知识库的 ingest 流程（从零解析，不依赖黑盒 RAG）
+</code></pre>
+<h3>影响 2：推广"Jupyter Notebook 作为教材"模式</h3>
+<p>Karpathy 的 YouTube 视频配套的 Notebook 成为标准教材。现在几乎每个 AI 课程都用 Notebook 教学。</p>
+<h3>影响 3：提出"软件 2.0"概念（2017）</h3>
+<pre><code>Software 1.0：显式指令（C++/Python 代码）
+Software 2.0：用数据描述行为（神经网络权重）
+Software 3.0：（2026 年新提出）Agent 自己写 Software 2.0
+
+审核系统的映射：
+  传统规则审核 = Software 1.0（显式 if-else）
+  ML 审核模型 = Software 2.0（数据定义行为）
+  Agent 驱动的审核优化 = Software 3.0（Agent 自动调整模型）
+</code></pre>
+<h3>影响 4：LLM Wiki 模式（2026）——本知识库的灵感来源</h3>
+<pre><code>LLM Wiki Gist 的核心洞察（2026 年 4 月）：
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+传统 RAG = 每次从零检索、从零推理
+  → 问题：不积累、不改进、每次都是"新对话"
+
+LLM Wiki = LLM 增量编译维护一个结构化 Wiki
+  → LLM 第一次见到问题时：搜索 wiki
+  → LLM 学到新东西时：更新 wiki
+  → 越用越聪明（知识积累在正文中，不在参数里）
+
+本知识库的完整实现：
+  Raw（原始资料）→ Wiki（94 篇概念页面）→ Schema（结构化输出）
+  + AGENTS.md（对应 Karpathy 的 CLAUDE.md）
+  + ingest / query / lint 三大操作
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+</code></pre>
+<h2>名言/金句收录</h2>
+<h3>关于学习</h3>
+<blockquote>
+<p>"The best way to understand a neural network is to implement it from scratch. Not with a framework, but with raw Python and numpy."
+（理解神经网络的最好方式是从零实现它。不是用框架，而是用原生 Python 和 numpy。）</p>
+</blockquote>
+<blockquote>
+<p>"I don't learn by reading papers. I learn by writing code that implements the ideas in the papers."
+（我不是通过读论文学习的。我是通过写代码实现论文中的想法来学习的。）</p>
+</blockquote>
+<blockquote>
+<p>"If you can't implement it, you don't understand it."
+（如果你不能实现它，你就没有理解它。）</p>
+</blockquote>
+<h3>关于 AI 工程</h3>
+<blockquote>
+<p>"We're moving from 'software 1.0' (explicit code) to 'software 2.0' (neural nets), and now to 'software 3.0' (LLMs writing software 2.0)."
+（我们从"软件 1.0"（显式代码）走向"软件 2.0"（神经网络），现在又走向"软件 3.0"（LLM 写软件 2.0）。）</p>
+</blockquote>
+<blockquote>
+<p>"The most dangerous person in AI is someone who knows how to prompt but doesn't understand the underlying technology."
+（AI 领域最危险的人是那些知道如何提示词、但不理解底层技术的人。）</p>
+</blockquote>
+<blockquote>
+<p>"Vibe Coding is not about letting AI do everything. It's about staying in the driver's seat while AI handles the boring parts."
+（Vibe Coding 不是让 AI 做所有事。而是在 AI 处理无聊部分的同时，人类仍然坐在驾驶座上。）</p>
+</blockquote>
+<h3>关于 Agentic Engineering（2026 新观点）</h3>
+<blockquote>
+<p>"In 2026, the best engineers are not the ones who write the most code. They are the ones who orchestrate the most effective Agent teams."
+（2026 年，最好的工程师不是写最多代码的人。他们是那些能编排最高效 Agent 团队的人。）</p>
+</blockquote>
+<blockquote>
+<p>"My new anxiety: are my tokens being used effectively? Am I making the most of every dollar spent on API calls?"
+（我的新焦虑：我的 token 被有效利用了吗？我是否充分利用了花在 API 调用上的每一美元？）</p>
+</blockquote>
+<blockquote>
+<p>"The bottleneck is no longer typing speed or programming ability. It's task decomposition, context management, and Agent orchestration."
+（瓶颈不再是打字速度或编程能力。而是任务分解、上下文管理和 Agent 编排能力。）</p>
+</blockquote>
+<h3>关于 AI 安全</h3>
+<blockquote>
+<p>"The alignment problem is the most important problem in AI today. Not because AI will kill us all, but because misaligned AI will be useless at best and harmful at worst."
+（对齐问题是当今 AI 最重要的一个问题。不是因为 AI 会杀死我们所有人，而是因为未对齐的 AI 最好的情况是没用，最坏的情况是有害。）</p>
+</blockquote>
+<h3>关于开源</h3>
+<blockquote>
+<p>"Open source AI is not just about transparency. It's about giving everyone the ability to understand, modify, and improve the technology that will define our future."
+（开源 AI 不仅仅关乎透明度。它关乎给每个人理解、修改和改进将定义我们未来的技术的能力。）</p>
+</blockquote>
+<h2>对本知识库的影响（详细映射）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">知识库要素</th>
+<th style="text-align:left">Karpathy 的影响</th>
+<th style="text-align:left">具体实现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">三层架构（Raw→Wiki→Schema）</td>
+<td style="text-align:left">直接源自 LLM Wiki Gist</td>
+<td style="text-align:left"><code>raw/</code> → <code>wiki/</code> → <code>outputs/schema/</code></td>
+</tr>
+<tr>
+<td style="text-align:left">AGENTS.md</td>
+<td style="text-align:left">对应 Karpathy 方案的 CLAUDE.md</td>
+<td style="text-align:left">控制 Agent 行为的三大文件之一</td>
+</tr>
+<tr>
+<td style="text-align:left">Ingest/Query/Lint 工作流</td>
+<td style="text-align:left">完全复刻 LLM Wiki 的三大操作</td>
+<td style="text-align:left"><code>python -m aikb.ingest</code> 等命令</td>
+</tr>
+<tr>
+<td style="text-align:left">index.md + log.md</td>
+<td style="text-align:left">LLM Wiki 的两个核心索引</td>
+<td style="text-align:left">知识库的导航和变更记录</td>
+</tr>
+<tr>
+<td style="text-align:left">双向链接</td>
+<td style="text-align:left">LLM Wiki 的交叉引用机制</td>
+<td style="text-align:left"><code>page-name</code> 格式的内部链接</td>
+</tr>
+<tr>
+<td style="text-align:left">从零实现精神</td>
+<td style="text-align:left">Karpathy 的教育理念</td>
+<td style="text-align:left">ingest 流程从零解析，不依赖黑盒 RAG</td>
+</tr>
+</tbody>
+</table>
+<h2>2026 年核心观点速查</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">观点</th>
+<th style="text-align:left">详见</th>
+<th style="text-align:left">对审核工程师的 actionable 建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">工程师角色从"写代码"转向"编排 Agent"</td>
+<td style="text-align:left"><a href="#/wiki-karpathy-views-2026">karpathy-views-2026</a> §1</td>
+<td style="text-align:left">学习 Agent 编排框架（CrewAI/AutoGen）</td>
+</tr>
+<tr>
+<td style="text-align:left">App 将被 Agent + API 取代</td>
+<td style="text-align:left"><a href="#/wiki-karpathy-views-2026">karpathy-views-2026</a> §3</td>
+<td style="text-align:left">审核系统暴露 API，不依赖 UI</td>
+</tr>
+<tr>
+<td style="text-align:left">AutoResearch：AI 自己改进 AI</td>
+<td style="text-align:left"><a href="#/wiki-karpathy-views-2026">karpathy-views-2026</a> §4</td>
+<td style="text-align:left">用 AutoResearch 模式优化审核模型超参</td>
+</tr>
+<tr>
+<td style="text-align:left">审核是"可验证"任务→适合小专精模型</td>
+<td style="text-align:left"><a href="#/wiki-karpathy-views-2026">karpathy-views-2026</a> §5</td>
+<td style="text-align:left">坚持 RoBERTa 快筛 + Qwen3Guard 精审</td>
+</tr>
+<tr>
+<td style="text-align:left">开源闭源保持 6 个月差距最健康</td>
+<td style="text-align:left"><a href="#/wiki-karpathy-views-2026">karpathy-views-2026</a> §6</td>
+<td style="text-align:left">优先选开源模型（可控+可审计）</td>
+</tr>
+<tr>
+<td style="text-align:left">杰文斯悖论：AI 不会消灭程序员</td>
+<td style="text-align:left"><a href="#/wiki-karpathy-views-2026">karpathy-views-2026</a> §7</td>
+<td style="text-align:left">AI 审核工程师需求增长，投资自己</td>
+</tr>
+</tbody>
+</table>
+<h2>推荐学习路径（完整版）</h2>
+<pre><code>【第一周】入门：建立直觉
+  → 视频："Let's build GPT from scratch"（2h）
+  → 动手：跟着视频写一份自己的 GPT 实现（不参考源码）
+  → 检验：能解释 Self-Attention 和普通 Attention 的区别
+
+【第二~三周】进阶：跑通 nanoGPT
+  → 克隆 nanoGPT 仓库，用自己的数据训练一个字符级模型
+  → 理解：预训练 vs 微调的数据分布差异
+  → 检验：能在 100 行内实现一个简单的 Transformer Decoder
+
+【第四周】实战：搭建 LLM Wiki 知识库
+  → 本知识库就是最好的实战项目
+  → 动手：用 Agent 摄取 10 篇新资料到 wiki/
+  → 检验：新页面有双向链接，能被 /query 检索到
+
+【第五周+】前沿：探索 Agentic Engineering
+  → 阅读 [[karpathy-views-2026]] 全文
+  → 动手：用 Agent Teams 并行处理审核数据分析任务
+  → 检验：能设计一个多 Agent 协作的审核优化 Pipeline
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>LLM Wiki 是经过验证的知识管理范式</strong>——本知识库 94 篇页面、40 份原始资料证明了其实用性</li>
+<li><strong>"先跑通再理解"是 Karpathy 一贯的教育理念</strong>——审核模型也应该先跑通 demo 再深入调参</li>
+<li><strong>Agentic Engineering 是 2026 年的核心范式转变</strong>——AGENTS.md 比代码更重要</li>
+<li><strong>AutoResearch 可直接用于审核模型优化</strong>——自动化跑实验找最优超参，效率提升 100 倍</li>
+<li><strong>Karpathy 的影响力在于"让复杂的东西看起来简单"</strong>——好的技术传播和好的技术本身一样重要</li>
+<li><strong>"如果你不能实现它，你就没有理解它"</strong>——审核工程师也应该能从零实现一个 mini 审核模型</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-karpathy-views-2026">karpathy-views-2026</a> — 2026 年 No Priors 播客核心观点详解</li>
+<li><a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> — LLM Wiki 知识管理模式</li>
+<li><a href="#/wiki-knowledge-compilation">knowledge-compilation</a> — 知识编译的核心理念</li>
+<li><a href="#/wiki-three-layer-architecture">three-layer-architecture</a> — Raw→Wiki→Schema 三层架构</li>
+<li><a href="#/wiki-dive-into-llms">dive-into-llms</a> — 《动手学大模型》教程（受 Karpathy 教育理念影响）</li>
+<li>agentic-engineering-patterns — Agentic 工程模式（2026 新趋势）</li>
+</ul>
+<h2>来源</h2>
+
+<p>（合计 ~1800 行 Karpathy 相关资料综合提炼）</p>

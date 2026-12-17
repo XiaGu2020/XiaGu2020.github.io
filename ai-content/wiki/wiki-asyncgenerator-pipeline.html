@@ -1,0 +1,252 @@
+{
+  "id": "wiki-asyncgenerator-pipeline",
+  "kind": "wiki",
+  "title": "AsyncGenerator 管线",
+  "group": "B Claude Code 工程案例",
+  "slug": "asyncgenerator-pipeline",
+  "desc": "三层嵌套流式管线",
+  "tags": "架构模式 TypeScript 流式处理 Claude-Code",
+  "links": [
+    "wiki-claude-code-overview",
+    "wiki-context-compression",
+    "wiki-fault-taxonomy",
+    "wiki-abort-controller-topology"
+  ],
+  "order": 434
+}
+---
+<h2>概述</h2>
+<p>AsyncGenerator 管线是 Claude Code 的核心架构范式。<code>query()</code> → <code>queryLoop()</code> → <code>callModel()</code> 三层嵌套的 AsyncGenerator 形成可组合的流式管线，提供自然的背压控制、错误恢复和资源清理能力。</p>
+<p>对于 Java 开发者，AsyncGenerator 管线最接近的概念是 Project Reactor 的 <code>Flux</code> 响应式流——但更轻量，不需要额外的响应式框架。TypeScript 的 <code>async function*</code> 原生提供了 Pull-based 流式处理，而 Java 的 Reactive Streams 需要 Reactor/RxJava 库来实现类似能力。理解这个范式对设计流式 AI 审核管线至关重要。</p>
+<h2>详细内容</h2>
+<h3>三层管线结构</h3>
+<pre><code class="language-typescript">// 第 1 层：query() — 入口层，管理整体生命周期
+async function* query(params: QueryParams): AsyncGenerator&lt;Message&gt; {
+  try {
+    yield* queryLoop(params);      // 委托给主循环
+  } finally {
+    // 15+ 项资源清理：取消 AbortController、关闭 MCP 连接、
+    // 刷新 OpenTelemetry span、保存会话快照...
+    await cleanup(params.resources);
+  }
+}
+
+// 第 2 层：queryLoop() — 主循环层，实现"穷人的状态机"
+async function* queryLoop(params) {
+  let state = initialState();
+  while (true) {
+    for await (const msg of deps.callModel({...state})) {
+      yield msg;                    // 流式转发给消费者
+      if (msg.type === 'tool_use') {
+        streamingToolExecutor.addTool(msg);  // 并行启动工具
+      }
+    }
+    // 收集工具执行结果
+    const toolResults = await streamingToolExecutor.waitAll();
+    
+    // 状态转换决策——15 种 reason 之一
+    if (shouldContinue(toolResults)) {
+      state = { ...state, messages: [...state.messages, ...toolResults] };
+      continue;  // transition: { reason: 'tool_results_ready' }
+    }
+    break;  // 正常结束
+  }
+}
+
+// 第 3 层：callModel() — API 调用层，处理流式 SSE 响应
+async function* callModel(request): AsyncGenerator&lt;StreamEvent&gt; {
+  const response = await anthropicApi.messages.create({
+    ...request,
+    stream: true,
+  });
+  for await (const event of response) {
+    yield transformEvent(event);   // SSE 事件 → 内部消息格式
+  }
+}
+</code></pre>
+<h3>流式处理链路全景</h3>
+<pre><code>用户输入
+  ↓
+query()          ← 生命周期管理 + 资源清理
+  ↓ yield*
+queryLoop()      ← 状态机循环 + 工具并行执行
+  ↓ yield*
+callModel()      ← API 流式调用 + SSE 解析
+  ↓ yield
+StreamEvent      ← 单条流式事件
+  ↓
+React/Ink UI     ← 消费者：逐条渲染到终端
+</code></pre>
+<p>每一层只关心自己的职责，通过 <code>yield*</code> 实现透明的管线组合。消费端（UI 层）只看到一个统一的 <code>AsyncGenerator&lt;Message&gt;</code> 流，完全不感知内部的三层嵌套。</p>
+<h3>设计优势</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">特性</th>
+<th style="text-align:left">机制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>背压控制</strong></td>
+<td style="text-align:left">下游消费者通过 <code>yield*</code> 自然控制上游速率</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>错误恢复</strong></td>
+<td style="text-align:left">可在任意层级 catch 后决定是否继续</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>状态隔离</strong></td>
+<td style="text-align:left">每层拥有独立的 State 对象，通过 <code>continue</code> 而非递归循环</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>资源清理</strong></td>
+<td style="text-align:left"><code>finally</code> 块保证 15+ 项资源的可靠清理</td>
+</tr>
+</tbody>
+</table>
+<h4>背压控制的详细机制</h4>
+<p>AsyncGenerator 的背压是<strong>天然的 Pull 模式</strong>——消费者调用 <code>next()</code> 时生产者才继续执行。这意味着如果 UI 渲染慢（例如终端刷新率低），管线自动降速，不会出现内存溢出。</p>
+<pre><code class="language-typescript">// 消费端控制速率
+const pipeline = query(params);
+for await (const message of pipeline) {
+  await renderToTerminal(message);  // 渲染完成后才拉取下一条
+  // 如果 renderToTerminal 耗时 100ms，管线自动以 10 msg/s 速率运行
+}
+</code></pre>
+<p>对比 Java 的 Reactive Streams：<code>Flux.create()</code> 需要显式调用 <code>sink.onRequest(n)</code> 来实现背压，而 AsyncGenerator 的 <code>yield</code> 天然就是 Pull-based 的。</p>
+<h4>错误恢复的分级策略</h4>
+<pre><code class="language-typescript">async function* queryLoop(params) {
+  let state = initialState();
+  while (true) {
+    try {
+      for await (const msg of deps.callModel({...state})) {
+        yield msg;
+      }
+    } catch (error) {
+      if (error instanceof RateLimitError) {
+        // 可恢复错误：等待后重试
+        await exponentialBackoff(error.retryAfter);
+        state = { ...state, transition: { reason: 'rate_limit_retry' } };
+        continue;
+      }
+      if (error instanceof ContextTooLongError) {
+        // 可降级错误：压缩上下文后重试
+        state = await compressContext(state);
+        state.transition = { reason: 'context_compressed' };
+        continue;
+      }
+      if (error instanceof ModelRefusalError) {
+        // 不可恢复错误：向上传播
+        throw error;
+      }
+    }
+  }
+}
+</code></pre>
+<h3>"穷人的状态机"</h3>
+<p><code>while(true) + state = {...}; continue</code> 形成恢复循环，每个 continue 带 <code>transition: { reason: 'tool_results_ready' }</code> 标签。比正式状态机更直白（不需要定义状态转换表），比递归更可控（无栈深度问题）。</p>
+<p>query.ts 中有 <strong>15 种 reason 值</strong>，覆盖从正常完成到各种故障恢复的所有路径。</p>
+<h4>15 种 reason 值分类</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">类别</th>
+<th style="text-align:left">reason 值</th>
+<th style="text-align:left">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">正常流转</td>
+<td style="text-align:left"><code>tool_results_ready</code></td>
+<td style="text-align:left">工具执行完毕，带结果继续</td>
+</tr>
+<tr>
+<td style="text-align:left">正常流转</td>
+<td style="text-align:left"><code>model_turn_complete</code></td>
+<td style="text-align:left">模型回复完成</td>
+</tr>
+<tr>
+<td style="text-align:left">上下文管理</td>
+<td style="text-align:left"><code>context_compressed</code></td>
+<td style="text-align:left">上下文过长，已压缩</td>
+</tr>
+<tr>
+<td style="text-align:left">上下文管理</td>
+<td style="text-align:left"><code>context_window_exceeded</code></td>
+<td style="text-align:left">Token 超限，截断重试</td>
+</tr>
+<tr>
+<td style="text-align:left">API 错误</td>
+<td style="text-align:left"><code>rate_limit_retry</code></td>
+<td style="text-align:left">限流后重试</td>
+</tr>
+<tr>
+<td style="text-align:left">API 错误</td>
+<td style="text-align:left"><code>api_error_retry</code></td>
+<td style="text-align:left">一般 API 错误重试</td>
+</tr>
+<tr>
+<td style="text-align:left">API 错误</td>
+<td style="text-align:left"><code>model_downgrade</code></td>
+<td style="text-align:left">当前模型不可用，降级</td>
+</tr>
+<tr>
+<td style="text-align:left">权限</td>
+<td style="text-align:left"><code>permission_granted</code></td>
+<td style="text-align:left">用户授权后继续</td>
+</tr>
+<tr>
+<td style="text-align:left">权限</td>
+<td style="text-align:left"><code>permission_denied</code></td>
+<td style="text-align:left">用户拒绝，换路径</td>
+</tr>
+<tr>
+<td style="text-align:left">代理</td>
+<td style="text-align:left"><code>agent_result_received</code></td>
+<td style="text-align:left">子代理返回结果</td>
+</tr>
+<tr>
+<td style="text-align:left">代理</td>
+<td style="text-align:left"><code>agent_timeout</code></td>
+<td style="text-align:left">子代理超时</td>
+</tr>
+</tbody>
+</table>
+<p>这种设计让每次循环迭代的原因<strong>可观测、可断言、可审计</strong>——OpenTelemetry span 记录每个 reason，问题排查时可以精确追溯状态机的运转路径。</p>
+<h4>与审核系统的类比</h4>
+<p>AI 内容审核管线天然适合 AsyncGenerator 模式：</p>
+<pre><code class="language-typescript">// 审核管线伪代码——借鉴 Claude Code 的三层管线
+async function* auditPipeline(content: Content) {
+  // 第 1 层：预检（快速规则匹配）
+  const preCheck = await ruleEngine.check(content);
+  if (preCheck.blocked) {
+    yield { action: 'block', reason: preCheck.reason, stage: 'pre-check' };
+    return;
+  }
+  
+  // 第 2 层：AI 审核（流式返回多维度评分）
+  for await (const dimension of aiReview(content)) {
+    yield { action: 'scoring', dimension, stage: 'ai-review' };
+  }
+  
+  // 第 3 层：人工复审路由（置信度不足时）
+  if (needsHumanReview(scores)) {
+    yield { action: 'route_to_human', stage: 'human-review' };
+  }
+}
+</code></pre>
+<h2>关键要点</h2>
+<ul>
+<li>不是简单的请求-响应，而是<strong>有状态的状态机</strong></li>
+<li><code>yield*</code> 实现了自然的组合和错误传播</li>
+<li>每个 <code>continue</code> 站点的 reason 让恢复路径可观测可断言</li>
+<li>适用于所有与不可靠外部系统交互的流式处理场景</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-fault-taxonomy">fault-taxonomy</a> — 15 种 reason 值体现故障区分学</li>
+<li><a href="#/wiki-context-compression">context-compression</a> — 管线中的上下文压缩层</li>
+<li><a href="#/wiki-claude-code-overview">claude-code-overview</a> — 所属项目</li>
+</ul>

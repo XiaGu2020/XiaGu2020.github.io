@@ -1,0 +1,388 @@
+{
+  "id": "wiki-observability-llm-systems",
+  "kind": "wiki",
+  "title": "LLM 系统可观测性",
+  "group": "09 推理与部署",
+  "slug": "observability-llm-systems",
+  "desc": "Tracing(Langfuse)/Metrics(Prometheus)/Logs/Eval 四大柱，OpenTelemetry GenAI 标准",
+  "tags": "可观测性 MLOps 监控",
+  "links": [
+    "wiki-mlops-engineering",
+    "wiki-audit-monitoring-alerting",
+    "wiki-eval-driven-development",
+    "wiki-agent-engineering-practice",
+    "wiki-llm-app-design-patterns",
+    "wiki-memory-system-design"
+  ],
+  "order": 396
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<p>传统服务监控关注 QPS / 延迟 / 错误率，但 LLM 系统还要看 Token 用量、Prompt 演变、Tool 调用链、模型质量漂移。<strong>可观测性 = Tracing + Metrics + Logging + Eval</strong>，是 LLM 应用从 Demo 到生产的分水岭。审核业务每天调几十万次 LLM，没有可观测性就是黑盒，根本没法定位问题。</p>
+<blockquote>
+<p><strong>本质</strong>：让 LLM 的"思考过程 + 工具调用 + 成本 + 质量"全部可见、可搜、可比、可告警。</p>
+</blockquote>
+<hr/>
+<h2>1. 可观测性四大柱</h2>
+<pre><code>┌──────────────────────────────────────────────┐
+│  Traces：单次请求的完整执行轨迹                  │
+│      （Prompt → LLM → Tool → LLM → Response） │
+├──────────────────────────────────────────────┤
+│  Metrics：聚合指标                            │
+│      （延迟分布、Token 量、成本、错误率）       │
+├──────────────────────────────────────────────┤
+│  Logs：原始日志                               │
+│      （Prompt、Response、错误堆栈）            │
+├──────────────────────────────────────────────┤
+│  Evals：质量评估                              │
+│      （准确率、相关性、安全性）                 │
+└──────────────────────────────────────────────┘
+</code></pre>
+<hr/>
+<h2>2. 主流工具对比</h2>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>类型</th>
+<th>强项</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LangSmith</strong></td>
+<td>商业 + SaaS</td>
+<td>LangChain 原生，最强</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Langfuse</strong></td>
+<td>开源 + SaaS</td>
+<td>LangSmith 替代</td>
+<td>⭐⭐⭐⭐⭐ 自部署</td>
+</tr>
+<tr>
+<td><strong>Helicone</strong></td>
+<td>商业</td>
+<td>一行代码接入</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Phoenix</strong> (Arize)</td>
+<td>开源</td>
+<td>评估强</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Weights &amp; Biases</strong></td>
+<td>商业</td>
+<td>训练 + 推理统一</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>OpenTelemetry + GenAI Semantic Conventions</strong></td>
+<td>标准</td>
+<td>厂商无关</td>
+<td>⭐⭐⭐⭐⭐ 标准</td>
+</tr>
+<tr>
+<td><strong>OpenLLMetry</strong> (Traceloop)</td>
+<td>开源</td>
+<td>OTel 包装</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Prometheus + Grafana</strong></td>
+<td>开源</td>
+<td>服务级指标</td>
+<td>⭐⭐⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>Loki / ELK</strong></td>
+<td>开源</td>
+<td>日志</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>3. Trace 设计（核心）</h2>
+<p>一次审核请求的完整 trace：</p>
+<pre><code>[Trace] audit_chapter (1.2s)
+├─ [Span] keyword_check (10ms)
+│   └─ ac_automaton.match → 5 hits
+├─ [Span] retrieve_cases (50ms)
+│   ├─ embed_query (15ms) → 1024d vector
+│   └─ milvus_search (30ms) → 5 cases
+├─ [Span] retrieve_regulations (45ms)
+├─ [Span] llm_judge (1.0s)
+│   ├─ prompt_build (5ms) → 2300 tokens
+│   ├─ llm_call (980ms) → qwen3guard, 800 input, 150 output
+│   └─ parse_output (10ms)
+└─ [Span] write_db (50ms)
+</code></pre>
+<p><strong>关键属性</strong>：</p>
+<ul>
+<li><code>trace_id</code> 全链路唯一</li>
+<li><code>parent_span_id</code> 父子关系</li>
+<li><code>start_time</code>, <code>duration</code></li>
+<li><code>attributes</code>：model, tokens, cost, user_id</li>
+<li><code>events</code>：Tool 调用、错误、retry</li>
+</ul>
+<hr/>
+<h2>4. Langfuse 接入示例（生产推荐）</h2>
+<pre><code class="language-python">from langfuse import Langfuse
+from langfuse.decorators import observe, langfuse_context
+
+langfuse = Langfuse(
+    public_key="pk-...", secret_key="sk-...",
+    host="https://langfuse.local"
+)
+
+@observe()
+def audit_chapter(text: str, chapter_id: str):
+    langfuse_context.update_current_observation(
+        user_id="reviewer-007",
+        session_id=chapter_id,
+        tags=["v3-model", "production"]
+    )
+    
+    keywords = keyword_check(text)
+    cases = retrieve_cases(text)
+    verdict = llm_judge(text, keywords, cases)
+    
+    return verdict
+
+@observe(as_type="generation")
+def llm_judge(text, keywords, cases):
+    prompt = build_prompt(...)
+    resp = llm.invoke(prompt)
+    
+    langfuse_context.update_current_observation(
+        model="qwen3guard-4b",
+        input=prompt,
+        output=resp,
+        usage={"input_tokens": 800, "output_tokens": 150},
+        metadata={"keyword_count": len(keywords)}
+    )
+    return resp
+</code></pre>
+<p><strong>收益</strong>：UI 上能看每条审核记录的完整执行树、Token 消耗、模型版本、人工标注。</p>
+<hr/>
+<h2>5. OpenTelemetry GenAI 标准</h2>
+<p>W3C 制定的 GenAI 语义约定，让所有 LLM 框架/工具上报标准化属性：</p>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gen_ai.system</code></td>
+<td>"openai" / "anthropic" / "ollama"</td>
+</tr>
+<tr>
+<td><code>gen_ai.request.model</code></td>
+<td>"qwen3:8b"</td>
+</tr>
+<tr>
+<td><code>gen_ai.request.max_tokens</code></td>
+<td>1024</td>
+</tr>
+<tr>
+<td><code>gen_ai.usage.prompt_tokens</code></td>
+<td>800</td>
+</tr>
+<tr>
+<td><code>gen_ai.usage.completion_tokens</code></td>
+<td>150</td>
+</tr>
+<tr>
+<td><code>gen_ai.response.finish_reason</code></td>
+<td>"stop" / "length" / "tool_calls"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>收益</strong>：未来切换 LangSmith → Langfuse → Phoenix 不改业务代码。</p>
+<hr/>
+<h2>6. 关键 Metrics（Prometheus）</h2>
+<pre><code># 服务级
+llm_request_duration_seconds (histogram, by model/route)
+llm_request_total (counter, by model/status)
+llm_tokens_total (counter, by model/type=input|output)
+llm_cost_dollars (counter, by model)
+
+# 业务级
+audit_verdict_total (counter, by verdict=通过|屏蔽|修改)
+audit_confidence_distribution (histogram)
+audit_human_override_rate (gauge)  # 人审推翻 AI 的比例
+
+# 质量级
+audit_eval_accuracy (gauge, daily)
+audit_eval_recall (gauge, daily)
+audit_drift_score (gauge)  # 输入分布漂移
+</code></pre>
+<hr/>
+<h2>7. 日志规范</h2>
+<pre><code class="language-json">{
+  "ts": "2026-04-29T18:00:00Z",
+  "level": "INFO",
+  "trace_id": "abc-123",
+  "span_id": "def-456",
+  "service": "audit-llm",
+  "event": "llm.completion",
+  "model": "qwen3guard-4b",
+  "input_tokens": 800,
+  "output_tokens": 150,
+  "duration_ms": 980,
+  "verdict": "屏蔽",
+  "confidence": 0.95,
+  "user_id": "reviewer-007",
+  "chapter_id": "ch-12345"
+}
+</code></pre>
+<p><strong>关键点</strong>：JSON 结构化 + trace_id 关联 + 不要打印完整 Prompt（脱敏 + 抽样）。</p>
+<hr/>
+<h2>8. 评估纳入可观测（关键差异化）</h2>
+<p>LLM 系统的特殊性：必须有"模型质量"维度的监控。</p>
+<h3>8.1 在线评估</h3>
+<ul>
+<li>每条请求记 trace（输入/输出/置信度）</li>
+<li>用人审标签作为 ground truth 回填</li>
+<li>计算 7d 滚动准确率/召回</li>
+</ul>
+<h3>8.2 离线定时评估</h3>
+<ul>
+<li>每天/每周用固定评测集打分</li>
+<li>模型有更新 → 自动跑评估 → 报告 → 触发 A/B</li>
+</ul>
+<h3>8.3 LLM-as-Judge</h3>
+<ul>
+<li>用 GPT-4 / Claude 评估"我们模型"的回答质量</li>
+<li>适合规模化评估，但要注意 Bias</li>
+</ul>
+<p>工具：DeepEval / Ragas / Promptfoo。</p>
+<hr/>
+<h2>9. 成本可观测</h2>
+<pre><code class="language-python">COST_TABLE = {
+    "qwen3:8b":     {"input": 0,    "output": 0},      # 自建
+    "gpt-4o":       {"input": 5e-6, "output": 15e-6},
+    "claude-4":     {"input": 3e-6, "output": 15e-6},
+}
+
+def track_cost(model, input_tokens, output_tokens):
+    cost = (COST_TABLE[model]["input"] * input_tokens +
+            COST_TABLE[model]["output"] * output_tokens)
+    metrics.observe("llm_cost_dollars", cost, {"model": model})
+</code></pre>
+<p><strong>审计周报</strong>：</p>
+<ul>
+<li>各模型 Token 消耗 / 成本</li>
+<li>各业务线占比</li>
+<li>同比/环比波动告警</li>
+</ul>
+<hr/>
+<h2>10. 告警体系</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>告警条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>服务</strong></td>
+<td>P99 &gt; 3s / 错误率 &gt; 1%</td>
+</tr>
+<tr>
+<td><strong>资源</strong></td>
+<td>GPU &gt; 90% / 显存 &gt; 95%</td>
+</tr>
+<tr>
+<td><strong>质量</strong></td>
+<td>准确率下降 &gt; 2pp / 误报率 &gt; 5%</td>
+</tr>
+<tr>
+<td><strong>成本</strong></td>
+<td>日成本 &gt; 阈值 / 单 Query Token &gt; 阈值</td>
+</tr>
+<tr>
+<td><strong>安全</strong></td>
+<td>注入攻击疑似 / 越狱命中</td>
+</tr>
+<tr>
+<td><strong>数据漂移</strong></td>
+<td>输入分布 KL &gt; 0.5</td>
+</tr>
+</tbody>
+</table>
+<p>参考 <a href="#/wiki-audit-monitoring-alerting">audit-monitoring-alerting</a>。</p>
+<hr/>
+<h2>11. 调试工作流（推荐）</h2>
+<pre><code>出问题 → 看 Langfuse Trace → 找异常 Span →
+       → 看完整 Prompt + Response →
+       → 复现 → 改 Prompt / 升模型 →
+       → 评估对比 → 灰度发布
+</code></pre>
+<hr/>
+<h2>12. 常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PII 泄露到日志</strong></td>
+<td>必须脱敏 + 抽样存储</td>
+</tr>
+<tr>
+<td><strong>Trace 拖慢业务</strong></td>
+<td>异步上报 + 采样率 &lt; 100%</td>
+</tr>
+<tr>
+<td><strong>多服务 Trace 断链</strong></td>
+<td>透传 trace_id（HTTP Header）</td>
+</tr>
+<tr>
+<td><strong>本地开发也要追踪</strong></td>
+<td>dev/prod 都接 Langfuse</td>
+</tr>
+<tr>
+<td><strong>不评估</strong></td>
+<td>没评估的可观测性是装饰品</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Tracing &gt; Metrics &gt; Logging</strong>：先有 Trace 再说其他</li>
+<li><strong>Langfuse 自部署是当下最优开源方案</strong></li>
+<li><strong>OpenTelemetry GenAI 是未来标准</strong>，新项目直接用</li>
+<li><strong>必须把"评估"纳入可观测</strong>，否则只能看技术指标</li>
+<li><strong>审核业务</strong>：每条请求都 trace + 人审标签回填 = 数据飞轮 + 可观测合一</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-mlops-engineering">mlops-engineering</a> — MLOps</li>
+<li><a href="#/wiki-audit-monitoring-alerting">audit-monitoring-alerting</a> — 监控告警</li>
+<li><a href="#/wiki-eval-driven-development">eval-driven-development</a> — 评估驱动</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Agent</li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> — 记忆系统</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>LangSmith / Langfuse 官方文档</li>
+<li>OpenTelemetry GenAI Semantic Conventions</li>
+
+</ul>

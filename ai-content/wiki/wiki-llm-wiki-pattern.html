@@ -1,0 +1,465 @@
+{
+  "id": "wiki-llm-wiki-pattern",
+  "kind": "wiki",
+  "title": "LLM Wiki 模式",
+  "group": "C 知识库维护",
+  "slug": "llm-wiki-pattern",
+  "desc": "\"知识编译器\"范式",
+  "tags": "知识管理 大模型 Karpathy 核心概念",
+  "links": [
+    "wiki-andrej-karpathy",
+    "wiki-community-repos",
+    "wiki-four-phase-pipeline",
+    "wiki-knowledge-compilation",
+    "wiki-rag-vs-llm-wiki",
+    "wiki-three-layer-architecture",
+    "wiki-schema-config"
+  ],
+  "order": 452
+}
+---
+<h2>概述</h2>
+<p>LLM Wiki 是 Andrej Karpathy 于 2026 年 4 月提出的个人知识库管理范式。核心思想是让 LLM 充当"知识编译器"而非"检索器"，将原始文档一次性编译为结构化的 Markdown Wiki，之后增量更新维护，不再依赖传统的向量数据库 RAG 管道。</p>
+<h2>详细内容</h2>
+<h3>核心理念</h3>
+<p>传统 RAG 是"每次查词典" — 每次提问都从原始文档重新检索、重新推理，知识不积累。LLM Wiki 是"先编好百科全书再查百科" — 知识被编译一次并持续维护，每次查询基于已编译的知识回答。</p>
+<h3>运作方式</h3>
+<pre><code>                    ┌─────────────────────────────────────────────┐
+                    │           LLM Wiki 完整工作流               │
+                    └─────────────────────────────────────────────┘
+
+  ┌──────────┐    ┌──────────────┐    ┌──────────────┐    ┌──────────┐
+  │  raw/    │───▶│  Ingest      │───▶│  wiki/       │───▶│  Query   │
+  │ 原始文档  │    │  LLM 编译    │    │  结构化 Wiki │    │  检索+综合│
+  └──────────┘    └──────────────┘    └──────┬───────┘    └────┬─────┘
+                                             │                  │
+                                             │    ┌─────────┐   │
+                                             │◀───│ 回写    │◀──┘
+                                             │    └─────────┘
+                                             │
+                                      ┌──────▼───────┐
+                                      │  Lint 健康检查│
+                                      └──────────────┘
+</code></pre>
+<h3>Karpathy 的设计思考</h3>
+<p>Andrej Karpathy 在 2026 年 4 月的博客中提出 LLM Wiki，其核心洞察来自三个观察：</p>
+<ol>
+<li><strong>LLM 上下文窗口已足够大</strong>：现代 LLM 的上下文窗口（128K-1M tokens）已能容纳数十篇 Wiki 页面，个人知识库规模完全可以通过"全量索引 + 按需加载页面"的方式工作，不必引入向量数据库。</li>
+<li><strong>Markdown 是最佳知识表示</strong>：纯文本、版本可控、人机双可读、跨工具兼容。相比之下，向量嵌入对人类不可读不可审计，数据库 schema 过于刚性。</li>
+<li><strong>知识应有复利效应</strong>：传统笔记是"写完就放着"，传统对话是"聊完就消失"。LLM Wiki 通过回写机制让每次使用都在增强知识库，实现复利积累。</li>
+</ol>
+<p>Karpathy 将这一模式比喻为"个人维基百科"——你是编辑委员会主席（curator），LLM 是永不疲倦的编辑团队。</p>
+<h3>与传统笔记工具的对比</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">传统笔记&lt;br&gt;(Notion/Evernote)</th>
+<th style="text-align:left">Obsidian&lt;br&gt;手动双链</th>
+<th style="text-align:left">RAG 系统</th>
+<th style="text-align:left"><strong>LLM Wiki</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">组织方式</td>
+<td style="text-align:left">目录/标签</td>
+<td style="text-align:left">手动双链</td>
+<td style="text-align:left">向量索引</td>
+<td style="text-align:left"><strong>LLM 自动编译+双链</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">维护者</td>
+<td style="text-align:left">人工</td>
+<td style="text-align:left">人工</td>
+<td style="text-align:left">自动(无结构)</td>
+<td style="text-align:left"><strong>LLM(结构化)</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">知识积累</td>
+<td style="text-align:left">线性</td>
+<td style="text-align:left">网状但需手动</td>
+<td style="text-align:left">无积累</td>
+<td style="text-align:left"><strong>自动复利</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">可审计性</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">低(向量不可读)</td>
+<td style="text-align:left"><strong>高(纯 Markdown)</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">交叉引用</td>
+<td style="text-align:left">需手动维护</td>
+<td style="text-align:left">需手动维护</td>
+<td style="text-align:left">无</td>
+<td style="text-align:left"><strong>LLM 自动维护</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">查询能力</td>
+<td style="text-align:left">关键词搜索</td>
+<td style="text-align:left">关键词+图谱</td>
+<td style="text-align:left">语义搜索</td>
+<td style="text-align:left"><strong>跨文档综合推理</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">扩展成本</td>
+<td style="text-align:left">O(n) 人工</td>
+<td style="text-align:left">O(n) 人工</td>
+<td style="text-align:left">O(1) 自动</td>
+<td style="text-align:left"><strong>O(1) 自动</strong></td>
+</tr>
+<tr>
+<td style="text-align:left">知识衰减</td>
+<td style="text-align:left">严重</td>
+<td style="text-align:left">中等</td>
+<td style="text-align:left">无衰减但无增长</td>
+<td style="text-align:left"><strong>负衰减(越用越好)</strong></td>
+</tr>
+</tbody>
+</table>
+<h3>关键特征</h3>
+<ol>
+<li><strong>知识被编译一次</strong>并持续维护，而非每次查询重新推导</li>
+<li><strong>所有输出都是人类可读的 Markdown</strong>，而非不透明的向量嵌入</li>
+<li><strong>查询答案可回写到 Wiki</strong>，形成知识复利</li>
+<li><strong>无需向量数据库</strong>，在个人规模（~100 篇文章、~40 万词）下，索引文件 + LLM 上下文窗口即可</li>
+</ol>
+<h3>实操流程详解</h3>
+<p><strong>第一步：搭建骨架</strong></p>
+<pre><code>my-wiki/
+├── raw/              # 原始素材（只增不改）
+│   ├── papers/        # 学术论文
+│   ├── reports/       # 行业报告
+│   └── policies/      # 政策文档
+├── wiki/
+│   ├── index.md      # 全局索引（LLM 的"地图"）
+│   ├── log.md        # 变更日志
+│   └── *.md          # 各主题页面
+├── outputs/          # 查询结果、报告
+└── prompts/          # 给 LLM 的指令模板
+    ├── ingest.md      # Ingest 阶段提示词
+    ├── query.md       # Query 阶段提示词
+    └── lint.md       # Lint 阶段提示词
+</code></pre>
+<p><strong>第二步：Ingest 阶段详细操作</strong></p>
+<p>Ingest 是将 raw/ 中的原始文档编译为 wiki/ 中的结构化页面的过程。</p>
+<pre><code class="language-python"># ingest.py - Ingest 阶段自动化脚本
+def ingest_document(raw_file, wiki_dir):
+    """将单篇原始文档编译为 Wiki 页面"""
+    # 1. 读取原始文档
+    with open(raw_file, 'r') as f:
+        content = f.read()
+    
+    # 2. 构造 Ingest 提示词
+    prompt = f"""请将以下原始文档编译为结构化 Wiki 页面。
+
+要求：
+1. 提取核心概念，使用 WikiLink 格式建立交叉引用
+2. 添加 frontmatter（title, type, tags, related）
+3. 保持技术准确性，删除冗余信息
+4. 输出为纯 Markdown 格式
+
+原始文档：
+{content}
+"""
+    
+    # 3. 调用 LLM 编译
+    wiki_content = llm.generate(prompt)
+    
+    # 4. 提取标题（用作文件名）
+    title = extract_title(wiki_content)
+    
+    # 5. 写入 wiki/ 目录
+    output_path = f"{wiki_dir}/{title}.md"
+    with open(output_path, 'w') as f:
+        f.write(wiki_content)
+    
+    # 6. 更新 index.md
+    update_index(wiki_dir, title)
+    
+    return output_path
+</code></pre>
+<p><strong>Ingest 阶段最佳实践</strong>：</p>
+<ol>
+<li><strong>批量处理</strong>：每次处理 5-10 篇，避免上下文超限</li>
+<li><strong>质量检查</strong>：人工抽查 10% 的编译结果</li>
+<li><strong>增量更新</strong>：只重新编译修改过的 raw/ 文件</li>
+</ol>
+<p><strong>第三步：Query 阶段详细操作</strong></p>
+<p>Query 是基于 wiki/ 中的知识回答用户问题的过程。</p>
+<pre><code class="language-python"># query.py - Query 阶段实现
+def query_wiki(question, wiki_dir, top_k=5):
+    """基于 Wiki 知识库回答问题"""
+    # 1. 读取索引文件
+    with open(f"{wiki_dir}/index.md") as f:
+        index = f.read()
+    
+    # 2. 第一步检索：基于索引定位相关页面
+    relevant_pages = select_relevant_pages(question, index, top_k)
+    
+    # 3. 读取相关页面内容
+    context = ""
+    for page in relevant_pages:
+        with open(f"{wiki_dir}/{page}") as f:
+            context += f"\n\n# {page}\n" + f.read()
+    
+    # 4. 构造 Query 提示词
+    prompt = f"""基于以下 Wiki 知识回答问题。
+
+知识库内容：
+{context}
+
+问题：{question}
+
+要求：
+1. 答案必须基于提供的知识库内容
+2. 引用具体页面（使用 页面名 格式）
+3. 如果知识库中没有答案，明确说明
+"""
+    
+    # 5. 调用 LLM 生成答案
+    answer = llm.generate(prompt)
+    
+    # 6. 可选：将高质量 Q&amp;A 回写到 Wiki
+    if is_high_quality(answer):
+        write_back_to_wiki(question, answer, wiki_dir)
+    
+    return answer
+</code></pre>
+<p><strong>Query 阶段优化技巧</strong>：</p>
+<ol>
+<li><strong>两阶段检索</strong>：先检索索引，再读取全文（节省 token）</li>
+<li><strong>查询重写</strong>：将口语化问题重写为关键词查询</li>
+<li><strong>多路径查询</strong>：同一问题从不同角度查询，综合答案</li>
+</ol>
+<p><strong>第四步：Lint 阶段详细操作</strong></p>
+<p>Lint 是检查 wiki/ 中页面一致性、准确性、完整性的过程。</p>
+<pre><code class="language-python"># lint.py - Lint 阶段实现
+def lint_wiki(wiki_dir):
+    """检查 Wiki 知识库的质量问题"""
+    issues = []
+    
+    # 1. 检查断链（指向不存在的页面）
+    all_pages = set([f for f in os.listdir(wiki_dir) if f.endswith('.md')])
+    for page in all_pages:
+        with open(f"{wiki_dir}/{page}") as f:
+            content = f.read()
+        
+        # 提取所有 WikiLink
+        links = re.findall(r'\[\[(.*?)\]\]', content)
+        for link in links:
+            if f"{link}.md" not in all_pages:
+                issues.append({
+                    'type': 'broken_link',
+                    'page': page,
+                    'link': link,
+                    'message': f"断链：{link}"
+                })
+    
+    # 2. 检查矛盾（同一概念的不同描述）
+    concepts = extract_concepts(wiki_dir)
+    contradictions = detect_contradictions(concepts)
+    issues.extend(contradictions)
+    
+    # 3. 检查过期内容（基于 git 提交时间）
+    for page in all_pages:
+        last_modified = get_last_modified_time(f"{wiki_dir}/{page}")
+        if is_outdated(last_modified):
+            issues.append({
+                'type': 'outdated',
+                'page': page,
+                'message': f"内容可能过期：{last_modified}"
+            })
+    
+    # 4. 生成 Lint 报告
+    generate_lint_report(issues)
+    
+    return issues
+</code></pre>
+<p><strong>Lint 检查清单</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">检查项</th>
+<th style="text-align:left">自动</th>
+<th style="text-align:left">人工</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">断链检测</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left"></td>
+</tr>
+<tr>
+<td style="text-align:left">术语一致性</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">矛盾检测</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">过期内容</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left"></td>
+</tr>
+<tr>
+<td style="text-align:left">格式规范</td>
+<td style="text-align:left">✅</td>
+<td style="text-align:left"></td>
+</tr>
+<tr>
+<td style="text-align:left">内容准确性</td>
+<td style="text-align:left"></td>
+<td style="text-align:left">✅</td>
+</tr>
+</tbody>
+</table>
+<h3>适用规模与边界</h3>
+<p>Karpathy 本人单个研究主题已积累约 100 篇文章、40 万字，超过大多数博士论文知识密度。最佳适用范围为数百到数千篇高信号文档。</p>
+<p><strong>最佳适用场景</strong>：</p>
+<ul>
+<li>个人深度研究（论文综述、技术调研）</li>
+<li>专业领域知识积累（如本知识库的 AI 内容审核领域）</li>
+<li>读书笔记与学习系统</li>
+<li>项目文档与决策记录</li>
+</ul>
+<p><strong>局限性与边界</strong>：</p>
+<ul>
+<li><strong>不适合实时数据</strong>：股价、天气等瞬变信息不宜编译进 Wiki</li>
+<li><strong>不替代协作工具</strong>：多人协作场景仍需 Notion/Confluence 等工具</li>
+<li><strong>规模上限</strong>：当文档超过数万篇时，纯 Markdown 索引可能需要辅助检索层</li>
+<li><strong>依赖 LLM 质量</strong>：编译质量直接取决于所用 LLM 的理解和生成能力</li>
+<li><strong>冷启动成本</strong>：初始编译需要投入时间筛选和喂入高质量种子素材</li>
+</ul>
+<h3>在审核知识库中的应用</h3>
+<p>本知识库（AI 内容审核技术知识库）正是 LLM Wiki 模式的一个实践案例：</p>
+<ul>
+<li><code>raw/</code> 中存放审核领域的研究论文、行业报告、政策文档</li>
+<li><code>wiki/</code> 中由 LLM 编译为结构化的审核概念页面、技术方案页面</li>
+<li>通过 Query 工作流回答"某类有害内容应该如何检测"等复合问题</li>
+<li>Lint 确保审核规则之间不矛盾、术语使用一致</li>
+</ul>
+<h3>CLAUDE.md 完整示例</h3>
+<p><code>CLAUDE.md</code> 是 LLM Wiki 项目的核心配置文件，类似于项目的"使用说明书"。</p>
+<pre><code class="language-markdown"># CLAUDE.md - AI 内容审核知识库配置
+
+## 项目概述
+本项目是 AI 内容审核领域的技术知识库，采用 LLM Wiki 模式管理。
+
+## 目录结构
+- `raw/`: 原始文档（论文、报告、政策）
+- `wiki/`: 编译后的结构化 Wiki 页面
+- `outputs/`: 查询结果和报告
+- `prompts/`: LLM 指令模板
+
+## Wiki 页面规范
+
+### Frontmatter 模板
+```yaml
+---
+title: "页面标题"
+type: concept|entity|comparison|analysis|guide
+tags: [标签1, 标签2, 标签3]
+sources: ["raw/来源文件.md"]
+related: ["相关页面1", "相关页面2"]
+confidence: high|medium|low
+created: YYYY-MM-DD
+updated: YYYY-MM-DD
+---
+</code></pre>
+<h3>内容规范</h3>
+<ol>
+<li>使用 WikiLink 格式建立交叉引用</li>
+<li>每个概念页面对应一个核心概念</li>
+<li>保持客观中立，注明信息来源</li>
+<li>代码示例必须带中文注释</li>
+</ol>
+<h2>Ingest 阶段规则</h2>
+<ol>
+<li>每次处理 5-10 篇文档</li>
+<li>提取核心概念，建立交叉引用</li>
+<li>保留技术细节，删除营销内容</li>
+<li>人工抽查 10% 的编译结果</li>
+</ol>
+<h2>Query 阶段规则</h2>
+<ol>
+<li>先查索引，再读全文</li>
+<li>答案必须引用具体页面</li>
+<li>高质量 Q&amp;A 自动回写</li>
+</ol>
+<h2>Lint 阶段规则</h2>
+<ol>
+<li>每周运行一次完整 Lint</li>
+<li>检查断链、矛盾、过期内容</li>
+<li>自动修复简单问题，复杂问题人工处理</li>
+</ol>
+<h2>审核领域特化规则</h2>
+<ol>
+<li>敏感词列表单独存放，不在 Wiki 中直接列出</li>
+<li>审核策略页面需要版本对比（Git diff）</li>
+<li>案例库页面需要定期聚合（每月一次）</li>
+</ol>
+<pre><code>
+### 审核知识库搭建 Step-by-Step
+
+**Week 1: 基础设施搭建**
+1. 创建目录结构（`raw/`, `wiki/`, `outputs/`, `prompts/`）
+2. 编写 `CLAUDE.md` 配置文件
+3. 创建 `wiki/index.md` 初始索引
+4. 配置 Git 仓库（初始化、.gitignore）
+
+**Week 2: 种子数据导入**
+1. 收集合规文档（3-5 篇）放入 `raw/policies/`
+2. 收集技术论文（5-10 篇）放入 `raw/papers/`
+3. 运行首次 Ingest，生成初始 Wiki 页面
+4. 人工审查编译质量，调整 Ingest 提示词
+
+**Week 3: 查询与回写测试**
+1. 设计 10 个典型审核问题
+2. 运行 Query，评估答案质量
+3. 对高质量 Q&amp;A 执行回写
+4. 优化 Query 提示词
+
+**Week 4: Lint 与迭代**
+1. 运行首次 Lint，修复发现问题
+2. 建立每周 Ingest + Lint 的定期任务
+3. 收集团队反馈，优化工作流
+4. 编写项目文档（README.md）
+
+## 关键要点
+
+- LLM 从"对话助手"转变为"持久化知识组织引擎"
+- 维护成本几乎为零：LLM 不会厌倦、不会忘记更新交叉引用
+- 人类做策展人（curator），LLM 做图书管理员（librarian）
+- 核心优势是**知识复利**——每次使用都在增强知识库本身
+- 最佳实践是"高信号输入 + 定期维护 + 积极查询回写"
+
+## 常见误解
+
+| 误解 | 真相 |
+|:---|:---|
+| "LLM Wiki 就是 RAG 换了个名字" | RAG 是检索时处理，LLM Wiki 是入库时编译，本质不同 |
+| "需要很强的技术背景才能使用" | 只需会使用 LLM 对话即可，Obsidian 是可选工具 |
+| "规模大了就不行" | 个人知识范围内（数千篇）完全够用，超大规模可加辅助索引 |
+| "LLM 编译会引入幻觉" | 通过 Lint 检查 + 人工策展双重机制控制质量 |
+
+## 相关概念
+
+- <a href="#/wiki-knowledge-compilation">knowledge-compilation</a> — 知识编译的具体过程
+- <a href="#/wiki-three-layer-architecture">three-layer-architecture</a> — 三层架构设计
+- <a href="#/wiki-rag-vs-llm-wiki">rag-vs-llm-wiki</a> — 与传统 RAG 的详细对比
+- <a href="#/wiki-four-phase-pipeline">four-phase-pipeline</a> — 四阶段工作流
+- <a href="#/wiki-andrej-karpathy">andrej-karpathy</a> — 提出者
+- <a href="#/wiki-community-repos">community-repos</a> — 社区开源实现仓库
+
+## 来源
+
+- [](../)
+- [](../)
+</code></pre>

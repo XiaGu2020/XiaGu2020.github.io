@@ -1,0 +1,494 @@
+{
+  "id": "wiki-toolchain",
+  "kind": "wiki",
+  "title": "工具链",
+  "group": "C 知识库维护",
+  "slug": "toolchain",
+  "desc": "Obsidian、LLM Agent、Git",
+  "tags": "工具 实践 配置",
+  "links": [
+    "wiki-ai-prompting-methodology",
+    "wiki-hermes-agent",
+    "wiki-ingest-workflow",
+    "wiki-scale-strategies",
+    "wiki-workbuddy-integration"
+  ],
+  "order": 461
+}
+---
+<h2>概述</h2>
+<p>Karpathy LLM Wiki 的工具链极其简洁：核心只需 Obsidian + LLM Agent + Git。随着知识库规模增长，可逐步引入搜索引擎（qmd）、可视化工具（Marp/Mermaid）和数据查询插件（Dataview）。本文在此基础上扩展为完整的 AI 工程工具链全景，涵盖训练、推理、部署、监控各环节，并为 Java 后端开发者提供工具迁移指南。</p>
+<h2>必装工具（知识库核心）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">用途</th>
+<th style="text-align:left">必要性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Obsidian</strong></td>
+<td style="text-align:left">Wiki 浏览器/IDE</td>
+<td style="text-align:left">⭐ 必须</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Obsidian Web Clipper</strong></td>
+<td style="text-align:left">网页一键剪藏</td>
+<td style="text-align:left">⭐ 必须</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LLM Agent</strong>（WorkBuddy）</td>
+<td style="text-align:left">编译和维护知识库</td>
+<td style="text-align:left">⭐ 必须</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Git</strong></td>
+<td style="text-align:left">版本控制</td>
+<td style="text-align:left">强烈推荐</td>
+</tr>
+</tbody>
+</table>
+<h2>推荐 Obsidian 插件</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">插件</th>
+<th style="text-align:left">用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Dataview</td>
+<td style="text-align:left">YAML frontmatter 动态查询</td>
+</tr>
+<tr>
+<td style="text-align:left">Marp Slides</td>
+<td style="text-align:left">Markdown → 幻灯片</td>
+</tr>
+<tr>
+<td style="text-align:left">Obsidian Git</td>
+<td style="text-align:left">自动备份</td>
+</tr>
+<tr>
+<td style="text-align:left">Templater</td>
+<td style="text-align:left">高级模板引擎</td>
+</tr>
+</tbody>
+</table>
+<h2>可选进阶工具</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">何时需要</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">qmd</td>
+<td style="text-align:left">Wiki &gt; 100 篇时，本地搜索引擎</td>
+</tr>
+<tr>
+<td style="text-align:left">Marker / Docling</td>
+<td style="text-align:left">大量 PDF 转 Markdown</td>
+</tr>
+<tr>
+<td style="text-align:left">Jina Reader</td>
+<td style="text-align:left">批量网页抓取</td>
+</tr>
+</tbody>
+</table>
+<h2>AI 工程全链路工具矩阵</h2>
+<p>以下按 AI 工程的标准工作流分阶段列出常用工具，重点标注与审核场景的关联度。</p>
+<h3>数据处理与标注</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">审核场景适用度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Label Studio</strong></td>
+<td style="text-align:left">开源数据标注平台</td>
+<td style="text-align:left">高 —— 审核样本标注、多分类标注</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Prodigy</strong></td>
+<td style="text-align:left">高效标注工具（spaCy 团队）</td>
+<td style="text-align:left">高 —— 主动学习加速标注</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DVC（Data Version Control）</strong></td>
+<td style="text-align:left">数据集版本管理</td>
+<td style="text-align:left">中 —— 管理审核训练集迭代</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Great Expectations</strong></td>
+<td style="text-align:left">数据质量验证</td>
+<td style="text-align:left">中 —— 确保标注数据质量</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>pandas / Polars</strong></td>
+<td style="text-align:left">数据清洗与分析</td>
+<td style="text-align:left">高 —— 审核日志分析</td>
+</tr>
+</tbody>
+</table>
+<h3>模型训练与微调</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">审核场景适用度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Hugging Face Transformers</strong></td>
+<td style="text-align:left">模型训练/微调框架</td>
+<td style="text-align:left">高 —— 审核分类器微调</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>PyTorch</strong></td>
+<td style="text-align:left">深度学习框架</td>
+<td style="text-align:left">高 —— 自定义审核模型</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LoRA / QLoRA</strong></td>
+<td style="text-align:left">高效微调方法</td>
+<td style="text-align:left">高 —— 低成本适配审核场景</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Weights &amp; Biases（W&amp;B）</strong></td>
+<td style="text-align:left">实验追踪</td>
+<td style="text-align:left">高 —— 审核模型训练监控</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>MLflow</strong></td>
+<td style="text-align:left">ML 生命周期管理</td>
+<td style="text-align:left">中 —— 审核模型版本管理</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Unsloth</strong></td>
+<td style="text-align:left">加速微调</td>
+<td style="text-align:left">中 —— 加速 LLM 审核微调</td>
+</tr>
+</tbody>
+</table>
+<h3>模型推理与服务化</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">审核场景适用度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>vLLM</strong></td>
+<td style="text-align:left">高性能 LLM 推理引擎</td>
+<td style="text-align:left">高 —— LLM 审核服务部署</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>TGI（Text Generation Inference）</strong></td>
+<td style="text-align:left">HuggingFace 推理服务</td>
+<td style="text-align:left">高 —— 生产级文本审核</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Triton Inference Server</strong></td>
+<td style="text-align:left">NVIDIA 多模型推理</td>
+<td style="text-align:left">高 —— 多模态审核（图文）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ONNX Runtime</strong></td>
+<td style="text-align:left">跨平台推理加速</td>
+<td style="text-align:left">中 —— 轻量审核模型部署</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>TensorRT</strong></td>
+<td style="text-align:left">GPU 推理优化</td>
+<td style="text-align:left">中 —— 审核模型加速</td>
+</tr>
+</tbody>
+</table>
+<h3>部署与编排</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">审核场景适用度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Docker</strong></td>
+<td style="text-align:left">容器化</td>
+<td style="text-align:left">高 —— 审核服务容器化</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Kubernetes</strong></td>
+<td style="text-align:left">容器编排</td>
+<td style="text-align:left">高 —— 审核服务弹性伸缩</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>KServe</strong></td>
+<td style="text-align:left">ML 模型服务化</td>
+<td style="text-align:left">高 —— 审核模型 A/B 测试</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>BentoML</strong></td>
+<td style="text-align:left">ML 服务打包</td>
+<td style="text-align:left">中 —— 快速打包审核模型</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Ray Serve</strong></td>
+<td style="text-align:left">分布式 ML 服务</td>
+<td style="text-align:left">中 —— 大规模审核场景</td>
+</tr>
+</tbody>
+</table>
+<h3>监控与可观测性</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">审核场景适用度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Prometheus + Grafana</strong></td>
+<td style="text-align:left">指标监控与可视化</td>
+<td style="text-align:left">高 —— 审核 QPS/延迟/准确率监控</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Langfuse</strong></td>
+<td style="text-align:left">LLM 调用追踪</td>
+<td style="text-align:left">高 —— Prompt 审核效果追踪</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LangSmith</strong></td>
+<td style="text-align:left">LangChain 可观测性</td>
+<td style="text-align:left">中 —— LLM 审核链追踪</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Evidently AI</strong></td>
+<td style="text-align:left">模型漂移检测</td>
+<td style="text-align:left">高 —— 审核模型效果衰减告警</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Arize Phoenix</strong></td>
+<td style="text-align:left">ML 可观测性</td>
+<td style="text-align:left">中 —— 审核模型性能分析</td>
+</tr>
+</tbody>
+</table>
+<h3>Prompt 工程工具</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">审核场景适用度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>PromptFoo</strong></td>
+<td style="text-align:left">Prompt 评估与测试</td>
+<td style="text-align:left">高 —— 审核 Prompt A/B 测试</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>LMQL</strong></td>
+<td style="text-align:left">Prompt 编程语言</td>
+<td style="text-align:left">中 —— 复杂审核逻辑编排</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Guardrails AI</strong></td>
+<td style="text-align:left">输出约束与验证</td>
+<td style="text-align:left">高 —— 确保审核输出合规</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DSPy</strong></td>
+<td style="text-align:left">编程式 Prompt 优化</td>
+<td style="text-align:left">中 —— 自动优化审核 Prompt</td>
+</tr>
+</tbody>
+</table>
+<h2>Java 开发者工具迁移指南</h2>
+<p>从 Java 后端转向 AI 工程，以下是概念映射和工具对照：</p>
+<h3>概念映射</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Java 世界</th>
+<th style="text-align:left">AI 工程对应</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Maven/Gradle</td>
+<td style="text-align:left">pip/conda/poetry</td>
+<td style="text-align:left">包管理与依赖管理</td>
+</tr>
+<tr>
+<td style="text-align:left">Spring Boot</td>
+<td style="text-align:left">FastAPI/Flask</td>
+<td style="text-align:left">模型服务化 Web 框架</td>
+</tr>
+<tr>
+<td style="text-align:left">JUnit/TestNG</td>
+<td style="text-align:left">pytest + PromptFoo</td>
+<td style="text-align:left">模型与 Prompt 测试</td>
+</tr>
+<tr>
+<td style="text-align:left">Jenkins/GitLab CI</td>
+<td style="text-align:left">GitHub Actions + DVC</td>
+<td style="text-align:left">ML 流水线与数据版本</td>
+</tr>
+<tr>
+<td style="text-align:left">Logback/Log4j</td>
+<td style="text-align:left">W&amp;B/MLflow</td>
+<td style="text-align:left">实验追踪（比日志更结构化）</td>
+</tr>
+<tr>
+<td style="text-align:left">JMX/Micrometer</td>
+<td style="text-align:left">Prometheus + Langfuse</td>
+<td style="text-align:left">服务监控 + LLM 追踪</td>
+</tr>
+<tr>
+<td style="text-align:left">JPA/MyBatis</td>
+<td style="text-align:left">pandas/SQLAlchemy</td>
+<td style="text-align:left">数据处理与查询</td>
+</tr>
+<tr>
+<td style="text-align:left">Tomcat/Netty</td>
+<td style="text-align:left">vLLM/TGI/Uvicorn</td>
+<td style="text-align:left">推理服务运行时</td>
+</tr>
+</tbody>
+</table>
+<h3>Java 生态中的 AI 工具</h3>
+<p>Java 开发者不必完全转向 Python，以下工具可在 Java 生态中使用：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">工具</th>
+<th style="text-align:left">用途</th>
+<th style="text-align:left">备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>LangChain4j</strong></td>
+<td style="text-align:left">Java 版 LangChain</td>
+<td style="text-align:left">直接在 Spring Boot 中集成 LLM</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DJL（Deep Java Library）</strong></td>
+<td style="text-align:left">Java 深度学习推理</td>
+<td style="text-align:left">Amazon 出品，支持多种后端</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Spring AI</strong></td>
+<td style="text-align:left">Spring 生态 AI 集成</td>
+<td style="text-align:left">2024 年发布，与 Spring Boot 无缝集成</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ONNX Runtime Java</strong></td>
+<td style="text-align:left">Java 模型推理</td>
+<td style="text-align:left">将 Python 训练的模型在 Java 中推理</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Tribuo</strong></td>
+<td style="text-align:left">Java ML 库</td>
+<td style="text-align:left">Oracle 开源，适合传统 ML 任务</td>
+</tr>
+</tbody>
+</table>
+<h3>推荐的混合技术栈（审核场景）</h3>
+<pre><code>训练侧（Python）：
+  PyTorch + Transformers + W&amp;B → 训练审核分类器
+  LoRA 微调 → 适配特定审核场景
+  PromptFoo → 评估审核 Prompt 效果
+
+服务侧（Java + Python）：
+  vLLM / TGI → 模型推理服务（Python）
+  Spring Boot + LangChain4j → 业务网关（Java）
+  gRPC / HTTP → 两层通信协议
+
+监控侧：
+  Prometheus + Grafana → 基础设施监控
+  Langfuse → LLM 调用追踪
+  Evidently AI → 模型漂移检测
+</code></pre>
+<h2>工具选型决策矩阵</h2>
+<p>选择工具时可参考以下维度：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">权重</th>
+<th style="text-align:left">评估要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">社区活跃度</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">GitHub Stars、Issues 响应速度、更新频率</td>
+</tr>
+<tr>
+<td style="text-align:left">文档质量</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">是否有中文文档、教程完整度</td>
+</tr>
+<tr>
+<td style="text-align:left">生产就绪度</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">是否有大厂使用案例、稳定性</td>
+</tr>
+<tr>
+<td style="text-align:left">学习曲线</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">对 Java 开发者是否友好</td>
+</tr>
+<tr>
+<td style="text-align:left">与现有栈兼容</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">是否能与 Spring Boot/K8s 生态集成</td>
+</tr>
+<tr>
+<td style="text-align:left">审核场景适配</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">是否有内容安全相关的开箱即用功能</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>核心工具极简</strong> — Karpathy LLM Wiki 只需 Obsidian + LLM Agent + Git 三件套即可启动</li>
+<li><strong>工具选型应匹配阶段</strong> — 初期用最小工具集，规模增长后按需引入搜索引擎、可视化和数据查询插件</li>
+<li><strong>Java 开发者可采用混合技术栈</strong> — Python 训练侧 + Java 服务侧 + gRPC/HTTP 通信，无需完全放弃已有技术栈</li>
+<li><strong>监控三位一体</strong> — 基础设施监控（Prometheus + Grafana）+ LLM 追踪（Langfuse）+ 模型漂移检测（Evidently AI）</li>
+<li><strong>审核场景优先选开源可控工具</strong> — Label Studio、vLLM、Guardrails AI 等开源工具在审核场景中兼顾灵活性和合规要求</li>
+<li><strong>工具选型六维度评估</strong> — 社区活跃度、文档质量、生产就绪度、学习曲线、与现有栈兼容性、审核场景适配度</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-workbuddy-integration">workbuddy-integration</a> — WorkBuddy 作为核心 Agent</li>
+<li><a href="#/wiki-ingest-workflow">ingest-workflow</a> — 素材收集与摄取流程</li>
+<li><a href="#/wiki-scale-strategies">scale-strategies</a> — 规模扩展时的工具升级</li>
+<li><a href="#/wiki-hermes-agent">hermes-agent</a> — Hermes Agent 开源实现</li>
+<li><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> — Prompt 工程工具的使用方法</li>
+</ul>

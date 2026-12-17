@@ -1,0 +1,339 @@
+{
+  "id": "wiki-multi-format-output",
+  "kind": "wiki",
+  "title": "多格式输出",
+  "group": "C 知识库维护",
+  "slug": "multi-format-output",
+  "desc": "报告/幻灯片/图表/Word/PPT",
+  "tags": "Superpowers 输出 可视化",
+  "links": [
+    "wiki-ai-prompting-methodology",
+    "wiki-query-workflow",
+    "wiki-toolchain",
+    "wiki-workbuddy-integration"
+  ],
+  "order": 464
+}
+---
+<h2>概述</h2>
+<p>LLM Wiki 的 Superpowers 之一：知识库中的内容可以被转化为多种可交付形式——Markdown 报告、Marp 幻灯片、Mermaid 图表、Matplotlib 可视化、Word 文档、PPT 等。在 WorkBuddy 中还可借助内置 Skill 生成 .pptx / .docx / .xlsx 文件。本文详细介绍多格式输出策略、格式转换流程、模板系统设计，以及审核结果的多格式输出实践。</p>
+<h2>支持格式全景</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">格式</th>
+<th style="text-align:left">工具/插件</th>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">复杂度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Markdown 报告</td>
+<td style="text-align:left">原生</td>
+<td style="text-align:left">深度分析、技术调研</td>
+<td style="text-align:left">低</td>
+</tr>
+<tr>
+<td style="text-align:left">Marp 幻灯片</td>
+<td style="text-align:left">Obsidian Marp 插件</td>
+<td style="text-align:left">技术分享、团队汇报</td>
+<td style="text-align:left">低</td>
+</tr>
+<tr>
+<td style="text-align:left">Mermaid 图表</td>
+<td style="text-align:left">Obsidian 内置</td>
+<td style="text-align:left">架构图、流程图</td>
+<td style="text-align:left">低</td>
+</tr>
+<tr>
+<td style="text-align:left">Matplotlib</td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">数据对比可视化</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left">Word 文档</td>
+<td style="text-align:left">WorkBuddy docx skill</td>
+<td style="text-align:left">正式技术文档</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left">PPT</td>
+<td style="text-align:left">WorkBuddy pptx skill</td>
+<td style="text-align:left">正式演示汇报</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left">Excel 表格</td>
+<td style="text-align:left">WorkBuddy xlsx skill</td>
+<td style="text-align:left">数据报表、统计分析</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left">HTML 交互页</td>
+<td style="text-align:left">自定义脚本</td>
+<td style="text-align:left">可过滤的索引网页</td>
+<td style="text-align:left">高</td>
+</tr>
+<tr>
+<td style="text-align:left">JSON API</td>
+<td style="text-align:left">RESTful 接口</td>
+<td style="text-align:left">下游系统消费</td>
+<td style="text-align:left">中</td>
+</tr>
+<tr>
+<td style="text-align:left">PDF 报告</td>
+<td style="text-align:left">Pandoc / LaTeX</td>
+<td style="text-align:left">归档、合规提交</td>
+<td style="text-align:left">高</td>
+</tr>
+</tbody>
+</table>
+<h2>格式选择决策树</h2>
+<pre><code>审核结果需要输出 →
+├── 人类阅读？
+│   ├── 是 → 正式场合？
+│   │   ├── 是 → Word/PDF（合规报告、审计文档）
+│   │   └── 否 → Markdown（日常分析、内部沟通）
+│   └── 需要演示？
+│       ├── 是 → PPT/Marp（汇报、培训）
+│       └── 否 → HTML 交互页（可搜索、可过滤）
+├── 机器消费？
+│   ├── 下游微服务 → JSON API
+│   ├── 数据分析 → CSV/Excel
+│   └── Agent 消费 → Markdown + YAML frontmatter
+└── 混合场景？
+    └── 同时生成多格式（模板系统）
+</code></pre>
+<h2>JSON 结构化输出</h2>
+<h3>审核结果标准 JSON Schema</h3>
+<p>审核结果应遵循统一的 JSON Schema，包含以下核心字段：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">字段</th>
+<th style="text-align:left">类型</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>request_id</code></td>
+<td style="text-align:left">string</td>
+<td style="text-align:left">审核请求唯一标识</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>verdict</code></td>
+<td style="text-align:left">enum</td>
+<td style="text-align:left">PASS / REJECT / REVIEW</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>confidence</code></td>
+<td style="text-align:left">number(0-1)</td>
+<td style="text-align:left">置信度</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>categories</code></td>
+<td style="text-align:left">string[]</td>
+<td style="text-align:left">违规类别列表</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>evidence</code></td>
+<td style="text-align:left">string[]</td>
+<td style="text-align:left">判定依据</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>rule_ref</code></td>
+<td style="text-align:left">string</td>
+<td style="text-align:left">关联的审核规则编号</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>timestamp</code></td>
+<td style="text-align:left">datetime</td>
+<td style="text-align:left">审核时间</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>model_version</code></td>
+<td style="text-align:left">string</td>
+<td style="text-align:left">审核模型版本</td>
+</tr>
+</tbody>
+</table>
+<h3>JSON 输出在 Java 服务中的集成</h3>
+<pre><code class="language-java">// 审核结果 POJO（对应上述 Schema）
+@Data
+public class ModerationResult {
+    private String requestId;
+    private Verdict verdict;        // PASS, REJECT, REVIEW
+    private double confidence;
+    private List&lt;String&gt; categories;
+    private List&lt;String&gt; evidence;
+    private String ruleRef;
+    private Instant timestamp;
+    private String modelVersion;
+}
+</code></pre>
+<h2>Markdown 报告输出</h2>
+<h3>审核日报模板</h3>
+<pre><code class="language-markdown"># 内容审核日报 - {{date}}
+
+## 概览
+- 总审核量：{{total_count}}
+- 通过率：{{pass_rate}}%
+- 拦截率：{{reject_rate}}%
+- 人工复审：{{review_count}} 条
+
+## 违规类型分布
+| 类型 | 数量 | 占比 |
+|:---|---:|---:|
+{{#categories}}
+| {{name}} | {{count}} | {{percentage}}% |
+{{/categories}}
+
+## 典型案例
+{{#top_cases}}
+### Case {{index}}
+- **内容摘要**：{{summary}}
+- **判定结果**：{{verdict}}
+- **违规类别**：{{category}}
+- **处理方式**：{{action}}
+{{/top_cases}}
+
+## 趋势分析
+{{trend_analysis}}
+</code></pre>
+<h2>API 输出规范</h2>
+<h3>RESTful API 设计与内容协商</h3>
+<pre><code>POST /api/v1/moderate          → 提交审核请求，返回 JSON 结果
+GET  /api/v1/moderate/{id}     → 查询单条审核结果
+GET  /api/v1/reports/daily     → 获取日报（JSON/Markdown/HTML 可选）
+GET  /api/v1/stats/overview    → 统计概览
+</code></pre>
+<p>通过 HTTP <code>Accept</code> 头实现同一接口多格式输出（Content Negotiation）：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Accept 头</th>
+<th style="text-align:left">返回格式</th>
+<th style="text-align:left">场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>application/json</code></td>
+<td style="text-align:left">JSON</td>
+<td style="text-align:left">下游系统消费</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>text/markdown</code></td>
+<td style="text-align:left">Markdown 报告</td>
+<td style="text-align:left">内部分享</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>text/html</code></td>
+<td style="text-align:left">HTML 页面</td>
+<td style="text-align:left">浏览器查看</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>application/pdf</code></td>
+<td style="text-align:left">PDF 文档</td>
+<td style="text-align:left">合规归档</td>
+</tr>
+</tbody>
+</table>
+<p>Spring Boot 中使用 <code>produces</code> 属性 + 自定义 <code>HttpMessageConverter</code> 即可实现。</p>
+<h2>模板系统设计</h2>
+<h3>模板引擎选型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">引擎</th>
+<th style="text-align:left">语言</th>
+<th style="text-align:left">适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Mustache</strong></td>
+<td style="text-align:left">多语言</td>
+<td style="text-align:left">简单模板，逻辑无关</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Freemarker</strong></td>
+<td style="text-align:left">Java</td>
+<td style="text-align:left">复杂报表，Java 生态集成</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Jinja2</strong></td>
+<td style="text-align:left">Python</td>
+<td style="text-align:left">Python 侧报告生成</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Handlebars</strong></td>
+<td style="text-align:left">JavaScript</td>
+<td style="text-align:left">前端动态渲染</td>
+</tr>
+</tbody>
+</table>
+<h3>模板管理策略</h3>
+<pre><code>templates/
+├── moderation/
+│   ├── daily-report.md.mustache       # 日报 Markdown 模板
+│   ├── daily-report.html.ftl          # 日报 HTML 模板
+│   ├── case-detail.md.mustache        # 案例详情模板
+│   └── audit-log.xlsx.json            # Excel 导出列定义
+├── shared/
+│   ├── header.partial.mustache        # 通用头部
+│   └── metrics-table.partial.mustache # 指标表格片段
+└── config/
+    └── format-mapping.yaml            # 格式路由配置
+</code></pre>
+<h3>格式路由配置示例</h3>
+<pre><code class="language-yaml">format-mapping:
+  daily-report:
+    markdown:
+      template: moderation/daily-report.md.mustache
+      output: "reports/daily-{{date}}.md"
+    html:
+      template: moderation/daily-report.html.ftl
+      output: "reports/daily-{{date}}.html"
+    json:
+      serializer: DailyReportJsonSerializer
+      output: "reports/daily-{{date}}.json"
+</code></pre>
+<h2>格式转换流程</h2>
+<h3>单源多目标转换流水线</h3>
+<pre><code>知识库 Wiki 页面（Markdown）
+    │
+    ├──→ Pandoc → Word (.docx)
+    ├──→ Marp → 幻灯片 (.pptx / .pdf)
+    ├──→ Mermaid CLI → 图表 (.svg / .png)
+    ├──→ WorkBuddy xlsx skill → 数据表 (.xlsx)
+    ├──→ Python + Matplotlib → 可视化 (.png)
+    └──→ 自定义脚本 → HTML 交互页
+</code></pre>
+<h3>审核结果转换示例</h3>
+<pre><code>LLM 审核输出（JSON）
+    │
+    ├──→ JSON → Markdown 日报（定时任务自动生成）
+    ├──→ JSON → Excel 月报（WorkBuddy xlsx skill）
+    ├──→ JSON → HTML 仪表盘（前端渲染）
+    ├──→ JSON → Grafana 面板（Prometheus 指标推送）
+    └──→ JSON → 邮件通知（严重违规实时告警）
+</code></pre>
+<h2>关键要点</h2>
+<ul>
+<li>同一份知识可以输出为多种格式，关键是建立统一的中间数据层</li>
+<li>所有输出都可回写到 Wiki 中作为新知识节点</li>
+<li>WorkBuddy 的 Skill 系统在输出能力上超越了 Claude Code</li>
+<li>对 Java 开发者：优先用 Content Negotiation 实现多格式 API，避免为每种格式写独立接口</li>
+<li>审核场景的输出要同时考虑人类可读和机器可消费</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-query-workflow">query-workflow</a> — 多格式输出是查询阶段的能力</li>
+<li><a href="#/wiki-workbuddy-integration">workbuddy-integration</a> — WorkBuddy 的额外输出能力</li>
+<li><a href="#/wiki-toolchain">toolchain</a> — 各格式对应的工具链</li>
+<li><a href="#/wiki-ai-prompting-methodology">ai-prompting-methodology</a> — Prompt 设计中的结构化输出约束</li>
+</ul>

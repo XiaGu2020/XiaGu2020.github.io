@@ -1,0 +1,274 @@
+{
+  "id": "wiki-loss-functions",
+  "kind": "wiki",
+  "title": "损失函数完整指南",
+  "group": "03 模型原理",
+  "slug": "loss-functions",
+  "desc": "Cross-Entropy/Focal Loss/BCE/KL 散度/DPO Loss，选择决策树",
+  "tags": "损失函数 Cross-Entropy Focal-Loss KL散度 BCE SFT-Loss 强化学习",
+  "links": [
+    "wiki-finetune-glossary",
+    "wiki-model-distillation",
+    "wiki-rlhf-safety-alignment",
+    "wiki-roberta-training-handbook",
+    "wiki-transformer-architecture"
+  ],
+  "order": 295
+}
+---
+<h2>概述</h2>
+<p>损失函数（Loss Function）是模型训练的"评分标准"——告诉模型"你预测得多差"。模型的目标就是让 Loss 越来越小。不同任务需要不同的 Loss，审核场景最常用 Focal Loss（处理类别不均衡）和 KL 散度（蒸馏/DPO）。</p>
+<p><strong>类比</strong>：Loss = 考试的扣分规则。扣分越多说明答得越差，训练就是反复考试减少扣分。</p>
+<h2>核心损失函数一览</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">损失函数</th>
+<th style="text-align:left">适用场景</th>
+<th style="text-align:left">审核中的应用</th>
+<th style="text-align:left">公式复杂度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Cross-Entropy</strong></td>
+<td style="text-align:left">单标签分类</td>
+<td style="text-align:left">RoBERTa 基础分类</td>
+<td style="text-align:left">⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>BCEWithLogitsLoss</strong></td>
+<td style="text-align:left">多标签分类</td>
+<td style="text-align:left">一条文本多种违规</td>
+<td style="text-align:left">⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Focal Loss</strong></td>
+<td style="text-align:left">类别极不均衡</td>
+<td style="text-align:left">✅ 审核必备（90% 正常 vs 10% 违规）</td>
+<td style="text-align:left">⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>SFT Loss</strong></td>
+<td style="text-align:left">LLM 微调</td>
+<td style="text-align:left">Qwen3Guard LoRA 训练</td>
+<td style="text-align:left">⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>KL 散度</strong></td>
+<td style="text-align:left">分布对齐</td>
+<td style="text-align:left">模型蒸馏 + DPO 偏好对齐</td>
+<td style="text-align:left">⭐⭐⭐</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>DPO Loss</strong></td>
+<td style="text-align:left">偏好优化</td>
+<td style="text-align:left">✅ 提升 AI 修改建议通过率</td>
+<td style="text-align:left">⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<h2>1. Cross-Entropy Loss（交叉熵）</h2>
+<p><strong>最基础的分类损失</strong>——衡量"预测概率"和"真实标签"之间的差距。</p>
+<pre><code class="language-python">import torch.nn as nn
+
+# PyTorch 内置
+criterion = nn.CrossEntropyLoss()
+
+# 原理
+# 真实标签: [0, 0, 1, 0]  → "暴力"类
+# 模型预测: [0.1, 0.05, 0.8, 0.05]  → 认为 80% 是暴力
+# Loss = -log(0.8) = 0.22  → 预测比较准，Loss 小
+#
+# 如果模型预测: [0.7, 0.1, 0.1, 0.1]  → 认为 70% 是安全
+# Loss = -log(0.1) = 2.30  → 预测错误，Loss 大
+</code></pre>
+<p><strong>局限</strong>：当正常文本占 90%、违规只占 10% 时，模型全判"正常"也有 90% 准确率但 Cross-Entropy 不会大幅惩罚——这就是为什么审核场景需要 Focal Loss。</p>
+<h2>2. Focal Loss（焦点损失）— 审核必备</h2>
+<pre><code class="language-python">class FocalLoss(nn.Module):
+    """审核场景必备 — 让模型聚焦难分样本"""
+    def __init__(self, alpha=0.25, gamma=2.0):
+        super().__init__()
+        self.alpha = alpha   # 类别权重（违规类给更高权重）
+        self.gamma = gamma   # 聚焦参数（越大越聚焦难样本）
+    
+    def forward(self, inputs, targets):
+        ce_loss = F.cross_entropy(inputs, targets, reduction='none')
+        pt = torch.exp(-ce_loss)  # 模型对正确类别的预测概率
+        focal_loss = self.alpha * (1 - pt) ** self.gamma * ce_loss
+        return focal_loss.mean()
+
+# 效果对比
+# 简单样本（模型已经很准）：pt=0.95 → (1-0.95)^2 = 0.0025 → 几乎不贡献 Loss
+# 难样本（模型拿不准）：    pt=0.3  → (1-0.3)^2 = 0.49   → Loss 放大 200 倍！
+</code></pre>
+<p><strong>参数选择</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">审核推荐值</th>
+<th style="text-align:left">作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">α (alpha)</td>
+<td style="text-align:left">0.25</td>
+<td style="text-align:left">违规类别权重（正常类 0.75，违规类 0.25 的倒数补偿）</td>
+</tr>
+<tr>
+<td style="text-align:left">γ (gamma)</td>
+<td style="text-align:left">2.0</td>
+<td style="text-align:left">聚焦强度。γ=0 退化为 Cross-Entropy；γ=5 过度聚焦</td>
+</tr>
+</tbody>
+</table>
+<h2>3. BCEWithLogitsLoss（多标签）</h2>
+<pre><code class="language-python"># 一条文本可能同时"既暴力又辱骂"→ 多标签分类
+criterion = nn.BCEWithLogitsLoss()
+
+# 每个标签独立做二分类
+# 标签: [1, 0, 1, 0, 0, ...]  → 同时是"暴力"和"色情"
+# 预测: [0.8, 0.1, 0.7, 0.2, 0.05, ...]
+# 每个位置独立计算 Binary Cross-Entropy
+</code></pre>
+<p><strong>何时用 BCE vs Cross-Entropy</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">用什么</th>
+<th style="text-align:left">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">一条文本只属于一类</td>
+<td style="text-align:left">Cross-Entropy</td>
+<td style="text-align:left">互斥分类</td>
+</tr>
+<tr>
+<td style="text-align:left">一条文本可属于多类</td>
+<td style="text-align:left"><strong>BCEWithLogitsLoss</strong></td>
+<td style="text-align:left">各标签独立</td>
+</tr>
+<tr>
+<td style="text-align:left">审核场景推荐</td>
+<td style="text-align:left"><strong>Focal Loss + BCE 变体</strong></td>
+<td style="text-align:left">多标签 + 不均衡</td>
+</tr>
+</tbody>
+</table>
+<h2>4. SFT Loss（监督微调损失）</h2>
+<pre><code>SFT Loss = 预测下一个 token 的 Cross-Entropy
+
+输入: "请审核以下内容：这段文字..."
+目标: "分类：色情-暗示\n风险：MEDIUM\n建议：..."
+
+Loss = Σ -log P(token_t | token_1, ..., token_{t-1})
+</code></pre>
+<p>这就是 LLM 微调时的标准损失——让模型学会"给定输入，生成正确的输出"。</p>
+<h2>5. KL 散度（Kullback-Leibler Divergence）</h2>
+<p><strong>衡量两个概率分布的差异</strong>。在蒸馏和 DPO 中是核心。</p>
+<pre><code class="language-python"># KL(P || Q) = Σ P(x) × log(P(x) / Q(x))
+# P = 老师分布，Q = 学生分布
+# KL = 0 → 两个分布完全一致
+# KL &gt; 0 → 学生和老师有差距
+
+import torch.nn.functional as F
+
+# 蒸馏损失
+def distillation_loss(student_logits, teacher_logits, labels, T=4.0, alpha=0.7):
+    """
+    T = 蒸馏温度（软化分布，暴露暗知识）
+    alpha = 蒸馏权重（0.7 = 70% 跟老师学 + 30% 学真实标签）
+    """
+    soft_student = F.log_softmax(student_logits / T, dim=-1)
+    soft_teacher = F.softmax(teacher_logits / T, dim=-1)
+    
+    kl_loss = F.kl_div(soft_student, soft_teacher, reduction='batchmean') * T * T
+    ce_loss = F.cross_entropy(student_logits, labels)
+    
+    return alpha * kl_loss + (1 - alpha) * ce_loss
+</code></pre>
+<p><strong>审核场景应用</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">场景</th>
+<th style="text-align:left">KL 散度的角色</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">模型蒸馏</td>
+<td style="text-align:left">Qwen3-8B(老师) → RoBERTa(学生)，让小模型模仿大模型的概率分布</td>
+</tr>
+<tr>
+<td style="text-align:left">DPO 训练</td>
+<td style="text-align:left">限制模型偏离参考策略的程度（防止训练崩溃）</td>
+</tr>
+<tr>
+<td style="text-align:left">数据漂移检测</td>
+<td style="text-align:left">监控线上数据分布与训练数据的差异，KL &gt; 0.1 报警</td>
+</tr>
+</tbody>
+</table>
+<h2>6. DPO Loss（直接偏好优化）</h2>
+<pre><code class="language-python"># DPO: 让模型偏好"好回答"而非"坏回答"
+# 不需要训练奖励模型（比 PPO 简单得多）
+
+def dpo_loss(policy_logps_chosen, policy_logps_rejected, 
+             ref_logps_chosen, ref_logps_rejected, beta=0.1):
+    """
+    chosen = 人工通过的修改建议
+    rejected = 人工拒绝的修改建议
+    beta = 偏好强度（越大区分越明确，越小越保守）
+    """
+    policy_ratio = policy_logps_chosen - policy_logps_rejected
+    ref_ratio = ref_logps_chosen - ref_logps_rejected
+    
+    loss = -F.logsigmoid(beta * (policy_ratio - ref_ratio))
+    return loss.mean()
+</code></pre>
+<p><strong>DPO 是提升 AI 修改建议通过率的关键技术</strong>——从历史"人工通过/拒绝"的审核数据中构建 chosen/rejected 对，让模型学会"什么样的建议会被采纳"。详见 <a href="#/wiki-rlhf-safety-alignment">rlhf-safety-alignment</a>。</p>
+<h2>损失函数选择决策树</h2>
+<pre><code>你要做什么？
+    │
+    ├── 文本分类（单标签）
+    │   ├── 类别均衡 → Cross-Entropy
+    │   └── 类别不均衡（审核场景）→ ★ Focal Loss
+    │
+    ├── 文本分类（多标签）
+    │   └── BCEWithLogitsLoss（可加 Focal 变体）
+    │
+    ├── LLM 微调（教会格式）
+    │   └── SFT Loss（Cross-Entropy on tokens）
+    │
+    ├── 模型蒸馏（大教小）
+    │   └── α × KL散度 + (1-α) × Cross-Entropy
+    │
+    └── 偏好对齐（教会好坏）
+        ├── DPO Loss（有偏好数据时）★ 推荐
+        └── PPO Loss（需要奖励模型，工程复杂）
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>审核分类必用 Focal Loss</strong>——不用的话模型全判"安全"也有 90% 准确率</li>
+<li><strong>多标签用 BCE，单标签用 CE</strong>——审核建议用多标签（一条可能多种违规）</li>
+<li><strong>蒸馏的核心是 KL 散度</strong>——老师的概率分布比 0/1 标签包含更多"暗知识"</li>
+<li><strong>DPO 是 2026 年最火的对齐方法</strong>——比 PPO 简单，直接从偏好数据学习</li>
+<li><strong>Loss 曲线看 Val 不看 Train</strong>——Train Loss 降但 Val Loss 升 = 过拟合</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 所有微调参数的详细含义</li>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> — Focal Loss + FGM 的完整实操</li>
+<li><a href="#/wiki-model-distillation">model-distillation</a> — KL 散度在蒸馏中的应用</li>
+<li><a href="#/wiki-rlhf-safety-alignment">rlhf-safety-alignment</a> — DPO/PPO 的技术对比</li>
+<li><a href="#/wiki-transformer-architecture">transformer-architecture</a> — Loss 是训练 Transformer 的驱动力</li>
+</ul>
+<h2>来源</h2>
+
+<p>（综合分析）</p>

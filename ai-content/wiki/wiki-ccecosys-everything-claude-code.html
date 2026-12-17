@@ -1,0 +1,314 @@
+{
+  "id": "wiki-ccecosys-everything-claude-code",
+  "kind": "wiki",
+  "title": "everything-claude-code (ECC) 完整体系",
+  "group": "B Claude Code 工程案例",
+  "slug": "ccecosys-everything-claude-code",
+  "desc": "affaan-m/ Hook 生命周期 6 阶段，Instincts 学习",
+  "tags": "Claude-Code ECC 安全 Hook 多Harness",
+  "links": [
+    "wiki-ccecosys-superpowers",
+    "wiki-ccecosys-oh-my-claudecode",
+    "wiki-ccecosys-claude-howto",
+    "wiki-ccecosys-overview-comparison",
+    "wiki-everything-claude-code",
+    "wiki-claude-code-best-practices",
+    "wiki-claude-code-extension-system",
+    "wiki-ccbp-overview",
+    "wiki-ccbp-orchestration-workflow",
+    "wiki-ccbp-2026-features",
+    "wiki-ccbp-tips-82",
+    "wiki-memory-system-design",
+    "wiki-layered-distrust",
+    "wiki-prompt-injection-defense"
+  ],
+  "order": 448
+}
+---
+<h2>概述</h2>
+<p><strong>ECC</strong> 是 affaan-m 维护、Anthropic Hackathon 获奖的 AI Agent 工程化框架，规模上覆盖 <strong>48 agents、~182 skills、68 commands、14 语种 rules</strong>，跨 <strong>Claude Code / Codex / Cursor / OpenCode / Gemini</strong> 5 个 Harness。它不是配置集合，而是"完整生产系统"，包含：会话级模式抽取（Instincts）、内存持久化（Hook 生命周期）、AgentShield 安全套件、Search-First 研究范式、跨 Harness 一致性。审核场景借鉴价值：<strong>Hook 生命周期 + AgentShield 三条安全规则 + Search-First 工作流</strong>。</p>
+<hr/>
+<h2>1. SOUL.md 五原则</h2>
+<table>
+<thead>
+<tr>
+<th>原则</th>
+<th>含义</th>
+<th>审核业务对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Agent-First</strong></td>
+<td>尽早路由到正确 specialist</td>
+<td>多角色并行审核（机审/人审/质检）</td>
+</tr>
+<tr>
+<td><strong>Test-Driven</strong></td>
+<td>实现前先写/刷新测试</td>
+<td>修改建议必须先有 eval 集</td>
+</tr>
+<tr>
+<td><strong>Security-First</strong></td>
+<td>验证输入、保护密钥</td>
+<td>Prompt Injection 防御</td>
+</tr>
+<tr>
+<td><strong>Immutability</strong></td>
+<td>显式状态转换</td>
+<td>审核状态机（草稿/上报/屏蔽/修改）</td>
+</tr>
+<tr>
+<td><strong>Plan Before Execute</strong></td>
+<td>复杂改动分阶段</td>
+<td>24 周分 4 Phase 落地</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. Hook 生命周期（最有借鉴价值）</h2>
+<pre><code>SessionStart  → 加载 contexts/ + 最近 memory + 激活 instincts
+PreToolUse    → AgentShield 拦截（密钥/危险 shell/敏感文件）
+PostToolUse   → 记录工具调用 + 增量索引
+PreCompact    → 会话压缩前抢救摘要 → MEMORY 持久化
+Stop          → 自动评估会话 → 抽取 pattern → 候选 skill
+SessionEnd    → 保存最终上下文
+</code></pre>
+<h3>运行时控制</h3>
+<pre><code class="language-bash">ECC_HOOK_PROFILE=minimal|standard|strict
+ECC_DISABLED_HOOKS=hook-name-1,hook-name-2
+</code></pre>
+<blockquote>
+<p>审核业务可借鉴：长会话审核员的中场休息时，PreCompact 抢救正在调研的章节上下文。</p>
+</blockquote>
+<hr/>
+<h2>3. Instincts 持续学习闭环</h2>
+<pre><code>会话进行 → Stop hook 触发 → 抽取 pattern（error_resolution / user_corrections / workarounds / debugging / project_specific）
+        → 置信度评分 → ~/.claude/skills/learned/ 候选库
+        → /instinct-status 查看 / /instinct-import / /instinct-export 跨设备同步
+        → /evolve 把 instincts 聚合升级为正式 skill
+</code></pre>
+<p><strong>关键命令</strong>：</p>
+<ul>
+<li><code>/learn</code> — 记录这次任务学到了什么</li>
+<li><code>/learn-eval</code> — 评估 learned skill 的准确性</li>
+<li><code>/instinct-status</code> — 当前所有 instincts 与置信度</li>
+</ul>
+<hr/>
+<h2>4. Search-First 研究范式（5 步）</h2>
+<pre><code>1) NEED ANALYSIS         — 定义需要的功能、约束（语言/框架）
+2) PARALLEL SEARCH       — 并发搜索 npm/PyPI + MCP/Skills + GitHub/Web
+3) EVALUATE              — 给候选打分（功能、维护、社区、文档、协议、依赖）
+4) DECIDE 矩阵           ┌──────────────────────────────────────┐
+                         │ Adopt / Extend / Compose / Build      │
+                         └──────────────────────────────────────┘
+5) IMPLEMENT             — 装包 / 配置 MCP / 写最少自定义代码
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>信号</th>
+<th>决策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>完美匹配 + 维护好 + MIT/Apache</td>
+<td><strong>Adopt</strong> 直接装</td>
+</tr>
+<tr>
+<td>部分匹配 + 基础好</td>
+<td><strong>Extend</strong> 装 + 薄包装</td>
+</tr>
+<tr>
+<td>多个弱匹配</td>
+<td><strong>Compose</strong> 组合 2-3 小包</td>
+</tr>
+<tr>
+<td>啥都没有</td>
+<td><strong>Build</strong> 自写但已有研究背书</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>审核业务对应：决定"自研敏感词引擎 vs 用开源"时直接套这个矩阵。</p>
+</blockquote>
+<hr/>
+<h2>5. AgentShield 安全套件</h2>
+<h3>拦截层</h3>
+<ul>
+<li><strong>14 类密钥模式</strong>：sk-、ghp_、AKIA、xoxb-、AIza、SK_live_、glpat-…</li>
+<li><strong>102 条静态规则</strong></li>
+<li><strong>Hook 层拦截</strong>：.env / .key / .pem / .pfx 读取、密钥提交、危险 shell（rm -rf /、dd、mkfs、&gt;/dev/sda）</li>
+</ul>
+<h3>三角色 Opus 流水线</h3>
+<pre><code>Red-team Opus  → 生成攻击 prompt
+Blue-team Opus → 设计防御
+Auditor Opus   → 评估并归档
+</code></pre>
+<h3>命令</h3>
+<ul>
+<li><code>/security-scan</code> — 直接调用 AgentShield 扫当前 PR</li>
+<li>1282 测试 / 102 规则 / 跨 6 语言</li>
+</ul>
+<hr/>
+<h2>6. Agents 全集（48 个，按域分类）</h2>
+<table>
+<thead>
+<tr>
+<th>域</th>
+<th>代表 Agent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>编排</td>
+<td>planner / architect / chief-of-staff / code-architect</td>
+</tr>
+<tr>
+<td>探索</td>
+<td>code-explorer / code-tour</td>
+</tr>
+<tr>
+<td>评审</td>
+<td>code-reviewer / typescript-reviewer / python-reviewer / java-reviewer / go-reviewer / rust-reviewer / kotlin-reviewer / cpp-reviewer / csharp-reviewer / dart-reviewer / flutter-reviewer / database-reviewer / healthcare-reviewer / a11y-architect</td>
+</tr>
+<tr>
+<td>构建恢复</td>
+<td>cpp-build-resolver / dart-build-resolver / go-build-resolver / java-build-resolver / kotlin-build-resolver / pytorch-build-resolver / rust-build-resolver</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>performance-optimizer / harness-optimizer</td>
+</tr>
+<tr>
+<td>安全</td>
+<td>security-reviewer</td>
+</tr>
+<tr>
+<td>测试</td>
+<td>tdd-guide / e2e-runner / pr-test-analyzer / silent-failure-hunter</td>
+</tr>
+<tr>
+<td>GAN 三元组</td>
+<td>gan-evaluator / gan-generator / gan-planner</td>
+</tr>
+<tr>
+<td>开源工厂</td>
+<td>opensource-forker / opensource-packager / opensource-sanitizer</td>
+</tr>
+<tr>
+<td>文档</td>
+<td>doc-updater / docs-lookup / comment-analyzer / seo-specialist</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>7. Skills 全图（130+，按域分类）</h2>
+<table>
+<thead>
+<tr>
+<th>域</th>
+<th>代表 Skill</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>学习与演进</strong></td>
+<td>continuous-learning / continuous-learning-v2 / skill-stocktake / skillify</td>
+</tr>
+<tr>
+<td><strong>研究</strong></td>
+<td>search-first / docs-lookup / codebase-onboarding / context-budget</td>
+</tr>
+<tr>
+<td><strong>AI 工程</strong></td>
+<td>ai-first-engineering / agentic-engineering / autonomous-agent-harness / autonomous-loops / continuous-agent-loop</td>
+</tr>
+<tr>
+<td><strong>代码</strong></td>
+<td>coding-standards / code-tour / refactor-cleaner</td>
+</tr>
+<tr>
+<td><strong>业务</strong></td>
+<td>brand-voice / customer-billing-ops / project-flow-ops / market-research / investor-materials</td>
+</tr>
+<tr>
+<td><strong>媒体</strong></td>
+<td>manim-video / remotion-video-creation / frontend-slides</td>
+</tr>
+<tr>
+<td><strong>平台</strong></td>
+<td>bun-runtime / nextjs-turbopack / nestjs-patterns / pytorch-patterns / mcp-server-patterns</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. 适合谁</h2>
+<p>✅ 团队级使用、多语言项目、需要工业级安全/治理
+❌ 个人单脚本、轻量任务、低 token 预算</p>
+<hr/>
+<h2>9. 与其他 3 个生态项目的关系</h2>
+<ul>
+<li><strong>比 superpowers 重</strong>：ECC 是全家桶；superpowers 是精炼方法论</li>
+<li><strong>比 OMC 偏纵深</strong>：ECC 是单 Agent + 全工具集；OMC 是多 Agent 编排</li>
+<li><strong>比 claude-howto 偏实战</strong>：claude-howto 是教程；ECC 是已经搭好的厂房</li>
+</ul>
+<p>详见 <a href="#/wiki-ccecosys-overview-comparison">ccecosys-overview-comparison</a>。</p>
+<hr/>
+<h2>10. 读者审核场景的借鉴清单</h2>
+<table>
+<thead>
+<tr>
+<th>借鉴</th>
+<th>落地</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hook 生命周期</td>
+<td>审核工作台加 SessionStart/Stop/PreCompact 三个钩子</td>
+</tr>
+<tr>
+<td>AgentShield 3 条规则</td>
+<td>进 MEMORY.md 当安全底线</td>
+</tr>
+<tr>
+<td>Search-First 决策矩阵</td>
+<td>选型敏感词库 / 第三方 OCR 时套用</td>
+</tr>
+<tr>
+<td>Instinct 候选机制</td>
+<td>改"3 次同类条目升级为 Skill"</td>
+</tr>
+<tr>
+<td><code>/security-scan</code> 思想</td>
+<td>审核 SaaS 上线前自动跑红队集</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<p>用 Hook 区分自动执行的检查与交互式技能。接入一项能力时先核对触发时机、权限和产生的记录。</p>
+<h2>来源</h2>
+<ul>
+
+<li><p>（本次拉取后摘要）</p>
+</li>
+<li><p>（1614 行）</p>
+</li>
+
+<li><p>raw/everything-claude-code-affaan/skills/search-first/SKILL.md</p>
+</li>
+<li><p>raw/everything-claude-code-affaan/skills/continuous-learning/SKILL.md</p>
+</li>
+<li><p>早期摘要：</p>
+</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ccecosys-overview-comparison">ccecosys-overview-comparison</a> | <a href="#/wiki-ccecosys-superpowers">ccecosys-superpowers</a> | <a href="#/wiki-ccecosys-oh-my-claudecode">ccecosys-oh-my-claudecode</a> | <a href="#/wiki-ccecosys-claude-howto">ccecosys-claude-howto</a></li>
+<li><a href="#/wiki-everything-claude-code">everything-claude-code</a> | <a href="#/wiki-claude-code-best-practices">claude-code-best-practices</a> | <a href="#/wiki-claude-code-extension-system">claude-code-extension-system</a></li>
+<li><a href="#/wiki-ccbp-overview">ccbp-overview</a> | <a href="#/wiki-ccbp-orchestration-workflow">ccbp-orchestration-workflow</a> | <a href="#/wiki-ccbp-2026-features">ccbp-2026-features</a> | <a href="#/wiki-ccbp-tips-82">ccbp-tips-82</a></li>
+<li><a href="#/wiki-memory-system-design">memory-system-design</a> | <a href="#/wiki-layered-distrust">layered-distrust</a> | <a href="#/wiki-prompt-injection-defense">prompt-injection-defense</a></li>
+</ul>

@@ -1,0 +1,757 @@
+{
+  "id": "wiki-audit-four-layer-funnel",
+  "kind": "wiki",
+  "title": "四层漏斗过滤架构",
+  "group": "10 审核系统与运营",
+  "slug": "audit-four-layer-funnel",
+  "desc": "关键词→规则→AI→人工的递进过滤体系",
+  "tags": "内容审核",
+  "links": [
+    "wiki-audit-confidence-routing",
+    "wiki-audit-harness-pattern",
+    "wiki-audit-multi-role-review",
+    "wiki-audit-data-strategy",
+    "wiki-multimodal-content-audit",
+    "wiki-audit-metric-denominators",
+    "wiki-three-model-cascade",
+    "wiki-audit-anti-evasion",
+    "wiki-audit-data-flywheel",
+    "wiki-audit-llm-integration",
+    "wiki-audit-human-review",
+    "wiki-audit-agent-framework",
+    "wiki-sensitive-audit-agent-mvp"
+  ],
+  "order": 399
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>四层漏斗过滤是内容审核系统的核心架构模式。从快到慢、从粗到细递进：关键词快速过滤（&lt;1ms）-&gt; 规则引擎深度检测（1-10ms）-&gt; AI 模型语义审核（10ms-10s）-&gt; 人工审核终审（分钟级）。用低成本手段拦截大量明确违规，将高成本资源留给真正困难的内容。</p>
+<p><strong>核心原则</strong>：以递进的技术复杂度和成本，覆盖从"简单明确"到"复杂隐晦"的全谱系违规内容。</p>
+<hr/>
+<h2>详细内容</h2>
+<h3>指标核对</h3>
+<p>下图的 2%–5% 来自四层设计草案，原图未明确统计分母。三模型级联另有升级复核路径。比较两份方案前应先统一提交批次和人工入口。详见 <a href="#/wiki-audit-metric-denominators">审核指标口径与人审流量核对</a>。</p>
+<h2>一、总体架构</h2>
+<h3>1.1 四层漏斗流程</h3>
+<pre><code>用户输入文本
+     |
+     v
++-------------------------------------+
+|  第一层：关键词快速过滤（&lt; 1ms）      |  &lt;- 拦截 60-70% 明确违规
+|  AC自动机 + 黑白名单               |
++---------------+---------------------+
+                | 未命中 / 疑似
+                v
++-------------------------------------+
+|  第二层：规则引擎深度检测（1-10ms）   |  &lt;- 拦截 15-20% 变体/组合违规
+|  正则表达式 + 语义变体 + 上下文规则   |
++---------------+---------------------+
+                | 未命中 / 疑似
+                v
++-------------------------------------+
+|  第三层：AI 模型语义审核（10ms-10s）  |  &lt;- 拦截 8-10% 隐晦/深层违规
+|  NLP分类模型 + LLM语义理解          |
++---------------+---------------------+
+                | 置信度不足（灰度区域）
+                v
++-------------------------------------+
+|  第四层：人工审核终审（分钟-小时级）   |  &lt;- 处理 2-5% 争议/疑难内容
+|  专家审核 + 工单系统 + 仲裁机制      |
++-------------------------------------+
+                |
+                v
+        审核结果（通过 / 拒绝 / 修改后通过）
+</code></pre>
+<h3>1.2 四层分工详表</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">层级</th>
+<th style="text-align:left">技术手段</th>
+<th style="text-align:left">延迟</th>
+<th style="text-align:left">成本</th>
+<th style="text-align:left">准确率</th>
+<th style="text-align:left">拦截占比</th>
+<th style="text-align:left">解决什么问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">第一层</td>
+<td style="text-align:left">AC 自动机 + 黑白名单</td>
+<td style="text-align:left">&lt; 1ms</td>
+<td style="text-align:left">极低</td>
+<td style="text-align:left">中（易误杀）</td>
+<td style="text-align:left">60-70%</td>
+<td style="text-align:left">明确的关键词违规</td>
+</tr>
+<tr>
+<td style="text-align:left">第二层</td>
+<td style="text-align:left">规则引擎 + 正则 + 变体识别</td>
+<td style="text-align:left">1-10ms</td>
+<td style="text-align:left">低</td>
+<td style="text-align:left">中高</td>
+<td style="text-align:left">15-20%</td>
+<td style="text-align:left">变体/组合/上下文违规</td>
+</tr>
+<tr>
+<td style="text-align:left">第三层</td>
+<td style="text-align:left">NLP/LLM 模型推理</td>
+<td style="text-align:left">10ms-10s</td>
+<td style="text-align:left">中</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">8-10%</td>
+<td style="text-align:left">隐晦/语义/深层违规</td>
+</tr>
+<tr>
+<td style="text-align:left">第四层</td>
+<td style="text-align:left">人工专家审核</td>
+<td style="text-align:left">分钟级</td>
+<td style="text-align:left">高</td>
+<td style="text-align:left">极高</td>
+<td style="text-align:left">2-5%</td>
+<td style="text-align:left">争议/疑难/新型违规</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>第三层延迟说明</strong>：RoBERTa 短文本 &lt;10ms，Qwen3Guard-4B 长文本 2-5s，Qwen3-8B 疑难复核 5-10s。延迟跨度大，P99 取决于升级到大模型的流量占比。详见 <a href="#/wiki-three-model-cascade">three-model-cascade</a>。</p>
+</blockquote>
+<hr/>
+<h2>二、第一层：关键词快速过滤</h2>
+<h3>2.1 技术选型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方案</th>
+<th style="text-align:left">时间复杂度</th>
+<th style="text-align:left">优缺点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>String.contains()</code> 遍历</td>
+<td style="text-align:left">O(n*m)</td>
+<td style="text-align:left">简单但性能极差</td>
+</tr>
+<tr>
+<td style="text-align:left">正则表达式</td>
+<td style="text-align:left">O(n*k)</td>
+<td style="text-align:left">灵活但词库大时性能骤降</td>
+</tr>
+<tr>
+<td style="text-align:left">DFA 算法</td>
+<td style="text-align:left">O(n)</td>
+<td style="text-align:left">高效，但构建复杂度 O(m)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AC 自动机（推荐）</strong></td>
+<td style="text-align:left"><strong>O(n+m+z)</strong></td>
+<td style="text-align:left">一次扫描匹配所有模式串</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>最终选型：AC 自动机（Aho-Corasick）</strong>
+n = 文本长度，m = 所有模式串总长度，z = 匹配次数。一次扫描即完成数十万关键词的匹配。</p>
+</blockquote>
+<h3>2.2 词库体系</h3>
+<pre><code>词库体系
++-- 基础词库（50万+）
+|   +-- 涉黄词库
+|   +-- 涉暴/涉恐词库
+|   +-- 涉政敏感词库
+|   +-- 违禁品词库（枪支/毒品/赌博）
+|   +-- 侮辱/歧视词库
+|   +-- 广告/诈骗词库
++-- 行业词库（按业务定制）
+|   +-- 网文审核专用词库
+|   +-- 金融行业词库
+|   +-- 医疗行业词库
++-- 白名单词库
+|   +-- 专有名词（"杀毒软件" 中的 "杀"）
+|   +-- 医学术语、法律术语
+|   +-- 仙侠修真常用词（"渡劫""飞升""杀敌"）
+|   +-- 自定义豁免词
++-- 热更新词库
+    +-- 实时热点事件相关临时词库
+</code></pre>
+<h3>2.3 词库热更新机制（双缓冲）</h3>
+<pre><code>+----------+     +----------+     +----------+
+| 运营后台  |----&gt;|  词库DB  |----&gt;| 定时任务  |
+| 增/删/改  |     | (MySQL)  |     | (30s轮询) |
++----------+     +----------+     +-----+----+
+                                        | 变更通知
+                                        v
+                                  +----------+
+                                  | 重建AC树  |
+                                  | (原子替换) |
+                                  +----------+
+
+双缓冲机制详解：
+1. 当前 AC 自动机正在服务（Buffer A）
+2. 后台线程检测到词库变更
+3. 在独立内存中构建新的 AC 自动机（Buffer B）
+4. 构建完成后，原子切换引用指针 A -&gt; B
+5. 旧自动机等待引用计数归零后回收
+6. 全程不中断服务，不阻塞审核请求
+</code></pre>
+<h3>2.4 文本预处理管线</h3>
+<p>在 AC 匹配前执行标准化，防止用户绕过：</p>
+<pre><code>原始文本 -&gt; 去HTML标签 -&gt; Unicode标准化 -&gt; 繁-&gt;简转换
+         -&gt; 全角-&gt;半角 -&gt; 去特殊符号 -&gt; 同音字标准化 -&gt; AC匹配
+</code></pre>
+<h3>2.5 反绕过策略</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">绕过手段</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">应对策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">插入特殊字符</td>
+<td style="text-align:left">"赌*博"</td>
+<td style="text-align:left">预处理去除非文字字符</td>
+</tr>
+<tr>
+<td style="text-align:left">同音字替换</td>
+<td style="text-align:left">"独博"</td>
+<td style="text-align:left">拼音映射表 + 拼音匹配</td>
+</tr>
+<tr>
+<td style="text-align:left">繁简转换</td>
+<td style="text-align:left">"賭博"</td>
+<td style="text-align:left">Unicode 繁简转换</td>
+</tr>
+<tr>
+<td style="text-align:left">拆字/火星文</td>
+<td style="text-align:left">"日+博"</td>
+<td style="text-align:left">形近字映射表</td>
+</tr>
+<tr>
+<td style="text-align:left">emoji/颜文字</td>
+<td style="text-align:left">"赌博"</td>
+<td style="text-align:left">emoji -&gt; 语义映射</td>
+</tr>
+<tr>
+<td style="text-align:left">全角/半角</td>
+<td style="text-align:left">"赌博"（全角）</td>
+<td style="text-align:left">全角 -&gt; 半角标准化</td>
+</tr>
+<tr>
+<td style="text-align:left">空格拆分</td>
+<td style="text-align:left">"赌 博"</td>
+<td style="text-align:left">去空格后匹配</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>详见 <a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> -- 对抗规避检测体系的完整策略</p>
+</blockquote>
+<hr/>
+<h2>三、第二层：规则引擎深度检测</h2>
+<h3>3.1 定位</h3>
+<p>处理第一层无法覆盖的变体、组合和上下文敏感内容。第一层只做"词"的匹配，第二层引入"规则"的概念。</p>
+<h3>3.2 四类规则</h3>
+<p><strong>类型 1：正则模式规则（Pattern Rules）</strong></p>
+<pre><code class="language-java">// 识别手机号（防止私信泄露联系方式）
+Pattern.compile("1[3-9]\\d[\\s\\-_.]*\\d[\\s\\-_.]*\\d[\\s\\-_.]*\\d[\\s\\-_.]*\\d[\\s\\-_.]*\\d[\\s\\-_.]*\\d[\\s\\-_.]*\\d")
+
+// 识别变体 "VX/微信/wx + 号码"
+Pattern.compile("(?:vx|wx|V信|微信|薇信|wei ?xin)[\\s:]*[\\w\\d]{5,20}")
+
+// 识别赌博导流 "加群/上岸/回血"
+Pattern.compile("(?:加群|上岸|回血|翻倍|包赢|稳赚)[\\s]*(?:QQ|群|微信|vx)")
+</code></pre>
+<p><strong>类型 2：上下文语境规则（Context Rules）</strong></p>
+<p>同一个词在不同语境中含义完全不同：</p>
+<pre><code>"草" -&gt; 在植物论坛 = 安全 | 在骂人语境 = 违规
+"死" -&gt; "笑死我了" = 安全 | "去死吧" = 违规
+"毒" -&gt; "消毒液" = 安全 | "冰毒" = 违规
+"杀" -&gt; "杀毒软件" = 安全 | "杀了他" = 需要 Agent 判断
+
+实现：滑动窗口 + 前后文关键词联合判断
+IF 命中关键词 "死"
+  AND 前5个字内包含 ["去", "该", "你"]
+  AND 后5个字内不包含 ["笑", "乐", "哈"]
+THEN 标记为 "辱骂/威胁"
+</code></pre>
+<p><strong>类型 3：频率统计规则（Frequency Rules）</strong></p>
+<pre><code>IF 同一用户 5分钟内发布 &gt; 10条内容
+  AND 内容相似度 &gt; 80%
+THEN 标记为 "刷屏/灌水"，触发限流
+</code></pre>
+<p><strong>类型 4：组合逻辑规则（Composite Rules）</strong></p>
+<pre><code>IF 文本包含身体部位词 &gt;= 2
+  AND 文本包含动作描述词 &gt;= 1
+  AND 文本长度 &gt; 50
+  AND 不在医学/健康类目下
+THEN 标记为 "疑似软色情"，送第三层 AI 审核
+</code></pre>
+<h3>3.3 规则引擎选型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方案</th>
+<th style="text-align:left">适用场景</th>
+<th style="text-align:left">优缺点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">硬编码 if-else</td>
+<td style="text-align:left">规则极少时</td>
+<td style="text-align:left">不灵活，需重新部署</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Drools</strong></td>
+<td style="text-align:left">中大型规则集</td>
+<td style="text-align:left">成熟、支持热更新</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Groovy 脚本</strong></td>
+<td style="text-align:left">动态规则</td>
+<td style="text-align:left">灵活、与 Java 兼容</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Aviator 表达式引擎</strong></td>
+<td style="text-align:left">轻量级规则</td>
+<td style="text-align:left">高性能、易集成</td>
+</tr>
+<tr>
+<td style="text-align:left">自研 DSL</td>
+<td style="text-align:left">深度定制</td>
+<td style="text-align:left">可控但开发成本高</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>推荐方案</strong>：Aviator（轻量场景）或 Drools（复杂场景），配合管理后台实现规则的热更新。</p>
+</blockquote>
+<hr/>
+<h2>四、第三层：AI 模型语义审核</h2>
+<h3>4.1 混合方案（推荐）</h3>
+<pre><code>         待审核文本
+              |
+              v
+    +-----------------+
+    | NLP 分类模型（快）|  &lt;- 批量高频文本（RoBERTa &lt;10ms）
+    | 延迟 10-20ms     |
+    +--------+--------+
+             |
+    置信度 &lt; 0.8（不确定区域）
+             |
+             v
+    +-----------------+
+    | LLM 深度审核（慢）|  &lt;- 仅疑难内容（Qwen3Guard 2-5s）
+    | 延迟 100ms-5s    |
+    +--------+--------+
+             |
+    置信度仍不足
+             |
+             v
+        送第四层人工审核
+</code></pre>
+<h3>4.2 三模型级联（审核系统 v3 核心）</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">层级</th>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">定位</th>
+<th style="text-align:left">速度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">短文本快筛</td>
+<td style="text-align:left">RoBERTa-base-chinese</td>
+<td style="text-align:left">110M</td>
+<td style="text-align:left">毫秒级快筛</td>
+<td style="text-align:left">&lt;10ms</td>
+</tr>
+<tr>
+<td style="text-align:left">长文本审核</td>
+<td style="text-align:left">Qwen3Guard-Stream-4B</td>
+<td style="text-align:left">4B</td>
+<td style="text-align:left">深度章节审核</td>
+<td style="text-align:left">2-5s/章</td>
+</tr>
+<tr>
+<td style="text-align:left">疑难复核</td>
+<td style="text-align:left">Qwen3-8B</td>
+<td style="text-align:left">8B</td>
+<td style="text-align:left">裁定边界 case</td>
+<td style="text-align:left">5-10s</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>详见 <a href="#/wiki-three-model-cascade">three-model-cascade</a> -- 三模型级联完整架构</p>
+</blockquote>
+<h3>4.3 需覆盖的内容分类</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">一级分类</th>
+<th style="text-align:left">二级分类</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>涉黄</strong></td>
+<td style="text-align:left">色情文字、软色情、性暗示、擦边内容</td>
+<td style="text-align:left">包括隐晦表达</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>涉暴</strong></td>
+<td style="text-align:left">暴力描写、血腥内容、恐怖主义</td>
+<td style="text-align:left">包括美化暴力</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>违禁</strong></td>
+<td style="text-align:left">毒品、枪支、赌博、诈骗</td>
+<td style="text-align:left">包括导流信息</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>侵权</strong></td>
+<td style="text-align:left">人身攻击、歧视、诽谤、隐私泄露</td>
+<td style="text-align:left">包括网络暴力</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>虚假</strong></td>
+<td style="text-align:left">谣言、虚假广告、伪科学</td>
+<td style="text-align:left">包括误导信息</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>引流</strong></td>
+<td style="text-align:left">微信号、QQ群、外链导流</td>
+<td style="text-align:left">包括变体写法</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>AI痕迹</strong></td>
+<td style="text-align:left">AI 提示词、AI 生成声明</td>
+<td style="text-align:left">AI 代写检测</td>
+</tr>
+</tbody>
+</table>
+<h3>4.4 模型训练数据来源</h3>
+<pre><code>标注数据来源：
++-- 内部数据
+|   +-- 历史审核记录（多条人工审核结果可反哺模型）
+|   +-- 用户举报数据
+|   +-- 线上拦截样本
++-- 公开数据集
+|   +-- COLD（中文攻击性语言数据集）
+|   +-- THUCNews（新闻分类）
++-- 数据增强
+    +-- 同义词替换 / 回译增强
+    +-- LLM 生成对抗样本
+    +-- 黑话变体生成（详见 data-augmentation-techniques.md）
+</code></pre>
+<hr/>
+<h2>五、第四层：人工审核终审</h2>
+<h3>5.1 审核员分级</h3>
+<pre><code>+-------------+     +-------------+     +-------------+
+|  初级审核员  |----&gt;|  高级审核员  |----&gt;|  专家仲裁组  |
+|  (海量处理)  |     |  (疑难升级)  |     |  (争议终审)  |
++-------------+     +-------------+     +-------------+
+     ^                    ^                    ^
+  AI 推送             初级升级           高级升级
+  置信度中等          无法判断           意见分歧
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">级别</th>
+<th style="text-align:left">职责</th>
+<th style="text-align:left">处理内容</th>
+<th style="text-align:left">日均处理量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">初级审核员</td>
+<td style="text-align:left">基础违规判断</td>
+<td style="text-align:left">AI 标记的疑似违规</td>
+<td style="text-align:left">2000-3000 条</td>
+</tr>
+<tr>
+<td style="text-align:left">高级审核员</td>
+<td style="text-align:left">疑难内容判断</td>
+<td style="text-align:left">初级无法判断的升级工单</td>
+<td style="text-align:left">500-800 条</td>
+</tr>
+<tr>
+<td style="text-align:left">专家仲裁组</td>
+<td style="text-align:left">争议终审 + 策略制定</td>
+<td style="text-align:left">重大争议 + 新型违规</td>
+<td style="text-align:left">50-100 条</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 工单状态流转</h3>
+<pre><code>创建 -&gt; 待审核 -&gt; 审核中 -&gt; 通过/拒绝/修改后通过
+                   |
+              需要升级 -&gt; 高级审核 -&gt; 通过/拒绝
+                              |
+                         需要仲裁 -&gt; 专家终审 -&gt; 最终决定
+</code></pre>
+<h3>5.3 质量保障机制</h3>
+<pre><code>质量保障三板斧：
++-- 1. 双审机制：重要内容由两人独立审核，不一致则升级
++-- 2. 抽检复核：每日随机抽检 5% 已审内容，计算准确率
++-- 3. 标注回流：人工审核结果定期回流到 AI 模型训练集
+</code></pre>
+<h3>5.4 审核时效要求</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">内容类型</th>
+<th style="text-align:left">审核时效</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">实时消息（聊天/弹幕）</td>
+<td style="text-align:left">&lt;= 30 秒</td>
+<td style="text-align:left">先发后审 + 快速召回</td>
+</tr>
+<tr>
+<td style="text-align:left">章节内容</td>
+<td style="text-align:left">&lt;= 5 分钟</td>
+<td style="text-align:left">先审后发（网文审核标准）</td>
+</tr>
+<tr>
+<td style="text-align:left">举报内容</td>
+<td style="text-align:left">&lt;= 24 小时</td>
+<td style="text-align:left">人工处理</td>
+</tr>
+<tr>
+<td style="text-align:left">申诉内容</td>
+<td style="text-align:left">&lt;= 48 小时</td>
+<td style="text-align:left">高级复审</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>六、关键设计模式</h2>
+<h3>6.1 责任链模式（Pipeline）</h3>
+<p>四层审核的核心编排采用责任链模式，每层可做三种决策：</p>
+<pre><code>请求 -&gt; [Layer1] -&gt; [Layer2] -&gt; [Layer3] -&gt; [Layer4] -&gt; 结果
+         |           |           |           |
+         +-- 拦截     +-- 拦截     +-- 拦截     +-- 终审
+         +-- 放行     +-- 放行     +-- 放行     +-- 结果
+</code></pre>
+<ul>
+<li><strong>PASS</strong>：明确通过，继续下一层（或短路跳过）</li>
+<li><strong>REJECT</strong>：明确拒绝，立即返回</li>
+<li><strong>REVIEW</strong>：不确定，标记后继续或送人工</li>
+</ul>
+<h3>6.2 短路策略</h3>
+<pre><code>第一层命中"明确违规词" -&gt; 直接 REJECT，不进入后续层
+第一层命中"白名单"     -&gt; 直接 PASS（可选跳过后续层）
+第二层规则判定违规      -&gt; 直接 REJECT
+第三层 AI 高置信度通过  -&gt; 直接 PASS
+第三层 AI 高置信度违规  -&gt; 直接 REJECT
+第三层 AI 低置信度       -&gt; 送第四层人工审核
+</code></pre>
+<h3>6.3 降级策略</h3>
+<pre><code>正常流程（同步）：   Layer1 -&gt; Layer2 -&gt; Layer3 -&gt; 返回结果
+降级流程（L3不可用）：Layer1 -&gt; Layer2 -&gt; 结果（宁严勿松策略）
+异步流程（先发后审）：立即放行 -&gt; 异步走完整四层 -&gt; 违规则召回
+</code></pre>
+<p>降级原则：<strong>宁严勿松</strong>。AI 层不可用时，回退到关键词+规则层，更多内容进入人审，确保不漏审。</p>
+<h3>6.4 异步模式</h3>
+<p>适用于"先发后审"场景（如聊天消息、弹幕）：</p>
+<pre><code>用户发布 -&gt; 立即展示（体验优先）
+        -&gt; 异步投入审核队列（Kafka/RocketMQ）
+        -&gt; 四层管线审核
+        -&gt; 违规 -&gt; 召回内容 + 通知用户 + 记录日志
+</code></pre>
+<hr/>
+<h2>七、系统架构全景</h2>
+<h3>7.1 技术栈</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">组件</th>
+<th style="text-align:left">推荐技术</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">API 网关</td>
+<td style="text-align:left">Spring Cloud Gateway</td>
+<td style="text-align:left">统一入口、限流、鉴权</td>
+</tr>
+<tr>
+<td style="text-align:left">审核引擎</td>
+<td style="text-align:left">Spring Boot + 责任链模式</td>
+<td style="text-align:left">四层管线编排</td>
+</tr>
+<tr>
+<td style="text-align:left">关键词匹配</td>
+<td style="text-align:left">AC 自动机（自实现）</td>
+<td style="text-align:left">核心高性能组件</td>
+</tr>
+<tr>
+<td style="text-align:left">规则引擎</td>
+<td style="text-align:left">Aviator / Drools</td>
+<td style="text-align:left">支持热更新</td>
+</tr>
+<tr>
+<td style="text-align:left">NLP 模型</td>
+<td style="text-align:left">RoBERTa + ONNX Runtime</td>
+<td style="text-align:left">&lt;10ms GPU 推理</td>
+</tr>
+<tr>
+<td style="text-align:left">LLM 审核</td>
+<td style="text-align:left">Qwen3Guard + Ollama</td>
+<td style="text-align:left">本地部署</td>
+</tr>
+<tr>
+<td style="text-align:left">工单系统</td>
+<td style="text-align:left">自研（Spring Boot + Vue）</td>
+<td style="text-align:left">人工审核工作台</td>
+</tr>
+<tr>
+<td style="text-align:left">消息队列</td>
+<td style="text-align:left">Kafka / RocketMQ</td>
+<td style="text-align:left">异步处理、削峰</td>
+</tr>
+<tr>
+<td style="text-align:left">缓存</td>
+<td style="text-align:left">Redis</td>
+<td style="text-align:left">词库缓存、频率限制</td>
+</tr>
+<tr>
+<td style="text-align:left">数据库</td>
+<td style="text-align:left">MySQL + Elasticsearch</td>
+<td style="text-align:left">规则存储 + 审核日志检索</td>
+</tr>
+<tr>
+<td style="text-align:left">监控</td>
+<td style="text-align:left">Prometheus + Grafana</td>
+<td style="text-align:left">性能监控、业务大盘</td>
+</tr>
+</tbody>
+</table>
+<h3>7.2 核心指标</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">指标</th>
+<th style="text-align:left">定义</th>
+<th style="text-align:left">目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Precision（准确率）</td>
+<td style="text-align:left">拦截中真正违规的比例</td>
+<td style="text-align:left">&gt; 99%</td>
+</tr>
+<tr>
+<td style="text-align:left">Recall（召回率）</td>
+<td style="text-align:left">违规内容被拦截的比例</td>
+<td style="text-align:left">&gt; 99.9%</td>
+</tr>
+<tr>
+<td style="text-align:left">误杀率（FP Rate）</td>
+<td style="text-align:left">正常内容被误拦的比例</td>
+<td style="text-align:left">&lt; 0.1%</td>
+</tr>
+<tr>
+<td style="text-align:left">漏放率（FN Rate）</td>
+<td style="text-align:left">违规内容被放过的比例</td>
+<td style="text-align:left">&lt; 0.01%</td>
+</tr>
+<tr>
+<td style="text-align:left">P99 延迟</td>
+<td style="text-align:left">99% 请求的审核耗时</td>
+<td style="text-align:left">&lt; 100ms（短文本）/ &lt; 10s（长文本）</td>
+</tr>
+<tr>
+<td style="text-align:left">QPS</td>
+<td style="text-align:left">每秒查询数</td>
+<td style="text-align:left">&gt; 50,000</td>
+</tr>
+<tr>
+<td style="text-align:left">可用性</td>
+<td style="text-align:left">系统正常运行时间</td>
+<td style="text-align:left">99.99%</td>
+</tr>
+<tr>
+<td style="text-align:left">词库更新延迟</td>
+<td style="text-align:left">新词从添加到生效的时间</td>
+<td style="text-align:left">&lt; 30s</td>
+</tr>
+</tbody>
+</table>
+<h3>7.3 监控大盘</h3>
+<pre><code>监控大盘核心面板：
++-- 实时审核量趋势图（分钟级）
++-- 各层拦截量占比饼图
++-- 各违规类型分布柱状图
++-- 审核延迟分布（P50/P90/P99）
++-- 人工审核工单积压量
++-- 误杀/漏放投诉趋势
++-- 新增热词/变体词告警
+</code></pre>
+<hr/>
+<h2>八、持续优化闭环</h2>
+<pre><code>             +------------------------+
+             |     数据飞轮闭环        |
+             +-----------+------------+
+                         |
+    +--------------------v---------------------+
+    |                                          |
+    |   线上审核 -&gt; 人工标注 -&gt; 模型训练 -&gt; 上线  |
+    |      ^                            |      |
+    |      +----------------------------+      |
+    |              (持续迭代)                    |
+    +------------------------------------------+
+
+5 个具体措施：
+1. 用户反馈闭环：申诉/举报 -&gt; 分析 -&gt; 优化规则/模型
+2. 对抗样本发现：定期收集绕过样本 -&gt; 更新词库和规则
+3. 模型持续学习：人工审核结果 -&gt; 标注数据 -&gt; 增量训练
+4. A/B 测试机制：新规则/模型上线前先小流量验证
+5. 热点事件响应：突发事件 -&gt; 快速新增词库/规则
+</code></pre>
+<blockquote>
+<p>详见 <a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> -- 审核数据飞轮完整闭环</p>
+</blockquote>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>四层本质</strong>：以递进的技术复杂度和成本，覆盖从"简单明确"到"复杂隐晦"的全谱系</li>
+<li><strong>AC 自动机是第一层核心</strong>：O(n+m+z) 复杂度，一次扫描匹配数十万关键词</li>
+<li><strong>双缓冲热更新</strong>：增量构建新 AC 树 -&gt; 原子切换引用，不中断服务</li>
+<li><strong>规则引擎处理上下文</strong>：同一个词在不同语境含义不同，需要滑动窗口 + 前后文联合判断</li>
+<li><strong>AI 层采用混合方案</strong>：RoBERTa 快筛（&lt;10ms）+ LLM 深度审核（2-10s）</li>
+<li><strong>短路策略是性能关键</strong>：明确违规直接 REJECT 不进后续层，明确安全直接 PASS</li>
+<li><strong>降级策略宁严勿松</strong>：AI 不可用时回退到关键词+规则，确保不漏审</li>
+<li><strong>人工审核三级分级</strong>：初级海量处理 -&gt; 高级疑难 -&gt; 专家仲裁</li>
+<li><strong>性能目标</strong>：短文本 P99 &lt; 100ms，长文本 P99 &lt; 10s，日均支撑 10 亿次调用</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> -- 第三层 AI 模型的三模型级联架构</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> -- 置信度路由与阈值策略</li>
+<li><a href="#/wiki-audit-anti-evasion">audit-anti-evasion</a> -- 第一二层的对抗规避检测</li>
+<li><a href="#/wiki-audit-llm-integration">audit-llm-integration</a> -- 第三层的 LLM 应用</li>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> -- 第四层的人工审核</li>
+<li><a href="#/wiki-audit-agent-framework">audit-agent-framework</a> -- Java 实现的三阶段审核框架</li>
+<li><a href="#/wiki-sensitive-audit-agent-mvp">sensitive-audit-agent-mvp</a> -- ReAct Agent 审核 MVP</li>
+<li><a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a> -- 持续优化闭环</li>
+</ul>

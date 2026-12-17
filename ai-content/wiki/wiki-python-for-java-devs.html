@@ -1,0 +1,541 @@
+{
+  "id": "wiki-python-for-java-devs",
+  "kind": "wiki",
+  "title": "Java 开发者转 Python 速查表",
+  "group": "02 编程与数学",
+  "slug": "python-for-java-devs",
+  "desc": "语法对照/OOP 映射/异步/装饰器/常见陷阱",
+  "tags": "Java Python 语法对比 转型 速查 编程范式",
+  "links": [
+    "wiki-fastapi-audit-service",
+    "wiki-finetune-step-by-step",
+    "wiki-java-to-python-ai",
+    "wiki-python-env-setup",
+    "wiki-visualize-ml-book1-programming"
+  ],
+  "order": 275
+}
+---
+<h2>概述</h2>
+<p>Java → Python 的核心语法和范式对照表。不是从零学 Python，而是利用 Java 已有知识快速映射到 Python 等价写法，并标注关键差异陷阱。面向 多年 Java 经验的后端开发者。</p>
+<h2>基础语法对照</h2>
+<h3>变量与类型</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">概念</th>
+<th style="text-align:left">Java</th>
+<th style="text-align:left">Python</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">声明变量</td>
+<td style="text-align:left"><code>String name = "test";</code></td>
+<td style="text-align:left"><code>name: str = "test"</code></td>
+</tr>
+<tr>
+<td style="text-align:left">类型推断</td>
+<td style="text-align:left"><code>var name = "test";</code></td>
+<td style="text-align:left"><code>name = "test"</code></td>
+</tr>
+<tr>
+<td style="text-align:left">常量</td>
+<td style="text-align:left"><code>final int MAX = 100;</code></td>
+<td style="text-align:left"><code>MAX = 100</code>（约定大写，无强制）</td>
+</tr>
+<tr>
+<td style="text-align:left">空值</td>
+<td style="text-align:left"><code>null</code></td>
+<td style="text-align:left"><code>None</code></td>
+</tr>
+<tr>
+<td style="text-align:left">类型检查</td>
+<td style="text-align:left"><code>obj instanceof String</code></td>
+<td style="text-align:left"><code>isinstance(obj, str)</code></td>
+</tr>
+<tr>
+<td style="text-align:left">强制转换</td>
+<td style="text-align:left"><code>(String) obj</code></td>
+<td style="text-align:left"><code>str(obj)</code></td>
+</tr>
+</tbody>
+</table>
+<h3>集合</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Java</th>
+<th style="text-align:left">Python</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>ArrayList&lt;String&gt;</code></td>
+<td style="text-align:left"><code>list[str]</code></td>
+<td style="text-align:left">有序可变</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>HashMap&lt;K,V&gt;</code></td>
+<td style="text-align:left"><code>dict[K,V]</code></td>
+<td style="text-align:left">键值对</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>HashSet&lt;T&gt;</code></td>
+<td style="text-align:left"><code>set[T]</code></td>
+<td style="text-align:left">去重无序</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>List.of(1,2,3)</code></td>
+<td style="text-align:left"><code>(1, 2, 3)</code></td>
+<td style="text-align:left">不可变元组</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>list.add(x)</code></td>
+<td style="text-align:left"><code>list.append(x)</code></td>
+<td style="text-align:left">添加元素</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>list.size()</code></td>
+<td style="text-align:left"><code>len(list)</code></td>
+<td style="text-align:left">长度</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>map.get(key)</code></td>
+<td style="text-align:left"><code>dict[key]</code> 或 <code>dict.get(key)</code></td>
+<td style="text-align:left">取值</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>map.containsKey(k)</code></td>
+<td style="text-align:left"><code>k in dict</code></td>
+<td style="text-align:left">判断存在</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>list.stream().map(...)</code></td>
+<td style="text-align:left"><code>[f(x) for x in list]</code></td>
+<td style="text-align:left">列表推导</td>
+</tr>
+</tbody>
+</table>
+<h3>控制流</h3>
+<pre><code class="language-python"># if-elif-else（注意：没有 switch，Python 3.10+ 有 match-case）
+if score &gt;= 90:
+    grade = "A"
+elif score &gt;= 80:
+    grade = "B"
+else:
+    grade = "C"
+
+# for 循环（Python 没有 for(i=0; i&lt;n; i++)）
+for item in items:          # 类似 for-each
+    print(item)
+
+for i in range(10):         # 等价 for(i=0; i&lt;10; i++)
+    print(i)
+
+for i, item in enumerate(items):  # 等价 for(i=0; i&lt;n; i++) 带索引
+    print(f"{i}: {item}")
+
+# while 循环（和 Java 几乎一样）
+while condition:
+    do_something()
+</code></pre>
+<h3>异常处理</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Java</th>
+<th style="text-align:left">Python</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>try { } catch (Exception e) { }</code></td>
+<td style="text-align:left"><code>try: ... except Exception as e: ...</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>finally { }</code></td>
+<td style="text-align:left"><code>finally: ...</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>throw new RuntimeException()</code></td>
+<td style="text-align:left"><code>raise RuntimeError()</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>throws IOException</code></td>
+<td style="text-align:left">无需声明（Python 不检查异常）</td>
+</tr>
+<tr>
+<td style="text-align:left">多 catch</td>
+<td style="text-align:left"><code>except (TypeError, ValueError) as e:</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-python"># Python 异常处理
+try:
+    result = risky_operation()
+except ValueError as e:
+    print(f"值错误: {e}")
+except Exception as e:
+    print(f"未知错误: {e}")
+    raise  # 重新抛出
+finally:
+    cleanup()
+</code></pre>
+<h2>OOP 对照</h2>
+<h3>类定义</h3>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># Java                          # Python
+public class AuditResult {      class AuditResult:
+    private String label;           def __init__(self, label: str, score: float):
+    private double score;               self.label = label
+                                    self.score = score
+    public AuditResult(String l, double s) {
+        this.label = l;             @property
+        this.score = s;             def is_violation(self) -&gt; bool:
+    }                                   return self.score &gt; 0.8
+                                   
+    public boolean isViolation() {  def __repr__(self) -&gt; str:
+        return score &gt; 0.8;            return f"AuditResult({self.label}, {self.score})"
+    }
+}                                # 无需写 getter/setter，直接 obj.label
+</code></pre>
+<h3>继承与接口</h3>
+<pre><code class="language-python"># Java 接口 → Python 抽象基类（ABC）
+from abc import ABC, abstractmethod
+
+class Auditor(ABC):
+    @abstractmethod
+    def audit(self, text: str) -&gt; dict:
+        pass
+
+class BERTAuditor(Auditor):       # extends → 括号内写父类
+    def audit(self, text: str) -&gt; dict:
+        return {"label": "safe", "score": 0.1}
+
+# 多继承（Python 支持，Java 不支持）
+class HybridAuditor(BERTAuditor, LLMAuditor):
+    pass  # MRO（方法解析顺序）自动处理冲突
+</code></pre>
+<h3>关键 OOP 差异</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">特性</th>
+<th style="text-align:left">Java</th>
+<th style="text-align:left">Python</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">访问控制</td>
+<td style="text-align:left">public/private/protected</td>
+<td style="text-align:left">约定：<code>_</code> 表示私有，<code>__</code> 名称改写</td>
+</tr>
+<tr>
+<td style="text-align:left">多继承</td>
+<td style="text-align:left">❌（只能单继承+接口）</td>
+<td style="text-align:left">✅ 原生支持</td>
+</tr>
+<tr>
+<td style="text-align:left">方法重载</td>
+<td style="text-align:left">✅ 按参数类型区分</td>
+<td style="text-align:left">❌ 只有最后一个定义生效</td>
+</tr>
+<tr>
+<td style="text-align:left">Getter/Setter</td>
+<td style="text-align:left">必须手写或 Lombok</td>
+<td style="text-align:left"><code>@property</code> 装饰器</td>
+</tr>
+<tr>
+<td style="text-align:left">构造方法</td>
+<td style="text-align:left">与类同名</td>
+<td style="text-align:left"><code>__init__</code></td>
+</tr>
+<tr>
+<td style="text-align:left">this</td>
+<td style="text-align:left"><code>this.field</code></td>
+<td style="text-align:left"><code>self.field</code>（必须显式写）</td>
+</tr>
+</tbody>
+</table>
+<h2>Python 独有范式（Java 没有）</h2>
+<h3>1. 列表推导式</h3>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># Java Stream
+List&lt;String&gt; violations = items.stream()
+    .filter(i -&gt; i.getScore() &gt; 0.8)
+    .map(i -&gt; i.getLabel())
+    .collect(Collectors.toList());
+
+# Python 列表推导（更简洁、更快）
+violations = [i.label for i in items if i.score &gt; 0.8]
+
+# 字典推导
+label_map = {item.label: item.score for item in items}
+
+# 嵌套推导（慎用，超过两层就写 for 循环）
+flattened = [x for row in matrix for x in row]
+</code></pre>
+<h3>2. 生成器（Generator）</h3>
+<pre><code class="language-python"># 惰性求值，类似 Java Stream 的 lazy 特性，但更轻量
+def batch_generator(data, batch_size=32):
+    """逐批产出数据，不一次性加载到内存"""
+    for i in range(0, len(data), batch_size):
+        yield data[i:i + batch_size]
+
+# 使用
+for batch in batch_generator(audit_data):
+    results = model.predict(batch)
+</code></pre>
+<blockquote>
+<p><strong>Java 开发者注意</strong>：<code>yield</code> 不是 <code>return</code>，函数遇到 <code>yield</code> 暂停而非结束，下次调用继续执行。类似 Java 的 <code>Stream.generate()</code> 但更直观。</p>
+</blockquote>
+<h3>3. 装饰器（Decorator）</h3>
+<pre><code class="language-python"># 装饰器 ≈ Java 的注解 + AOP 切面
+import time
+from functools import wraps
+
+def timing(func):
+    """计时装饰器，类似 Java @Timed 注解"""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.time()
+        result = func(*args, **kwargs)
+        elapsed = time.time() - start
+        print(f"{func.__name__} 耗时 {elapsed:.2f}s")
+        return result
+    return wrapper
+
+@timing  # 等价于 audit = timing(audit)
+def audit(text: str) -&gt; dict:
+    return model.predict(text)
+</code></pre>
+<h3>4. 上下文管理器（Context Manager）</h3>
+<pre><code class="language-python"># with 语句 ≈ Java try-with-resources
+with open("data.json") as f:    # 自动关闭文件
+    data = json.load(f)
+
+# 自定义（类似实现 AutoCloseable）
+from contextlib import contextmanager
+
+@contextmanager
+def model_session(model_name):
+    model = load_model(model_name)
+    try:
+        yield model
+    finally:
+        model.unload()  # 确保释放
+
+with model_session("qwen3guard-4b") as model:
+    result = model.audit(text)
+</code></pre>
+<h3>5. 类型提示（Type Hints）</h3>
+<pre><code class="language-python"># Python 3.5+ 支持类型标注，但不强制（运行时不检查）
+from typing import Optional, List, Dict
+
+def audit_text(
+    text: str,
+    model_name: str = "roberta",
+    threshold: float = 0.8,
+) -&gt; Dict[str, Optional[str]]:
+    """审核文本，返回标签和置信度"""
+    result = model.predict(text)
+    return {
+        "label": result.label,
+        "score": result.score,
+    }
+
+# mypy 静态类型检查（类似 Java 编译期类型检查）
+# pip install mypy
+# mypy src/audit.py
+</code></pre>
+<h2>异步编程对照</h2>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text"># Java CompletableFuture          # Python async/await
+CompletableFuture&lt;String&gt; f =     async def audit_async(text):
+    supplyAsync(() -&gt; audit(t));       result = await model.predict_async(text)
+                                     return result
+
+f.thenAccept(r -&gt; print(r));      result = await audit_async(text)
+                                   print(result)
+
+# 线程池                           # 异步并发
+ExecutorService pool =            import asyncio
+    Executors.newFixedPool(4);    
+                                  async def main():
+                                      tasks = [audit_async(t) for t in texts]
+                                      results = await asyncio.gather(*tasks)
+                                      # 类似 CompletableFuture.allOf()
+
+asyncio.run(main())
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Java</th>
+<th style="text-align:left">Python</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>Thread</code> / <code>Runnable</code></td>
+<td style="text-align:left"><code>threading.Thread</code></td>
+<td style="text-align:left">操作系统线程</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>CompletableFuture</code></td>
+<td style="text-align:left"><code>asyncio</code> + <code>await</code></td>
+<td style="text-align:left">协程（单线程并发）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>synchronized</code></td>
+<td style="text-align:left"><code>asyncio.Lock</code></td>
+<td style="text-align:left">协程锁</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>ExecutorService</code></td>
+<td style="text-align:left"><code>asyncio.Semaphore</code></td>
+<td style="text-align:left">并发控制</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>BlockingQueue</code></td>
+<td style="text-align:left"><code>asyncio.Queue</code></td>
+<td style="text-align:left">异步队列</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>关键差异</strong>：Python 的 <code>async/await</code> 基于<strong>协程</strong>（用户态切换），不是操作系统线程。适合 I/O 密集型（调 API、等模型推理），不适合 CPU 密集型（NumPy 计算）。CPU 密集用 <code>multiprocessing</code>。</p>
+</blockquote>
+<h2>包管理对照</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Java</th>
+<th style="text-align:left">Python</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Maven / Gradle</td>
+<td style="text-align:left">pip + pip-tools</td>
+<td style="text-align:left">依赖管理</td>
+</tr>
+<tr>
+<td style="text-align:left">pom.xml / build.gradle</td>
+<td style="text-align:left">requirements.txt / pyproject.toml</td>
+<td style="text-align:left">声明文件</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>mvn clean install</code></td>
+<td style="text-align:left"><code>pip install -r requirements.txt</code></td>
+<td style="text-align:left">安装依赖</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>mvn dependency:tree</code></td>
+<td style="text-align:left"><code>pip list</code> / <code>pipdeptree</code></td>
+<td style="text-align:left">查看依赖树</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>.m2/repository</code></td>
+<td style="text-align:left"><code>site-packages/</code></td>
+<td style="text-align:left">包存储位置</td>
+</tr>
+<tr>
+<td style="text-align:left">groupId:artifactId</td>
+<td style="text-align:left">包名直接用</td>
+<td style="text-align:left">命名</td>
+</tr>
+<tr>
+<td style="text-align:left">jar 包</td>
+<td style="text-align:left">wheel / sdist</td>
+<td style="text-align:left">分发格式</td>
+</tr>
+<tr>
+<td style="text-align:left">Spring Boot Starter</td>
+<td style="text-align:left">conda/pip 包</td>
+<td style="text-align:left">功能聚合</td>
+</tr>
+</tbody>
+</table>
+<h2>⚠️ Java 开发者常见陷阱</h2>
+<h3>1. 可变默认参数</h3>
+<pre><code class="language-python"># ❌ 错误！默认参数只创建一次，后续调用共享同一个 list
+def append_to(item, target=[]):
+    target.append(item)
+    return target
+
+# ✅ 正确
+def append_to(item, target=None):
+    if target is None:
+        target = []
+    target.append(item)
+    return target
+</code></pre>
+<h3>2. 浅拷贝 vs 深拷贝</h3>
+<pre><code class="language-python">import copy
+original = {"items": [1, 2, 3]}
+
+shallow = original.copy()          # 浅拷贝：items 仍指向同一列表
+deep = copy.deepcopy(original)     # 深拷贝：完全独立
+
+shallow["items"].append(4)
+print(original["items"])  # [1, 2, 3, 4] ← 被影响了！
+
+deep["items"].append(5)
+print(original["items"])  # [1, 2, 3]   ← 不受影响
+</code></pre>
+<h3>3. 整数缓存</h3>
+<pre><code class="language-python">a = 256
+b = 256
+a is b    # True（小整数缓存，-5 到 256）
+
+c = 257
+d = 257
+c is d    # False！超出缓存范围
+c == d    # True（值相等）
+</code></pre>
+<blockquote>
+<p><strong>规则</strong>：判断相等用 <code>==</code>，判断同一对象用 <code>is</code>。Java 的 <code>==</code> 对基本类型比值，对对象比引用，Python 的 <code>==</code> 永远比值，<code>is</code> 比引用。</p>
+</blockquote>
+<h3>4. 列表 * 重复</h3>
+<pre><code class="language-python">matrix = [[0] * 3] * 3    # ❌ 三行共享同一行！
+matrix[0][0] = 1
+print(matrix)  # [[1, 0, 0], [1, 0, 0], [1, 0, 0]]
+
+matrix = [[0] * 3 for _ in range(3)]  # ✅ 每行独立
+matrix[0][0] = 1
+print(matrix)  # [[1, 0, 0], [0, 0, 0], [0, 0, 0]]
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Python 没有编译期类型检查</strong>：用 <code>mypy</code> + Type Hints 弥补，但习惯上比 Java 更依赖测试</li>
+<li><strong><code>self</code> 必须显式写</strong>：Java 的 <code>this</code> 可省略，Python 的 <code>self</code> 必须写</li>
+<li><strong>缩进即语法</strong>：没有花括号，缩进错误 = 语法错误</li>
+<li><strong>多继承合法</strong>：但要理解 MRO（方法解析顺序）</li>
+<li><strong>async ≠ 多线程</strong>：协程适合 I/O 密集，CPU 密集用 <code>multiprocessing</code></li>
+<li><strong>可变默认参数是坑</strong>：永远用 <code>None</code> 作为默认值</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-java-to-python-ai">java-to-python-ai</a> — 转型学习路径（本页是语法速查，那里是学习规划）</li>
+<li><a href="#/wiki-python-env-setup">python-env-setup</a> — Python 环境搭建（本页代码需要先装好环境）</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> — FastAPI 开发中大量使用本页的 async/类型提示</li>
+<li><a href="#/wiki-finetune-step-by-step">finetune-step-by-step</a> — 微调代码中大量使用列表推导和生成器</li>
+</ul>
+<h2>来源</h2>
+<ul>
+
+<li><p>综合  中的语法映射建议</p>
+</li>
+</ul>

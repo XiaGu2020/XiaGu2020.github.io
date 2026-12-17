@@ -1,0 +1,254 @@
+{
+  "id": "wiki-lora-and-peft",
+  "kind": "wiki",
+  "title": "LoRA/QLoRA 与参数高效微调",
+  "group": "05 文本审核模型",
+  "slug": "lora-and-peft",
+  "desc": "低秩分解原理、rank/alpha/target_modules、合并部署",
+  "tags": "LoRA 微调 低秩分解 适配器",
+  "links": [
+    "wiki-dpo-grpo-alignment",
+    "wiki-finetune-glossary",
+    "wiki-precision-and-quantization",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-transformer-architecture",
+    "wiki-qwen3guard-lora-demo-practice"
+  ],
+  "order": 330
+}
+---
+<h2>概述</h2>
+<p>LoRA（Low-Rank Adaptation）是 2021 年微软提出的参数高效微调方法，<strong>只需更新模型 0.1-1% 的参数就能达到全量微调 90%+ 的效果</strong>。QLoRA 在此基础上增加 4bit 量化，进一步降低显存需求。在审核场景中，LoRA 让 4B/8B 级别的大模型在 Mac M4 16GB 上就能微调。</p>
+<p><strong>一句话理解 LoRA</strong>：不改原来的参数，旁边加一组"小抄"（低秩矩阵），推理时把小抄合并进去。</p>
+<h2>核心原理</h2>
+<h3>全量微调 vs LoRA</h3>
+<pre><code>全量微调（Full Fine-tune）：
+  W_new = W_old + ΔW       ← ΔW 是全量更新矩阵，和 W 一样大
+  RoBERTa 110M：可以全量微调
+  Qwen3-4B 40亿参数：需要 32GB+，不可行
+
+LoRA：
+  W_new = W_old + A × B    ← A(d×r) × B(r×k)，r &lt;&lt; d,k
+  W_old 冻结不动
+  只训练 A 和 B（参数量从 d×k 降到 d×r + r×k）
+
+类比：W_old = 一整面墙的装修
+      LoRA = 只在墙上贴几条装饰带
+      效果差不多，但成本低 100 倍
+</code></pre>
+<h3>低秩分解的数学直觉</h3>
+<pre><code>原始权重矩阵 W: [2560 × 2560] = 6,553,600 个参数
+
+LoRA 分解（rank=16）:
+  A: [2560 × 16] = 40,960 个参数
+  B: [16 × 2560] = 40,960 个参数
+  合计：81,920 个参数 = 原来的 1.25%
+
+推理时合并：W_new = W_old + α/r × A × B
+训练时只更新 A 和 B，W_old 完全不动
+</code></pre>
+<h3>LoRA 核心参数</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">参数</th>
+<th style="text-align:left">含义</th>
+<th style="text-align:left">推荐值</th>
+<th style="text-align:left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>rank (r)</strong></td>
+<td style="text-align:left">低秩矩阵的"宽度"</td>
+<td style="text-align:left">16（数据少）/ 32（数据充足）</td>
+<td style="text-align:left">越大学习能力越强，但参数越多</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>alpha (α)</strong></td>
+<td style="text-align:left">缩放因子</td>
+<td style="text-align:left">2 × rank</td>
+<td style="text-align:left">经验法则，控制 LoRA 对原始权重的影响大小</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>target_modules</strong></td>
+<td style="text-align:left">挂载到哪些层</td>
+<td style="text-align:left">q/k/v/o（必选）+ gate/up/down（可选）</td>
+<td style="text-align:left">4 个注意力层必选；数据充足加 3 个 MLP 层</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>dropout</strong></td>
+<td style="text-align:left">LoRA 层的 Dropout</td>
+<td style="text-align:left">0.05-0.1</td>
+<td style="text-align:left">防过拟合</td>
+</tr>
+</tbody>
+</table>
+<h3>target_modules 详解</h3>
+<pre><code>Transformer 每一层的可挂载点：
+
+Attention 层（核心，必须挂载）：
+  ├── q_proj  ← Query 投影     ★ 必选
+  ├── k_proj  ← Key 投影       ★ 必选
+  ├── v_proj  ← Value 投影     ★ 必选
+  └── o_proj  ← Output 投影    ★ 必选
+
+MLP 层（可选，数据充足时加上）：
+  ├── gate_proj  ← SwiGLU 门控  ☆ 推荐
+  ├── up_proj    ← 上投影       ☆ 推荐
+  └── down_proj  ← 下投影       ☆ 推荐
+
+审核场景推荐：
+  v1（数据少，&lt;5000条）：q/k/v/o → 4 层，~0.3% 参数
+  v2（数据充足，&gt;5万条）：q/k/v/o + gate/up/down → 7 层，~0.8% 参数
+</code></pre>
+<h2>QLoRA：量化 + LoRA</h2>
+<pre><code>LoRA:  基座模型 FP16/BF16（8GB for 4B）+ LoRA 层（几百 MB）
+QLoRA: 基座模型 4bit 量化（2.5GB for 4B）+ LoRA 层 BF16（几百 MB）
+
+显存对比（Qwen3-4B）：
+  Full Fine-tune: ~32GB  → ❌ 不可能
+  LoRA (FP16):    ~8GB   → ⚠️ M4 16GB 勉强
+  LoRA (Q8):      ~6GB   → ✅ 够用
+  QLoRA (4bit):   ~4GB   → ✅ 宽裕
+</code></pre>
+<p><strong>QLoRA 的关键技术</strong>：</p>
+<ol>
+<li><strong>NF4 量化</strong>：4bit 正态浮点量化（比普通 INT4 精度更高）</li>
+<li><strong>Double Quantization</strong>：量化参数本身也做量化（节省 0.5GB/4B）</li>
+<li><strong>Paged Optimizers</strong>：显存不够时用 CPU 内存作为"虚拟显存"</li>
+</ol>
+<h2>LoRA 在审核系统中的具体应用</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">微调方式</th>
+<th style="text-align:left">rank</th>
+<th style="text-align:left">target_modules</th>
+<th style="text-align:left">显存需求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>RoBERTa-110M</strong></td>
+<td style="text-align:left"><strong>Full Fine-tune</strong></td>
+<td style="text-align:left">不需要 LoRA</td>
+<td style="text-align:left">全部参数</td>
+<td style="text-align:left">~2GB</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen3Guard-4B</strong></td>
+<td style="text-align:left"><strong>LoRA (Q8)</strong></td>
+<td style="text-align:left">32</td>
+<td style="text-align:left">q/k/v/o + gate/up/down</td>
+<td style="text-align:left">~6GB</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Qwen3.5-9B</strong></td>
+<td style="text-align:left"><strong>QLoRA (4bit)</strong></td>
+<td style="text-align:left">16</td>
+<td style="text-align:left">q/k/v/o</td>
+<td style="text-align:left">~6GB</td>
+</tr>
+</tbody>
+</table>
+<p><strong>选择标准</strong>：</p>
+<ul>
+<li>&lt; 500M 参数（RoBERTa）→ 全量微调，不需要 LoRA</li>
+<li>1B-10B 参数（Qwen3-4B/8B）→ LoRA 或 QLoRA</li>
+<li><blockquote>
+<p>10B 参数 → 必须 QLoRA</p>
+</blockquote>
+</li>
+</ul>
+<h2>LoRA 的合并与部署</h2>
+<pre><code class="language-bash"># 训练产出：adapter 文件（几十 MB）
+ls adapters/
+  adapter_config.json    # LoRA 配置
+  adapter_model.safetensors  # LoRA 权重
+
+# 合并到基座模型
+mlx_lm.fuse --model Qwen3-4B-8bit \
+  --adapter-path ./adapters \
+  --save-path ./merged_model \
+  --de-quantize  # 关键：先反量化再合并，精度更高
+
+# 量化部署
+python convert_hf_to_gguf.py ./merged_model --outtype q4_k_m
+
+# 导入 Ollama
+ollama create qwen3guard-audit -f Modelfile
+</code></pre>
+<h2>其他 PEFT 方法对比</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">方法</th>
+<th style="text-align:left">原理</th>
+<th style="text-align:left">参数量</th>
+<th style="text-align:left">效果</th>
+<th style="text-align:left">推荐度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>LoRA</strong></td>
+<td style="text-align:left">低秩矩阵旁路</td>
+<td style="text-align:left">0.1-1%</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">✅ 首选</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>QLoRA</strong></td>
+<td style="text-align:left">4bit量化 + LoRA</td>
+<td style="text-align:left">0.1-1%</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">✅ 显存不足时</td>
+</tr>
+<tr>
+<td style="text-align:left">Prefix Tuning</td>
+<td style="text-align:left">可学习前缀</td>
+<td style="text-align:left">&lt;0.1%</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">效果不如 LoRA</td>
+</tr>
+<tr>
+<td style="text-align:left">Adapter</td>
+<td style="text-align:left">层间插入小模块</td>
+<td style="text-align:left">1-3%</td>
+<td style="text-align:left">⭐⭐⭐⭐</td>
+<td style="text-align:left">LoRA 出现前的主流</td>
+</tr>
+<tr>
+<td style="text-align:left">P-Tuning v2</td>
+<td style="text-align:left">深层 Prompt</td>
+<td style="text-align:left">&lt;0.1%</td>
+<td style="text-align:left">⭐⭐⭐</td>
+<td style="text-align:left">仅适合分类任务</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Full Fine-tune</strong></td>
+<td style="text-align:left">更新全部参数</td>
+<td style="text-align:left">100%</td>
+<td style="text-align:left">⭐⭐⭐⭐⭐</td>
+<td style="text-align:left">仅限小模型</td>
+</tr>
+</tbody>
+</table>
+<h2>关键要点</h2>
+<ol>
+<li><strong>LoRA 的核心是"只训练旁路，不动原参数"</strong>——这让 4B 模型在 6GB 显存上就能微调</li>
+<li><strong>rank 不是越大越好</strong>——r=16 够用，r=32 数据充足时用，r=64 通常过拟合</li>
+<li><strong>target_modules 至少包含 q/k/v/o</strong>——注意力层是学习新知识的关键</li>
+<li><strong>合并时先反量化</strong>——de-quantize 再 fuse，F1 可能高 0.5-1%</li>
+<li><strong>RoBERTa 不需要 LoRA</strong>——110M 参数全量微调才 2GB，没必要用 LoRA</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-finetune-glossary">finetune-glossary</a> — 微调参数完整词典</li>
+<li><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> — LoRA 实操完整步骤</li>
+<li><a href="#/wiki-transformer-architecture">transformer-architecture</a> — LoRA 挂载的底层架构</li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> — QLoRA 的量化基础</li>
+<li><a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a> — LoRA + DPO 的组合使用</li>
+</ul>

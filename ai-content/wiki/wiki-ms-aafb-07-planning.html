@@ -1,0 +1,250 @@
+{
+  "id": "wiki-ms-aafb-07-planning",
+  "kind": "wiki",
+  "title": "L07 Planning Pattern：结构化输出 + 迭代规划",
+  "group": "07 智能体与工具",
+  "slug": "ms-aafb-07-planning",
+  "desc": "Pydantic Schema 出 Plan、Magentic-One 编排",
+  "tags": "Planning Agent Pydantic 结构化输出",
+  "links": [
+    "wiki-ms-aafb-overview",
+    "wiki-agent-engineering-practice",
+    "wiki-function-calling-tool-use",
+    "wiki-ms-aafb-08-multi-agent-patterns",
+    "wiki-ms-aafb-03-design-principles",
+    "wiki-ms-aafb-09-metacognition"
+  ],
+  "order": 360
+}
+---
+<h2>概述</h2>
+<p><strong>Planning Pattern</strong> = 把大任务拆成小任务，按顺序/依赖执行。本课的工程亮点是用 <strong>Pydantic 模型 + LLM 结构化输出</strong>直接产出可路由到具体 Agent 的 Plan。还介绍了微软的 <strong>Magentic-One</strong>——支持 re-plan + 任务追踪的高级编排器。</p>
+<blockquote>
+<p><strong>核心</strong>：好规划 = 清晰的 Goal + 可执行的 Subtasks + 可解析的 Plan 格式。</p>
+</blockquote>
+<hr/>
+<h2>1. Planning 的 4 个要素</h2>
+<ol>
+<li><strong>Current Task</strong>：清晰定义任务</li>
+<li><strong>Steps</strong>：拆成可管理子步</li>
+<li><strong>Resources</strong>：识别所需资源</li>
+<li><strong>Experience</strong>：参考过往经验</li>
+</ol>
+<hr/>
+<h2>2. 任务拆解（Task Decomposition）</h2>
+<p>例：goal = "生成 3 天旅行行程"
+拆为：</p>
+<ul>
+<li>Flight Booking</li>
+<li>Hotel Booking</li>
+<li>Car Rental</li>
+<li>Personalization</li>
+</ul>
+<p>每个子任务由专门 Agent 处理，downstream Agent 整合。</p>
+<p>模块化好处：</p>
+<ul>
+<li>后期可加"Food Recommendations" / "Local Activity"</li>
+<li>每个子任务独立测试 / 优化</li>
+<li>易于 Multi-Agent 编排（参考 <a href="#/wiki-ms-aafb-08-multi-agent-patterns">ms-aafb-08-multi-agent-patterns</a>）</li>
+</ul>
+<hr/>
+<h2>3. 结构化输出（最重要工程技巧）</h2>
+<p>用 <strong>Pydantic + JSON Schema</strong> 强制 LLM 输出可解析的 Plan：</p>
+<pre><code class="language-python">from pydantic import BaseModel
+from enum import Enum
+from typing import List
+
+class AgentEnum(str, Enum):
+    FlightBooking = "flight_booking"
+    HotelBooking = "hotel_booking"
+    CarRental = "car_rental"
+    ActivitiesBooking = "activities_booking"
+    DestinationInfo = "destination_info"
+    DefaultAgent = "default_agent"
+    GroupChatManager = "group_chat_manager"
+
+class TravelSubTask(BaseModel):
+    task_details: str
+    assigned_agent: AgentEnum
+
+class TravelPlan(BaseModel):
+    main_task: str
+    subtasks: List[TravelSubTask]
+    is_greeting: bool
+</code></pre>
+<p>LLM 输出：</p>
+<pre><code class="language-json">{
+    "is_greeting": false,
+    "main_task": "Plan a family trip from Singapore to Melbourne.",
+    "subtasks": [
+        {"assigned_agent": "flight_booking",  "task_details": "Book round-trip flights..."},
+        {"assigned_agent": "hotel_booking",   "task_details": "Find family-friendly hotels..."},
+        {"assigned_agent": "car_rental",      "task_details": "Arrange a car rental..."},
+        {"assigned_agent": "activities_booking","task_details": "List family-friendly activities..."},
+        {"assigned_agent": "destination_info","task_details": "Provide info about Melbourne..."}
+    ]
+}
+</code></pre>
+<p>后续业务代码按 <code>assigned_agent</code> 直接路由调用。</p>
+<hr/>
+<h2>4. Plan-Execute Multi-Agent 编排</h2>
+<pre><code>用户请求
+   ↓
+Semantic Router Agent
+   ↓
+Planner（用 Pydantic schema 出 Plan）
+   ↓
+Agent Registry 查可用 Agents + Tools
+   ↓
+单任务 → 直接派给对应 Agent
+多任务 → Group Chat Manager 协调
+   ↓
+Summarize 结果回传用户
+</code></pre>
+<hr/>
+<h2>5. 迭代规划（Iterative Planning）</h2>
+<p>某些任务需要边走边调：</p>
+<ul>
+<li>订机票时发现意外数据格式 → 改策略再订酒店</li>
+<li>用户中途说"想换早一班机" → 局部 re-plan</li>
+</ul>
+<pre><code class="language-python">response = client.create_response(
+    input=user_message,
+    instructions=system_prompt,
+    context=f"Previous travel plan - {TravelPlan}",  # 把前一版 plan 传入
+)
+# .. re-plan and 重新派发
+</code></pre>
+<hr/>
+<h2>6. Magentic-One（微软高级编排）</h2>
+<blockquote>
+<p>微软研究院发布的"通用多 Agent 系统"，在多个 Agent benchmark 上达 SOTA。</p>
+</blockquote>
+<p>特点：</p>
+<ul>
+<li><strong>任务特定 Plan</strong>：Orchestrator 创建任务专属计划</li>
+<li><strong>Tracking</strong>：监控每个子任务进度</li>
+<li><strong>Re-plan</strong>：失败/卡住时自动重规划</li>
+<li><strong>委派</strong>：把任务派给专门 Agent</li>
+</ul>
+<p>适用：复杂、不确定、需要持续调整的任务。</p>
+<hr/>
+<h2>7. 与本知识库连接</h2>
+<table>
+<thead>
+<tr>
+<th>本课概念</th>
+<th>本库 wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plan-Execute 模式</td>
+<td><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> 5 大模式之一</td>
+</tr>
+<tr>
+<td>Pydantic 结构化输出</td>
+<td><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> JSON Mode</td>
+</tr>
+<tr>
+<td>Multi-Agent 编排</td>
+<td><a href="#/wiki-ms-aafb-08-multi-agent-patterns">ms-aafb-08-multi-agent-patterns</a></td>
+</tr>
+<tr>
+<td>Iterative Replan</td>
+<td><a href="#/wiki-ms-aafb-09-metacognition">ms-aafb-09-metacognition</a></td>
+</tr>
+<tr>
+<td>Magentic-One</td>
+<td>新概念，可后续扩展</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>8. 审核业务的 Planning 模式</h2>
+<h3>8.1 全本审读任务规划</h3>
+<pre><code>用户请求："审核 100 万字小说《XXX》"
+   ↓
+Planner 输出：
+{
+  "main_task": "审核小说《XXX》",
+  "subtasks": [
+    {"assigned_agent": "chapter_split",       "task_details": "按章节拆分文本"},
+    {"assigned_agent": "keyword_check_batch", "task_details": "全本词库扫描"},
+    {"assigned_agent": "roberta_classify",    "task_details": "短文本分类批处理"},
+    {"assigned_agent": "qwen3guard_judge",    "task_details": "疑难章节深度判定"},
+    {"assigned_agent": "regulation_match",    "task_details": "命中条款匹配"},
+    {"assigned_agent": "report_summarize",    "task_details": "出审核报告"}
+  ]
+}
+</code></pre>
+<h3>8.2 章节级 Planning</h3>
+<p>单章节也可用：</p>
+<ul>
+<li>"判定" subtask</li>
+<li>"查相似判例" subtask</li>
+<li>"查法规依据" subtask</li>
+<li>"若需修改 → 给修改建议" subtask</li>
+</ul>
+<h3>8.3 Re-plan 场景</h3>
+<ul>
+<li>Qwen3Guard 反馈"信心不足" → 加查作者画像 → 再判</li>
+<li>命中违禁词但语境特殊 → 调 VLM 看图证</li>
+</ul>
+<hr/>
+<h2>9. 易混淆：Planning 模式 vs Agentic RAG</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Planning</th>
+<th>Agentic RAG</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>重心</td>
+<td>拆任务 + 派 Agent</td>
+<td>自主迭代查询</td>
+</tr>
+<tr>
+<td>触发</td>
+<td>任务复杂度</td>
+<td>需要外部知识</td>
+</tr>
+<tr>
+<td>输出</td>
+<td>结构化 Plan</td>
+<td>综合答案</td>
+</tr>
+<tr>
+<td>关联</td>
+<td>高层编排</td>
+<td>数据获取层</td>
+</tr>
+</tbody>
+</table>
+<p>二者<strong>互补</strong>：Planner 拆任务 → 各子任务内可用 Agentic RAG 查证据。</p>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>Pydantic 结构化输出</strong> 是 Planning 工程化的关键</li>
+<li><strong>Plan-Execute 模式</strong> = Planner 出 plan，Executor 顺序执行</li>
+<li><strong>Iterative Planning</strong> = 失败/反馈触发局部 re-plan</li>
+<li><strong>Magentic-One</strong> = 微软的 SOTA 多 Agent 编排器</li>
+<li><strong>审核业务</strong>：全本审读 + 章节内多源验证都可套用</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-ms-aafb-overview">ms-aafb-overview</a> — 课程总览</li>
+<li><a href="#/wiki-agent-engineering-practice">agent-engineering-practice</a> — Plan-Execute 5 大模式之一</li>
+<li><a href="#/wiki-function-calling-tool-use">function-calling-tool-use</a> — JSON Schema 输出</li>
+<li><a href="#/wiki-ms-aafb-08-multi-agent-patterns">ms-aafb-08-multi-agent-patterns</a> — 多 Agent 协作</li>
+<li><a href="#/wiki-ms-aafb-09-metacognition">ms-aafb-09-metacognition</a> — 自反思 + Re-plan</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>（270 行）</li>
+<li>关联：Magentic-One 论文 / 微软研究院博客</li>
+</ul>

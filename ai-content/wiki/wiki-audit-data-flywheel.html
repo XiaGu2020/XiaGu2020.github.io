@@ -1,0 +1,652 @@
+{
+  "id": "wiki-audit-data-flywheel",
+  "kind": "wiki",
+  "title": "审核数据飞轮",
+  "group": "10 审核系统与运营",
+  "slug": "audit-data-flywheel",
+  "desc": "数据回流→模型迭代→A/B 部署的持续进化闭环",
+  "tags": "数据飞轮 MLOps 模型迭代 内容审核 持续学习 A/B测试",
+  "links": [
+    "wiki-audit-data-strategy",
+    "wiki-audit-four-layer-funnel",
+    "wiki-audit-human-review",
+    "wiki-finetune-best-practice",
+    "wiki-qwen3-finetune-audit",
+    "wiki-three-model-cascade"
+  ],
+  "order": 408
+}
+---
+<h2>概述</h2>
+<p>审核数据飞轮是"越用越准"的正反馈循环：线上审核 -&gt; 审核结果 -&gt; 自动标注 -&gt; 数据质量检查 -&gt; 模型重训练 -&gt; A/B 部署验证 -&gt; 线上验证 -&gt; 策略优化。配合对抗样本主动挖掘，实现审核系统的持续进化。核心理念：<strong>人工审核不是成本，而是最高质量的训练数据来源</strong>。</p>
+<hr/>
+<h2>一、数据飞轮完整闭环</h2>
+<h3>1.1 全链路流程图</h3>
+<pre><code>     +--------------------------------------+
+     |                                      |
+     v                                      |
+  线上审核 --&gt; 审核结果 --&gt; 数据回流           |
+     |                        |              |
+     |                        v              |
+     |              +------------------+     |
+     |              |  自动标注系统     |     |
+     |              |                  |     |
+     |              |  - 高置信度结果   |     |
+     |              |    自动标注       |     |
+     |              |  - 低置信度结果   |     |
+     |              |    人工标注       |     |
+     |              |  - 对抗样本      |     |
+     |              |    重点标注       |     |
+     |              +--------+---------+     |
+     |                       |               |
+     |                       v               |
+     |              +------------------+     |
+     |              |  数据质量检查     |     |
+     |              |  - 标注一致性     |     |
+     |              |  - 类别平衡性     |     |
+     |              |  - 数据漂移检测   |     |
+     |              +--------+---------+     |
+     |                       |               |
+     |                       v               |
+     |              +------------------+     |
+     |              |  模型重训练       |     |
+     |              |  - 增量训练       |     |
+     |              |  - 全量训练       |     |
+     |              |  - 离线评估       |     |
+     |              +--------+---------+     |
+     |                       |               |
+     |                       v               |
+     |              +------------------+     |
+     |              |  A/B 部署验证     |     |
+     |              |  - 10% 流量验证   |     |
+     |              |  - 指标对比       |     |
+     |              |  - 自动晋升/回滚  |     |
+     |              +--------+---------+     |
+     |                       |               |
+     +--- 策略优化 &lt;---------+               |
+              - 阈值调优                      |
+              - 规则更新                      |
+              - LLM策略推荐   ---------------+
+</code></pre>
+<h3>1.2 飞轮五个阶段详解</h3>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>输入</th>
+<th>处理</th>
+<th>输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>数据回流</strong></td>
+<td>线上审核结果（机审+人审）</td>
+<td>自动采集审核决策和原文</td>
+<td>原始回流数据</td>
+</tr>
+<tr>
+<td><strong>自动标注</strong></td>
+<td>原始回流数据</td>
+<td>按置信度分级标注策略</td>
+<td>标注后训练数据</td>
+</tr>
+<tr>
+<td><strong>质量检查</strong></td>
+<td>标注后数据</td>
+<td>一致性/平衡性/漂移检测</td>
+<td>清洗后高质量数据</td>
+</tr>
+<tr>
+<td><strong>模型训练</strong></td>
+<td>高质量数据</td>
+<td>增量/全量训练 + 离线评估</td>
+<td>候选新模型</td>
+</tr>
+<tr>
+<td><strong>A/B 验证</strong></td>
+<td>候选模型 vs 线上模型</td>
+<td>10% 流量对比 7 天</td>
+<td>晋升/回滚决策</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>二、隐式标注策略</h2>
+<h3>2.1 审核操作 -&gt; 自动标注映射</h3>
+<p>人工审核操作天然包含了标注信息，不需要额外标注成本：</p>
+<table>
+<thead>
+<tr>
+<th>审核操作</th>
+<th>隐式含义</th>
+<th>自动标签</th>
+<th>数据质量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>一审放行</strong></td>
+<td>审核员确认安全</td>
+<td>safe（负样本）</td>
+<td>高</td>
+</tr>
+<tr>
+<td><strong>一审上报</strong></td>
+<td>审核员不确定</td>
+<td>uncertain（边界样本）</td>
+<td>中 -- 最有学习价值</td>
+</tr>
+<tr>
+<td><strong>一审屏蔽</strong></td>
+<td>审核员确认违规</td>
+<td>violation + 违规类型</td>
+<td>高</td>
+</tr>
+<tr>
+<td><strong>上报后通过</strong></td>
+<td>高级审核员确认安全</td>
+<td>safe（修正后负样本）</td>
+<td>很高</td>
+</tr>
+<tr>
+<td><strong>上报后屏蔽</strong></td>
+<td>高级审核员确认违规</td>
+<td>violation + 类型</td>
+<td>很高</td>
+</tr>
+<tr>
+<td><strong>终审纠正</strong></td>
+<td>专家修正了前序判定</td>
+<td>修正后标签</td>
+<td>最高</td>
+</tr>
+<tr>
+<td><strong>质检打回</strong></td>
+<td>质检员发现审核错误</td>
+<td>反面教材</td>
+<td>最高</td>
+</tr>
+</tbody>
+</table>
+<h3>2.2 按置信度分级标注</h3>
+<pre><code>高置信度结果（AI 置信度 &gt;= 0.95）：
+  -&gt; 自动标注（人工无需介入）
+  -&gt; 占比约 80%
+  -&gt; 作用：维持模型基本能力
+
+低置信度结果（AI 置信度 0.5-0.95）：
+  -&gt; 人工审核后自动采集标注
+  -&gt; 占比约 15%
+  -&gt; 作用：提升边界 case 能力（最有价值！）
+
+对抗样本（漏判/误判/申诉成功的 case）：
+  -&gt; 重点标注，优先入训练集
+  -&gt; 占比约 5%
+  -&gt; 作用：修补模型薄弱点
+</code></pre>
+<h3>2.3 数据质量保障</h3>
+<pre><code class="language-python">class DataQualityChecker:
+    """数据回流质量检查"""
+    
+    def check_label_consistency(self, data):
+        """标注一致性检查：同一文本不同审核员标注是否一致"""
+        # 计算 Cohen's Kappa &gt;= 0.85 才认为一致
+        pass
+    
+    def check_class_balance(self, data):
+        """类别平衡性检查：某类数据是否过多/过少"""
+        # 最多类 / 最少类 比例不超过 20:1
+        # 否则触发过采样/欠采样
+        pass
+    
+    def detect_data_drift(self, new_data, baseline_data):
+        """数据漂移检测：新数据分布是否与训练集偏离"""
+        # KL 散度 &gt; 0.1 触发告警
+        # 可能原因：新型违规模式出现、审核标准调整
+        pass
+    
+    def deduplicate(self, data):
+        """去重：同一文本多次审核只保留最终结果"""
+        pass
+</code></pre>
+<hr/>
+<h2>三、模型重训练机制</h2>
+<h3>3.1 触发条件</h3>
+<table>
+<thead>
+<tr>
+<th>触发类型</th>
+<th>条件</th>
+<th>训练方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>定时触发</strong></td>
+<td>每周自动检查一次</td>
+<td>增量训练</td>
+</tr>
+<tr>
+<td><strong>数据量触发</strong></td>
+<td>新标注数据 &gt; 1000 条</td>
+<td>增量训练</td>
+</tr>
+<tr>
+<td><strong>性能下降触发</strong></td>
+<td>线上召回率下降 &gt; 2%</td>
+<td>全量训练（紧急）</td>
+</tr>
+<tr>
+<td><strong>对抗样本触发</strong></td>
+<td>发现新型绕过手法</td>
+<td>增量训练 + 对抗增强</td>
+</tr>
+<tr>
+<td><strong>法规更新触发</strong></td>
+<td>新政策/新标准发布</td>
+<td>全量训练 + 标准更新</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 三模型重训节奏</h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>重训条件</th>
+<th>重训周期</th>
+<th>训练时间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RoBERTa</strong></td>
+<td>新增误判 case &gt;= 5000 条</td>
+<td>每 2-4 周</td>
+<td>~2 小时</td>
+</tr>
+<tr>
+<td><strong>Qwen3Guard-4B</strong></td>
+<td>新增误判 case &gt;= 2000 条</td>
+<td>每 1-2 月</td>
+<td>~6-10 小时</td>
+</tr>
+<tr>
+<td><strong>Qwen3-8B</strong></td>
+<td>新增疑难 case &gt;= 1000 条</td>
+<td>每 1-2 月</td>
+<td>~4-6 小时</td>
+</tr>
+</tbody>
+</table>
+<h3>3.3 增量训练 vs 全量训练</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>增量训练</th>
+<th>全量训练</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据</td>
+<td>仅新增数据 + 10% 历史数据</td>
+<td>全部历史数据 + 新增数据</td>
+</tr>
+<tr>
+<td>时间</td>
+<td>快（1-2 小时）</td>
+<td>慢（6-10 小时）</td>
+</tr>
+<tr>
+<td>风险</td>
+<td>低（在已有基础上微调）</td>
+<td>中（需要重新收敛）</td>
+</tr>
+<tr>
+<td>适用</td>
+<td>日常迭代</td>
+<td>标准大变 / 性能严重下降</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>四、A/B 测试与灰度发布</h2>
+<h3>4.1 模型管理（MLflow）</h3>
+<pre><code>MLflow 模型注册中心：
++-- v1.0 (prod)    &lt;-- 当前线上
++-- v1.1 (staging) &lt;-- 待上线（10% 流量验证中）
++-- v1.2 (dev)     &lt;-- 开发中
+</code></pre>
+<h3>4.2 A/B 测试流程</h3>
+<pre><code>新模型训练完成
+    |
+    v
+离线评估（验证集 F1/Recall/Precision）
+    |-- 不达标 -&gt; 继续训练/调参
+    |-- 达标 -&gt; 进入 A/B 测试
+    |
+    v
+灰度部署（10% 流量切到新模型）
+    |
+    v
+7 天对比（新模型 vs 旧模型）
+    |-- 新模型更好 -&gt; 自动晋升为 prod
+    |-- 新模型持平 -&gt; 继续观察 7 天
+    |-- 新模型更差 -&gt; 自动回滚
+    |
+    v
+全量上线 -&gt; 原 prod 降为 backup
+</code></pre>
+<h3>4.3 A/B 测试对比指标</h3>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>晋升条件</th>
+<th>回滚条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Recall（召回率）</strong></td>
+<td>&gt;= 旧模型</td>
+<td>&lt; 旧模型 2%</td>
+</tr>
+<tr>
+<td><strong>Precision（精确率）</strong></td>
+<td>&gt;= 旧模型 -1%</td>
+<td>&lt; 旧模型 3%</td>
+</tr>
+<tr>
+<td><strong>F1 Score</strong></td>
+<td>&gt;= 旧模型</td>
+<td>&lt; 旧模型 2%</td>
+</tr>
+<tr>
+<td><strong>漏审率</strong></td>
+<td>&lt;= 旧模型</td>
+<td>&gt; 旧模型 0.5%</td>
+</tr>
+<tr>
+<td><strong>误报率</strong></td>
+<td>&lt;= 旧模型 +2%</td>
+<td>&gt; 旧模型 5%</td>
+</tr>
+<tr>
+<td><strong>延迟 P99</strong></td>
+<td>&lt;= 旧模型 * 1.2</td>
+<td>&gt; 旧模型 * 1.5</td>
+</tr>
+</tbody>
+</table>
+<h3>4.4 灰度策略</h3>
+<pre><code>流量灰度：5% -&gt; 20% -&gt; 50% -&gt; 100%
+  按百分比 / 业务线 / 用户分流
+
+规则灰度：新规则默认 shadow 模式
+  只记录不处置，7 天无误后转 active
+
+模型灰度：双模型并行
+  灰度模型不生效仅记录对比
+  达标后原子切换
+</code></pre>
+<hr/>
+<h2>五、对抗样本主动挖掘</h2>
+<h3>5.1 挖掘流程</h3>
+<pre><code class="language-python">class AdversarialMining:
+    """主动挖掘对抗样本——不等用户来绕过，主动发现薄弱点"""
+
+    async def mine(self):
+        # 1. 分析近期漏判案例
+        false_negatives = await self.get_false_negatives(days=7)
+
+        # 2. 分析近期误判案例
+        false_positives = await self.get_false_positives(days=7)
+
+        # 3. 分析申诉成功的案例
+        successful_appeals = await self.get_appeals(
+            status="approved", days=30
+        )
+
+        # 4. 生成对抗变体（用 LLM 生成）
+        adversarial_samples = await self.generate_adversarial(
+            base_samples=false_negatives,
+            techniques=["homophone", "symbol_insert", "emoji",
+                        "context_rewrite", "new_slang"]
+        )
+
+        # 5. 用当前模型测试这些变体
+        weak_points = []
+        for sample in adversarial_samples:
+            result = await self.current_model.predict(sample.text)
+            if result.risk_score &lt; 50:  # 模型没检测出来
+                weak_points.append(sample)
+
+        # 6. 将薄弱点加入训练集
+        await self.add_to_training_set(weak_points)
+
+        # 7. 生成关键词库更新建议
+        keyword_suggestions = self.extract_new_keywords(weak_points)
+
+        return MiningReport(
+            false_negatives_count=len(false_negatives),
+            adversarial_count=len(adversarial_samples),
+            weak_points_count=len(weak_points),
+            keyword_suggestions=keyword_suggestions
+        )
+</code></pre>
+<h3>5.2 对抗变体生成技术</h3>
+<table>
+<thead>
+<tr>
+<th>技术</th>
+<th>描述</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>谐音替换</strong></td>
+<td>用发音相同的字替换</td>
+<td>色情 -&gt; 涩情</td>
+</tr>
+<tr>
+<td><strong>符号插入</strong></td>
+<td>在关键词中插入符号</td>
+<td>色.情、色\u200b情</td>
+</tr>
+<tr>
+<td><strong>Emoji 替代</strong></td>
+<td>用 emoji 表达含义</td>
+<td>色情 -&gt; 特殊 emoji 组合</td>
+</tr>
+<tr>
+<td><strong>上下文改写</strong></td>
+<td>用隐晦方式表达相同意思</td>
+<td>直接描写 -&gt; 暗示性描写</td>
+</tr>
+<tr>
+<td><strong>新型黑话</strong></td>
+<td>发明新的替代词汇</td>
+<td>微信 -&gt; 薇、vx、V</td>
+</tr>
+<tr>
+<td><strong>拼音替换</strong></td>
+<td>用拼音首字母替代</td>
+<td>sq -&gt; 色情</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>六、全链路监控</h2>
+<h3>6.1 五层监控体系</h3>
+<table>
+<thead>
+<tr>
+<th>监控层</th>
+<th>指标</th>
+<th>告警阈值</th>
+<th>频率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>系统层</strong></td>
+<td>API 可用性、延迟 P99、QPS</td>
+<td>可用性 &lt; 99.9%</td>
+<td>实时</td>
+</tr>
+<tr>
+<td><strong>模型层</strong></td>
+<td>各标签召回率/精确率/F1</td>
+<td>召回率下降 &gt; 3%</td>
+<td>每日</td>
+</tr>
+<tr>
+<td><strong>业务层</strong></td>
+<td>拦截率、人工转出率、申诉成功率</td>
+<td>申诉成功率 &gt; 10%</td>
+<td>每日</td>
+</tr>
+<tr>
+<td><strong>数据层</strong></td>
+<td>数据漂移检测、标签分布变化</td>
+<td>KL 散度 &gt; 0.1</td>
+<td>每周</td>
+</tr>
+<tr>
+<td><strong>安全层</strong></td>
+<td>漏审率、高危内容响应时间</td>
+<td>漏审率 &gt; 0.01%</td>
+<td>实时</td>
+</tr>
+</tbody>
+</table>
+<h3>6.2 告警体系</h3>
+<table>
+<thead>
+<tr>
+<th>等级</th>
+<th>触发条件</th>
+<th>通知方式</th>
+<th>响应时间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>P0 紧急</strong></td>
+<td>服务不可用 / 大面积漏审</td>
+<td>电话 + 短信 + 企微</td>
+<td>5 分钟</td>
+</tr>
+<tr>
+<td><strong>P1 严重</strong></td>
+<td>积压超阈值 / 准确率骤降</td>
+<td>短信 + 企微</td>
+<td>15 分钟</td>
+</tr>
+<tr>
+<td><strong>P2 警告</strong></td>
+<td>指标偏离 / 模型效果下降</td>
+<td>企微</td>
+<td>1 小时</td>
+</tr>
+<tr>
+<td><strong>P3 提醒</strong></td>
+<td>数据波动 / 预测性预警</td>
+<td>企微</td>
+<td>当日</td>
+</tr>
+</tbody>
+</table>
+<h3>6.3 数据分析场景</h3>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>数据源</th>
+<th>输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>策略效果评估</td>
+<td>规则命中日志 + 人审反馈</td>
+<td>每条规则的准确率/召回率/误报率</td>
+</tr>
+<tr>
+<td>模型优化</td>
+<td>误判/漏判样本</td>
+<td>Badcase 分析 + 优化建议</td>
+</tr>
+<tr>
+<td>人效分析</td>
+<td>审核员操作日志</td>
+<td>人均效率、准确率趋势、瓶颈</td>
+</tr>
+<tr>
+<td>风险趋势</td>
+<td>违规数据时序</td>
+<td>风险预测 + 策略前置建议</td>
+</tr>
+<tr>
+<td>合规审计</td>
+<td>全量审核日志</td>
+<td>审计报告（满足监管检查）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>七、人工反馈回流代码示例</h2>
+<pre><code class="language-python">class ReviewPipelineV2:
+    """v2 级联审核管道 -- 含人工反馈回流"""
+    
+    def feedback(self, text, model_result, human_result):
+        """
+        人工反馈回流（持续学习闭环）
+        每个人工纠正的 case 都进入回流队列
+        """
+        correction = {
+            "text": text,
+            "model_result": model_result,
+            "human_result": human_result,
+            "timestamp": datetime.now().isoformat(),
+            "is_correction": model_result["decision"] != human_result["decision"]
+        }
+        
+        # 写入回流数据文件
+        with open("feedback_queue.jsonl", "a") as f:
+            f.write(json.dumps(correction, ensure_ascii=False) + "\n")
+        
+        # 如果是纠正（模型判错了），优先级更高
+        if correction["is_correction"]:
+            self.high_priority_queue.append(correction)
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>人工审核结果是最高质量的训练数据来源</strong> -- 零标注成本的隐式标注</li>
+<li><strong>边界案例和误判案例比"典型违规"更有学习价值</strong> -- 模型薄弱点修补</li>
+<li><strong>A/B 测试是模型上线的硬门槛</strong> -- 7 天灰度验证，不达标自动回滚</li>
+<li><strong>对抗样本需要主动挖掘</strong> -- 不能等用户绕过了才修补</li>
+<li><strong>数据漂移是持续风险</strong> -- 新型违规模式出现会导致模型失效</li>
+<li><strong>五层监控覆盖全链路</strong> -- 系统/模型/业务/数据/安全，任一层异常都能捕获</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> -- 三模型级联架构（飞轮覆盖三层模型）</li>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> -- 人工审核数据是飞轮的核心输入</li>
+<li><a href="#/wiki-audit-data-strategy">audit-data-strategy</a> -- 审核数据资产与分配策略</li>
+<li><a href="#/wiki-finetune-best-practice">finetune-best-practice</a> -- 微调最佳实践（飞轮产出的数据用于微调）</li>
+<li><a href="#/wiki-qwen3-finetune-audit">qwen3-finetune-audit</a> -- Qwen3 微调方案</li>
+<li><a href="#/wiki-audit-four-layer-funnel">audit-four-layer-funnel</a> -- 四层漏斗架构（飞轮覆盖全四层）</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li> -- 审核全链路方案（第六部分：持续迭代机制）</li>
+<li> -- 审核架构 v2（第六章：持续学习闭环）</li>
+<li> -- 内容审核业务方案（第八章：数据与监控层）</li>
+</ul>

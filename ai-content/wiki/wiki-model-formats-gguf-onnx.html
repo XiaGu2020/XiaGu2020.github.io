@@ -1,0 +1,199 @@
+{
+  "id": "wiki-model-formats-gguf-onnx",
+  "kind": "wiki",
+  "title": "模型文件格式（GGUF/ONNX/SafeTensors）",
+  "group": "09 推理与部署",
+  "slug": "model-formats-gguf-onnx",
+  "desc": "三种格式对比、转换、审核选择",
+  "tags": "GGUF ONNX SafeTensors 模型格式 Ollama 部署",
+  "links": [
+    "wiki-audit-deployment-guide",
+    "wiki-precision-and-quantization",
+    "wiki-quantization-deployment",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-roberta-training-handbook"
+  ],
+  "order": 387
+}
+---
+<h2>概述</h2>
+<p>模型文件格式决定了"模型怎么存、怎么加载、在哪里跑"。审核系统用到三种格式：SafeTensors（训练标准）、GGUF（Ollama 部署）、ONNX（高速推理）。选错格式 = 跑不起来或者性能白白损失。</p>
+<h2>三种主要格式对比</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">格式</th>
+<th style="text-align:left">全称</th>
+<th style="text-align:left">谁出的</th>
+<th style="text-align:left">适用场景</th>
+<th style="text-align:left">审核用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>SafeTensors</strong></td>
+<td style="text-align:left">Safe Tensors</td>
+<td style="text-align:left">HuggingFace</td>
+<td style="text-align:left">训练、分享</td>
+<td style="text-align:left">RoBERTa/Qwen3 训练阶段</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>GGUF</strong></td>
+<td style="text-align:left">GPT-Generated Unified Format</td>
+<td style="text-align:left">llama.cpp</td>
+<td style="text-align:left">CPU/GPU 推理</td>
+<td style="text-align:left">✅ Qwen3Guard Ollama 部署</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>ONNX</strong></td>
+<td style="text-align:left">Open Neural Network Exchange</td>
+<td style="text-align:left">Microsoft</td>
+<td style="text-align:left">高速推理</td>
+<td style="text-align:left">✅ RoBERTa 生产部署</td>
+</tr>
+</tbody>
+</table>
+<h2>SafeTensors（训练格式）</h2>
+<pre><code>模型下载/训练时的默认格式：
+
+model.safetensors         # 模型权重
+config.json               # 模型配置
+tokenizer.json            # 分词器
+tokenizer_config.json     # 分词器配置
+
+特点：
+✅ HuggingFace 生态标准，Transformers 库直接加载
+✅ 安全（不含可执行代码，防止 pickle 反序列化攻击）
+✅ 支持内存映射（mmap），加载速度快
+❌ 不支持量化（需要先量化再转其他格式）
+</code></pre>
+<p><strong>审核场景</strong>：RoBERTa 和 Qwen3 微调后先存为 SafeTensors，再转换为 GGUF 或 ONNX 部署。</p>
+<h2>GGUF（Ollama 部署格式）</h2>
+<pre><code>Ollama 唯一支持的格式：
+
+qwen3guard-audit-q4_k_m.gguf    # 单文件包含一切
+
+命名规则：模型名-参数量-量化方式.gguf
+  qwen3-4b-q4_k_m.gguf = Qwen3 4B参数 Q4_K_M量化
+  qwen3-8b-q8_0.gguf   = Qwen3 8B参数 Q8量化
+
+量化等级含义：
+  q4_k_m  = 4bit K-quant Medium（部署推荐 ✅）
+  q8_0    = 8bit 基础量化（训练推荐 ✅）
+  q2_k    = 2bit（精度太差 ❌）
+  f16     = 半精度（不量化，太大）
+</code></pre>
+<h3>转换流程</h3>
+<pre><code class="language-bash"># SafeTensors → GGUF
+python convert_hf_to_gguf.py ./merged_model \
+  --outtype q4_k_m \
+  --outfile qwen3guard-audit-q4.gguf
+
+# 导入 Ollama
+cat &gt; Modelfile &lt;&lt; 'EOF'
+FROM ./qwen3guard-audit-q4.gguf
+PARAMETER temperature 0.1
+PARAMETER top_p 0.85
+PARAMETER num_ctx 8192
+SYSTEM """你是网文内容审核专家。"""
+EOF
+
+ollama create qwen3guard-audit -f Modelfile
+</code></pre>
+<p><strong>GGUF 核心优势</strong>：</p>
+<ul>
+<li>单文件包含模型权重 + 词表 + 配置</li>
+<li>支持内存映射（mmap），Ollama 秒级启动</li>
+<li>内置量化，无需额外工具</li>
+<li>CPU + GPU 混合推理</li>
+</ul>
+<h2>ONNX（高速推理格式）</h2>
+<pre><code>ONNX 是微软主导的通用推理格式：
+
+model.onnx                # 模型计算图
+model.onnx.data          # 大模型的外部数据
+
+特点：
+✅ 推理速度比 PyTorch 快 2-5 倍（编译优化+算子融合）
+✅ 跨平台（Python/C++/Java/C# 都能加载）
+✅ 支持量化（INT8 动态/静态量化）
+❌ 不适合 LLM（主要针对 BERT 类 Encoder 模型）
+❌ 转换可能有算子不支持的问题
+</code></pre>
+<h3>RoBERTa 导出 ONNX</h3>
+<pre><code class="language-python">import torch
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+model = AutoModelForSequenceClassification.from_pretrained("./roberta-audit-v1")
+tokenizer = AutoTokenizer.from_pretrained("./roberta-audit-v1")
+model.eval()
+
+# 准备 dummy 输入
+dummy = tokenizer("测试文本", return_tensors="pt", 
+                   max_length=128, truncation=True, padding="max_length")
+
+# 导出
+torch.onnx.export(
+    model,
+    (dummy["input_ids"], dummy["attention_mask"]),
+    "roberta-audit.onnx",
+    input_names=["input_ids", "attention_mask"],
+    output_names=["logits"],
+    dynamic_axes={"input_ids": {0: "batch"}, "attention_mask": {0: "batch"}},
+    opset_version=14,
+)
+
+# 推理对比
+# PyTorch: ~5ms/条
+# ONNX Runtime: ~2ms/条（快 2.5 倍）
+</code></pre>
+<h2>审核系统的格式选择</h2>
+<pre><code>RoBERTa（短文本快筛）：
+  训练 → SafeTensors
+  测试 → SafeTensors（PyTorch 直接加载）
+  部署 → ONNX（速度最快，&lt;2ms/条）★
+
+Qwen3Guard-4B（长文本审核）：
+  训练 → SafeTensors + LoRA adapter
+  合并 → SafeTensors（de-quantize + fuse）
+  部署 → GGUF Q4_K_M（Ollama 加载）★
+
+Qwen3-8B（疑难复核）：
+  同 Qwen3Guard，GGUF 部署 ★
+</code></pre>
+<h2>格式转换关系图</h2>
+<pre><code>SafeTensors（HuggingFace 标准）
+    │
+    ├──→ GGUF（llama.cpp / Ollama）
+    │     └── 工具：convert_hf_to_gguf.py
+    │
+    ├──→ ONNX（ONNX Runtime）
+    │     └── 工具：torch.onnx.export / optimum
+    │
+    ├──→ MLX（Apple Silicon）
+    │     └── 工具：mlx_lm.convert
+    │
+    └──→ TensorRT（NVIDIA GPU）
+          └── 工具：trtllm-build
+
+旧格式（避免使用）：
+  .bin（PyTorch）→ 不安全（pickle 漏洞）
+  .pt（PyTorch）→ 同上
+  .pkl → 绝对不要用
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>训练用 SafeTensors，部署看目标平台</strong>——Ollama 用 GGUF，高速分类用 ONNX</li>
+<li><strong>GGUF 是 Ollama 的唯一格式</strong>——微调后必须转换</li>
+<li><strong>ONNX 让 RoBERTa 快 2-5 倍</strong>——生产部署强烈建议</li>
+<li><strong>转换时注意精度</strong>——先 de-quantize 再转换，精度更高</li>
+<li><strong>永远不要用 .bin/.pkl 格式</strong>——有安全漏洞（pickle 反序列化攻击）</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> — GGUF 量化的完整部署方案</li>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> — RoBERTa 导出 ONNX 的实操步骤</li>
+<li><a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> — Qwen3Guard 导出 GGUF 的实操步骤</li>
+<li><a href="#/wiki-audit-deployment-guide">audit-deployment-guide</a> — 三模型级联的部署架构</li>
+<li><a href="#/wiki-precision-and-quantization">precision-and-quantization</a> — Q4/Q8 量化的精度原理</li>
+</ul>

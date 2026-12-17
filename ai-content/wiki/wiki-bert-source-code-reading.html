@@ -1,0 +1,735 @@
+{
+  "id": "wiki-bert-source-code-reading",
+  "kind": "wiki",
+  "title": "BERT 源码阅读（训练集生成）",
+  "group": "05 文本审核模型",
+  "slug": "bert-source-code-reading",
+  "desc": "基于 Google 官方代码一手分析 · 9 个工业细节 · 3 处中文资料勘误",
+  "tags": "BERT 源码分析 训练集构造 预训练 MLM NSP WordPiece tokenization TFRecord 工程实践",
+  "links": [
+    "wiki-bert-paper-deep-dive",
+    "wiki-transformer-architecture",
+    "wiki-attention-mechanism",
+    "wiki-bert-for-audit",
+    "wiki-bert-java-implementation",
+    "wiki-roberta-training-handbook"
+  ],
+  "order": 323
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>本文基于 <strong>Google 官方 BERT 仓库</strong> (github.com/google-research/bert) 的源码逐行分析，独立得出的总结——不依赖任何第三方博客。重点剖析从一份裸文本到可喂给 Transformer 的 <code>TFRecord</code> 样本的全流程：<strong>分词 → 文档切分 → A/B 句构造 → Mask 策略 → 序列化</strong>。并补齐大多数中文资料不讲的 9 个工业级细节（<code>short_seq_prob</code> 的隐藏意义、Whole Word Masking 的实现、NSP 标签的方向、权重共享、loss 加权等）。</p>
+<h2>详细内容</h2>
+<h3>一、仓库文件地图</h3>
+<pre><code>raw/bert-google-official/
+├── create_pretraining_data.py   469 行   ★ 数据准备主流程
+├── tokenization.py              399 行   ★ 分词（BasicTokenizer + WordPiece）
+├── modeling.py                  986 行   模型架构 (Transformer Encoder)
+├── run_pretraining.py           493 行   ★ 预训练主循环 + loss 计算
+├── run_classifier.py                    下游分类微调
+├── run_squad.py                         下游 QA 微调
+├── optimization.py                      AdamW + Warmup 实现
+└── extract_features.py                  提取特征向量（冻结用法）
+</code></pre>
+<p>本文聚焦 ★ 标记的三个核心文件。</p>
+<h3>二、训练集生成主流程（create_pretraining_data.py）</h3>
+<p><strong>端到端调用链</strong>：</p>
+<pre><code>main()
+  ↓
+FullTokenizer(vocab_file)                    # 加载 WordPiece 词表
+  ↓
+create_training_instances(...)                # 生成所有样本
+  ├─ 读文件 → all_documents 三层嵌套结构
+  ├─ rng.shuffle(all_documents)               # 文档级打散
+  ├─ for _ in range(dupe_factor=10):          # 重复 10 轮
+  │     for doc_index in all_documents:
+  │         create_instances_from_document()  # 核心：单文档生成样本
+  │           ├─ 累积 chunk 到 target_seq_length
+  │           ├─ 切成 A/B 句
+  │           ├─ 50% next / 50% random next
+  │           ├─ truncate_seq_pair 长度修整
+  │           └─ create_masked_lm_predictions  # 施加 mask
+  └─ rng.shuffle(instances)                   # 样本级二次打散
+  ↓
+write_instance_to_example_files(...)          # 序列化为 TFRecord
+</code></pre>
+<h3>三、关键配置参数（FLAGS 定义在第 30-66 行）</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_seq_length</code></td>
+<td>128</td>
+<td>样本最大 token 数（含特殊 token）</td>
+</tr>
+<tr>
+<td><code>max_predictions_per_seq</code></td>
+<td>20</td>
+<td>单样本最多 mask 的 token 数</td>
+</tr>
+<tr>
+<td><code>dupe_factor</code></td>
+<td><strong>10</strong></td>
+<td>同一份文档重复生成多少轮样本</td>
+</tr>
+<tr>
+<td><code>masked_lm_prob</code></td>
+<td><strong>0.15</strong></td>
+<td>mask 比例 15%</td>
+</tr>
+<tr>
+<td><code>short_seq_prob</code></td>
+<td><strong>0.1</strong></td>
+<td>生成短样本的概率（非 0，这是关键！）</td>
+</tr>
+<tr>
+<td><code>do_lower_case</code></td>
+<td>True</td>
+<td>uncased 模型需要小写化</td>
+</tr>
+<tr>
+<td><code>do_whole_word_mask</code></td>
+<td>False</td>
+<td>是否整词 mask（后续 WWM-BERT 的功能）</td>
+</tr>
+<tr>
+<td><code>random_seed</code></td>
+<td>12345</td>
+<td>固定随机种子保证可复现</td>
+</tr>
+</tbody>
+</table>
+<p><strong>隐藏知识点</strong>：<code>short_seq_prob=0.1</code> 是大多数教程不讲的细节——它的真正目的不是"增加多样性"，而是<strong>缓解预训练（128/512 长样本）与下游微调（可能是短句分类）的序列长度分布不一致</strong>。注释原文在第 233-238 行说得很清楚：</p>
+<blockquote>
+<p>"we <em>sometimes</em> want to use shorter sequences to minimize the mismatch between pre-training and fine-tuning."</p>
+</blockquote>
+<h3>四、文档解析：三层嵌套的 all_documents</h3>
+<p><strong>源码位置</strong>：第 183-207 行</p>
+<pre><code class="language-python">all_documents = [[]]          # 列表 of 文档
+for input_file in input_files:
+    with tf.gfile.GFile(input_file, "r") as reader:
+        while True:
+            line = tokenization.convert_to_unicode(reader.readline())
+            if not line:
+                break
+            line = line.strip()
+
+            # 🔑 空行 = 文档分隔符
+            if not line:
+                all_documents.append([])
+
+            tokens = tokenizer.tokenize(line)
+            if tokens:
+                all_documents[-1].append(tokens)
+</code></pre>
+<p><strong>数据结构</strong>：</p>
+<pre><code>all_documents = [
+    doc_0 = [
+        line_0 = [tok_0, tok_1, ...],   # 每行已经 WordPiece 分词
+        line_1 = [tok_0, tok_1, ...],
+        ...
+    ],
+    doc_1 = [...],
+    ...
+]
+</code></pre>
+<p><strong>规则</strong>：</p>
+<ul>
+<li><strong>一行 = 一个句子</strong>（不是段落，不是整篇文章）</li>
+<li><strong>空行 = 文档分隔符</strong>（NSP 构造负样本要跨文档，所以边界必须清晰）</li>
+<li>文档级 shuffle（第 208 行）打散顺序，防止"相邻文档内容相关"的偏置</li>
+</ul>
+<h3>五、单文档生成样本（create_instances_from_document）</h3>
+<p>这是整个数据准备最核心的函数，112 行代码。我拆解成 7 个步骤：</p>
+<h4>步骤 1：目标长度抽签</h4>
+<pre><code class="language-python">max_num_tokens = max_seq_length - 3    # 扣掉 [CLS] + 2 个 [SEP]
+
+target_seq_length = max_num_tokens     # 90% 情况走满长度
+if rng.random() &lt; short_seq_prob:
+    target_seq_length = rng.randint(2, max_num_tokens)   # 10% 情况随机短
+</code></pre>
+<h4>步骤 2：累积 current_chunk</h4>
+<pre><code class="language-python">current_chunk = []
+current_length = 0
+i = 0
+while i &lt; len(document):
+    segment = document[i]
+    current_chunk.append(segment)
+    current_length += len(segment)
+
+    # 切断条件：读完了，或者积累够了
+    if i == len(document) - 1 or current_length &gt;= target_seq_length:
+        # ... 处理 chunk（见下）
+        current_chunk = []
+        current_length = 0
+    i += 1
+</code></pre>
+<h4>步骤 3：在 chunk 内部选 A 句结尾</h4>
+<pre><code class="language-python">a_end = 1                                    # 默认 A 只含 1 个 segment
+if len(current_chunk) &gt;= 2:
+    a_end = rng.randint(1, len(current_chunk) - 1)
+
+tokens_a = []
+for j in range(a_end):
+    tokens_a.extend(current_chunk[j])        # A = chunk[0 : a_end]
+</code></pre>
+<h4>步骤 4：B 句两路分支（关键！）</h4>
+<pre><code class="language-python">is_random_next = False
+
+# ⚠️ 强制 random next 的两种情况：
+#   1. chunk 只有 1 个 segment（没得拼）
+#   2. 50% 概率选择 random
+if len(current_chunk) == 1 or rng.random() &lt; 0.5:
+    is_random_next = True
+    target_b_length = target_seq_length - len(tokens_a)
+
+    # 最多尝试 10 次，避免挑到自己文档
+    for _ in range(10):
+        random_document_index = rng.randint(0, len(all_documents) - 1)
+        if random_document_index != document_index:
+            break
+
+    random_document = all_documents[random_document_index]
+    random_start = rng.randint(0, len(random_document) - 1)
+    for j in range(random_start, len(random_document)):
+        tokens_b.extend(random_document[j])
+        if len(tokens_b) &gt;= target_b_length:
+            break
+
+    # 🔑 关键：步幅回退！chunk 里没用到的 segment 退还给外层循环
+    num_unused_segments = len(current_chunk) - a_end
+    i -= num_unused_segments
+
+# 正常 next：B 就是 chunk 的剩余部分
+else:
+    for j in range(a_end, len(current_chunk)):
+        tokens_b.extend(current_chunk[j])
+</code></pre>
+<p><strong>9 个大多数资料不讲的工业细节</strong>：</p>
+<ol>
+<li><code>len(current_chunk) == 1 or rng.random() &lt; 0.5</code>——chunk 只有 1 个 segment 时<strong>必须</strong>走 random next，否则根本没法切 A/B</li>
+<li><strong>最多循环 10 次</strong>找不同文档，大语料中几乎秒中</li>
+<li><strong>步幅回退</strong>（<code>i -= num_unused_segments</code>）——只有 Random Next 分支才回退，Next 分支直接用完</li>
+</ol>
+<h4>步骤 5：长度修整</h4>
+<pre><code class="language-python">truncate_seq_pair(tokens_a, tokens_b, max_num_tokens, rng)
+</code></pre>
+<p><strong><code>truncate_seq_pair</code> 的实现（第 418-433 行）</strong>：</p>
+<pre><code class="language-python">def truncate_seq_pair(tokens_a, tokens_b, max_num_tokens, rng):
+    while True:
+        total_length = len(tokens_a) + len(tokens_b)
+        if total_length &lt;= max_num_tokens:
+            break
+        # 砍哪个？砍长的那个
+        trunc_tokens = tokens_a if len(tokens_a) &gt; len(tokens_b) else tokens_b
+
+        # 🔑 随机砍首/砍尾（对抗截断偏置）
+        if rng.random() &lt; 0.5:
+            del trunc_tokens[0]
+        else:
+            trunc_tokens.pop()
+</code></pre>
+<p><strong>设计智慧</strong>：</p>
+<ul>
+<li><strong>优先砍长的一方</strong>（保持 A/B 平衡）</li>
+<li><strong>随机砍首/砍尾</strong>（避免模型学到"开头/结尾总是被砍"的偏置）</li>
+<li><strong>每次只砍 1 个 token</strong>（精细调节）</li>
+</ul>
+<h4>步骤 6：拼装 [CLS] A [SEP] B [SEP]</h4>
+<pre><code class="language-python">tokens = []
+segment_ids = []
+
+tokens.append("[CLS]")
+segment_ids.append(0)
+for token in tokens_a:
+    tokens.append(token)
+    segment_ids.append(0)
+
+tokens.append("[SEP]")
+segment_ids.append(0)          # [SEP] 归 A
+
+for token in tokens_b:
+    tokens.append(token)
+    segment_ids.append(1)
+tokens.append("[SEP]")
+segment_ids.append(1)          # 第二个 [SEP] 归 B
+</code></pre>
+<p>最终结构：</p>
+<pre><code>tokens      = [CLS, A_0, A_1, A_2, SEP, B_0, B_1, B_2, SEP]
+segment_ids = [  0,   0,   0,   0,   0,   1,   1,   1,   1]
+                ↑[CLS] 也是 A 段                ↑ 第二个 [SEP] 属 B 段
+</code></pre>
+<h4>步骤 7：应用 MLM mask</h4>
+<p>调用 <code>create_masked_lm_predictions</code>（详见下一节）。</p>
+<h3>六、MLM 的具体实现（create_masked_lm_predictions）</h3>
+<p><strong>源码位置</strong>：第 342-415 行</p>
+<h4>6.1 候选位置收集（支持 Whole Word Masking）</h4>
+<pre><code class="language-python">cand_indexes = []
+for (i, token) in enumerate(tokens):
+    if token == "[CLS]" or token == "[SEP]":
+        continue                             # 特殊 token 不 mask
+
+    # Whole Word Masking：把 ## 前缀的 subword 合并到前一个词
+    if (FLAGS.do_whole_word_mask and len(cand_indexes) &gt;= 1 and
+        token.startswith("##")):
+        cand_indexes[-1].append(i)           # 挂到前一个词
+    else:
+        cand_indexes.append([i])             # 新开一个词
+</code></pre>
+<p><strong>Whole Word Masking 的含义</strong>（第 350-358 行注释）：</p>
+<ul>
+<li>WordPiece 把 "playing" 切成 <code>["play", "##ing"]</code></li>
+<li>默认模式：两个 subword 独立考虑是否 mask</li>
+<li>WWM 模式：要 mask 就一起 mask，要不 mask 就都不 mask</li>
+<li>注意：<strong>训练代码完全不变</strong>，只是候选集合构造方式变了</li>
+<li>后续放出的 <code>BERT-large-wwm</code> checkpoint 就是开这个 flag 训的</li>
+</ul>
+<h4>6.2 随机打散 + 计算目标数量</h4>
+<pre><code class="language-python">rng.shuffle(cand_indexes)
+output_tokens = list(tokens)
+
+num_to_predict = min(
+    max_predictions_per_seq,                                    # 硬上限 20
+    max(1, int(round(len(tokens) * masked_lm_prob)))            # 期望 15%
+)
+</code></pre>
+<h4>6.3 80/10/10 分支——源码的精确实现</h4>
+<pre><code class="language-python">for index_set in cand_indexes:
+    if len(masked_lms) &gt;= num_to_predict:
+        break
+
+    # 整词超标则跳过（WWM 特性）
+    if len(masked_lms) + len(index_set) &gt; num_to_predict:
+        continue
+
+    # 去重：已覆盖就跳过
+    if any(idx in covered_indexes for idx in index_set):
+        continue
+
+    for index in index_set:
+        covered_indexes.add(index)
+        masked_token = None
+
+        # 80% → [MASK]
+        if rng.random() &lt; 0.8:
+            masked_token = "[MASK]"
+        else:
+            # 剩 20% 里的一半 = 10% → 保留原词
+            if rng.random() &lt; 0.5:
+                masked_token = tokens[index]
+            # 剩 20% 里的另一半 = 10% → 随机词
+            else:
+                masked_token = vocab_words[rng.randint(0, len(vocab_words) - 1)]
+
+        output_tokens[index] = masked_token
+        masked_lms.append(MaskedLmInstance(index=index, label=tokens[index]))
+</code></pre>
+<p><strong>验证概率</strong>：</p>
+<pre><code>P([MASK])     = 0.8
+P(保留原词)    = 0.2 × 0.5 = 0.1
+P(随机词)     = 0.2 × 0.5 = 0.1
+</code></pre>
+<p>确实是经典的 80/10/10。</p>
+<h3>七、分词（tokenization.py）：两阶段 + 中文特殊处理</h3>
+<p>BERT 分词是 <strong>BasicTokenizer + WordPiece</strong> 的两阶段管道：</p>
+<h4>7.1 BasicTokenizer（第 185-297 行）</h4>
+<p>处理流程：</p>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text">text
+  ↓ _clean_text()          移除控制字符、统一空白
+  ↓ _tokenize_chinese_chars() 🔑 CJK 字符逐字加空格
+  ↓ whitespace_tokenize()   按空格切
+  ↓ lower() + _run_strip_accents()   小写化、去重音符
+  ↓ _run_split_on_punc()    标点分离（标点单独成 token）
+  ↓
+orig_tokens
+</code></pre>
+<p><strong>中文特殊处理（第 251-284 行）</strong>：</p>
+<pre><code class="language-python">def _tokenize_chinese_chars(self, text):
+    output = []
+    for char in text:
+        cp = ord(char)
+        if self._is_chinese_char(cp):       # CJK Unicode 块
+            output.append(" ")
+            output.append(char)
+            output.append(" ")
+        else:
+            output.append(char)
+    return "".join(output)
+</code></pre>
+<p><strong>关键认知</strong>：BERT 处理中文时<strong>一个汉字 = 一个 token</strong>，完全不做词语切分。这是为什么中文 BERT 词表只有 2.1 万左右（加常用 WordPiece），而英文词表要 3 万。</p>
+<h4>7.2 WordpieceTokenizer（第 300-359 行）：贪心最长匹配</h4>
+<pre><code class="language-python">def tokenize(self, text):
+    output_tokens = []
+    for token in whitespace_tokenize(text):
+        chars = list(token)
+        if len(chars) &gt; self.max_input_chars_per_word:   # 超长直接 [UNK]
+            output_tokens.append(self.unk_token)
+            continue
+
+        is_bad = False
+        start = 0
+        sub_tokens = []
+        while start &lt; len(chars):
+            end = len(chars)
+            cur_substr = None
+            while start &lt; end:
+                substr = "".join(chars[start:end])
+                if start &gt; 0:
+                    substr = "##" + substr        # 非首 subword 加 ## 前缀
+                if substr in self.vocab:
+                    cur_substr = substr
+                    break
+                end -= 1                          # 从尾部逐个缩短
+            if cur_substr is None:
+                is_bad = True
+                break
+            sub_tokens.append(cur_substr)
+            start = end
+        ...
+</code></pre>
+<p><strong>算法要点</strong>：</p>
+<ul>
+<li><strong>贪心最长匹配</strong>（greedy longest-match-first）</li>
+<li>从左向右扫描，每次尝试最长可匹配子串</li>
+<li>匹配失败则整个 token 变 <code>[UNK]</code>（激进策略）</li>
+<li><code>##</code> 前缀用来区分"这是词中间"</li>
+</ul>
+<p><strong>例子</strong>：</p>
+<ul>
+<li><code>unaffable</code> → <code>['un', '##aff', '##able']</code></li>
+<li><code>playing</code> → <code>['play', '##ing']</code></li>
+<li>中文"审核" → BasicTokenizer 已拆成 <code>['审', '核']</code>，WordPiece 看每个字都在词表里直接通过</li>
+</ul>
+<h3>八、输出样本结构（write_instance_to_example_files）</h3>
+<p><strong>源码位置</strong>：第 96-166 行</p>
+<p>每条样本写入 TFRecord 的 <strong>7 个字段</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型</th>
+<th>长度</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input_ids</code></td>
+<td>int64</td>
+<td>max_seq_length=128</td>
+<td>token 对应的 vocab id</td>
+</tr>
+<tr>
+<td><code>input_mask</code></td>
+<td>int64</td>
+<td>128</td>
+<td>1=实 token, 0=padding</td>
+</tr>
+<tr>
+<td><code>segment_ids</code></td>
+<td>int64</td>
+<td>128</td>
+<td>0=A 段, 1=B 段</td>
+</tr>
+<tr>
+<td><code>masked_lm_positions</code></td>
+<td>int64</td>
+<td>max_predictions_per_seq=20</td>
+<td>被 mask 的位置索引</td>
+</tr>
+<tr>
+<td><code>masked_lm_ids</code></td>
+<td>int64</td>
+<td>20</td>
+<td>这些位置的<strong>真实 token id</strong>（loss 标签）</td>
+</tr>
+<tr>
+<td><code>masked_lm_weights</code></td>
+<td>float</td>
+<td>20</td>
+<td>1.0=真标签, 0.0=padding</td>
+</tr>
+<tr>
+<td><code>next_sentence_labels</code></td>
+<td>int64</td>
+<td>1</td>
+<td>⚠️ <strong>0=Next, 1=Random</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>⚠️ 重大坑点</strong>——NSP 标签方向：</p>
+<pre><code class="language-python"># 第 130 行
+next_sentence_label = 1 if instance.is_random_next else 0
+</code></pre>
+<p><strong>这是大部分中文教程讲错的地方</strong>：</p>
+<ul>
+<li><code>is_random_next = True</code> → label = <strong>1</strong>（负样本）</li>
+<li><code>is_random_next = False</code>（真实 next） → label = <strong>0</strong>（正样本）</li>
+</ul>
+<p>很多教程（包括于建民原文）隐含假设"正样本 = 1, 负样本 = 0"——<strong>和 BERT 源码相反</strong>。如果复现代码时搞反了标签，NSP 会反向学习。</p>
+<h3>九、Loss 计算（run_pretraining.py）</h3>
+<p><strong>源码位置</strong>：第 240-305 行</p>
+<h4>9.1 MLM Loss（get_masked_lm_output）</h4>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text">def get_masked_lm_output(bert_config, input_tensor, output_weights, positions,
+                         label_ids, label_weights):
+    # 只取被 mask 的位置（gather_indexes）
+    input_tensor = gather_indexes(input_tensor, positions)
+
+    with tf.variable_scope("cls/predictions"):
+        # 🔑 输出层前额外的 dense + LayerNorm（transform 层）
+        with tf.variable_scope("transform"):
+            input_tensor = tf.layers.dense(
+                input_tensor,
+                units=bert_config.hidden_size,
+                activation=modeling.get_activation(bert_config.hidden_act),
+                ...
+            )
+            input_tensor = modeling.layer_norm(input_tensor)
+
+        # 🔑 权重共享：output_weights = embedding_table.T
+        output_bias = tf.get_variable("output_bias", shape=[vocab_size], ...)
+        logits = tf.matmul(input_tensor, output_weights, transpose_b=True)
+        logits = tf.nn.bias_add(logits, output_bias)
+        log_probs = tf.nn.log_softmax(logits, axis=-1)
+
+        one_hot_labels = tf.one_hot(label_ids, depth=vocab_size)
+
+        # 🔑 label_weights 屏蔽 padding 位置（不是所有样本都恰好 20 个 mask）
+        per_example_loss = -tf.reduce_sum(log_probs * one_hot_labels, axis=-1)
+        numerator = tf.reduce_sum(label_weights * per_example_loss)
+        denominator = tf.reduce_sum(label_weights) + 1e-5
+        loss = numerator / denominator
+
+    return loss
+</code></pre>
+<p><strong>三个关键工程细节</strong>：</p>
+<ol>
+<li><strong><code>cls/predictions/transform</code></strong>——输出前多套一层 dense+LN，<strong>注释明确说"pre-training 用完就扔，微调不用"</strong>（第 247 行）</li>
+<li><strong>权重共享</strong>——<code>output_weights</code> 就是 token embedding 矩阵 <code>W_e</code> 的转置（见 <code>modeling.py</code> 里 <code>embedding_table</code>）。节省 <code>hidden_size × vocab_size</code> 的参数</li>
+<li><strong><code>label_weights</code> 加权平均</strong>——不是所有样本都 mask 满 20 个位置，padding 位置 weight=0 不贡献 loss</li>
+</ol>
+<h4>9.2 NSP Loss（get_next_sentence_output）</h4>
+<blockquote>
+<p>下面为说明性片段，含公式、对照、文字或省略项，不作为完整 Python 脚本运行。</p>
+</blockquote>
+<pre><code class="language-text">def get_next_sentence_output(bert_config, input_tensor, labels):
+    with tf.variable_scope("cls/seq_relationship"):
+        output_weights = tf.get_variable(
+            "output_weights", shape=[2, bert_config.hidden_size], ...)
+        output_bias = tf.get_variable("output_bias", shape=[2], ...)
+
+        logits = tf.matmul(input_tensor, output_weights, transpose_b=True)
+        logits = tf.nn.bias_add(logits, output_bias)
+        log_probs = tf.nn.log_softmax(logits, axis=-1)
+
+        one_hot_labels = tf.one_hot(labels, depth=2)
+        per_example_loss = -tf.reduce_sum(one_hot_labels * log_probs, axis=-1)
+        loss = tf.reduce_mean(per_example_loss)
+    return loss
+</code></pre>
+<p><strong>要点</strong>：</p>
+<ul>
+<li><code>input_tensor</code> 就是 <code>[CLS]</code> 对应位置的 hidden state</li>
+<li>简单 2 分类（0=next, 1=random）</li>
+<li>用 <code>reduce_mean</code> 而非 MLM 那种 weighted——NSP 每条样本都有标签，没有 padding</li>
+</ul>
+<h4>9.3 总 Loss</h4>
+<pre><code class="language-python"># 第 148 行
+total_loss = masked_lm_loss + next_sentence_loss
+</code></pre>
+<p><strong>就是简单相加，没有加权系数</strong>。这反映了作者对两个任务 loss 大小天然平衡的判断。RoBERTa 后来直接去掉 NSP，证明这个等权相加的设计并非最优。</p>
+<h2>关键要点</h2>
+<h3>1. 端到端流程可以浓缩成 6 步</h3>
+<pre><code>裸文本
+  → 按行 + 空行分文档
+  → WordPiece 分词（中文逐字）
+  → 文档级 shuffle，然后 dupe_factor×10 轮
+    └─ 每轮：文档内累积 chunk → 切 A/B 句（50/50 next） → truncate → mask 15%（80/10/10）
+  → 拼 [CLS] A [SEP] B [SEP]
+  → TFRecord 序列化（7 个字段）
+</code></pre>
+<h3>2. 9 个工业级细节（本文一手总结）</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>细节</th>
+<th>影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>short_seq_prob=0.1</code> 生成 10% 短样本</td>
+<td>解决预训练/微调长度分布不一致</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>chunk</code> 只有 1 segment 时强制 Random Next</td>
+<td>否则无法切 A/B</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Random Next 循环 10 次找不同文档</td>
+<td>防止同文档"假 next"</td>
+</tr>
+<tr>
+<td>4</td>
+<td>步幅回退 <code>i -= num_unused_segments</code></td>
+<td>数据利用率提升 ~10-30%</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>truncate_seq_pair</code> 随机砍首/砍尾</td>
+<td>防止位置偏置</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Whole Word Masking 在候选集合阶段合并 <code>##</code></td>
+<td>训练代码零改动即可切换</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>instances</code> 最后再次 shuffle</td>
+<td>打散相邻样本的文档相关性</td>
+</tr>
+<tr>
+<td>8</td>
+<td>MLM loss 用 <code>label_weights</code> 加权屏蔽 padding</td>
+<td>避免 short 样本 loss 失真</td>
+</tr>
+<tr>
+<td>9</td>
+<td>MLM 输出层前有 transform 层（dense+LN），权重与 input embedding 共享</td>
+<td>减参数 + 对齐输出空间</td>
+</tr>
+</tbody>
+</table>
+<h3>3. 3 个大多数中文教程讲错或讲漏的点</h3>
+<ul>
+<li><strong>NSP 标签方向</strong>：源码是 <code>0=next, 1=random</code>——<strong>和直觉相反</strong></li>
+<li><strong><code>[CLS]</code> 属于 A 段</strong>（segment_id=0），<strong>第二个 <code>[SEP]</code> 属于 B 段</strong>（segment_id=1）</li>
+<li><strong><code>output_weights</code> 与 embedding 共享</strong>——很多第三方实现漏掉这点，参数翻倍且效果降低</li>
+</ul>
+<h3>4. 与于建民博客的补齐与勘误</h3>
+<p>本页对比已 ingest 的 <a href="#/wiki-bert-source-code-reading">bert-source-code-reading</a>（作者于建民）做了以下补充：</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>于建民博客</th>
+<th>本文（源码一手）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>short_seq_prob</code> 隐藏意义</td>
+<td>未提</td>
+<td>✅ 补齐：对齐微调分布</td>
+</tr>
+<tr>
+<td>Whole Word Masking</td>
+<td>未提</td>
+<td>✅ 补齐：候选集合合并 ##</td>
+</tr>
+<tr>
+<td>chunk 单 segment 强制 random</td>
+<td>未提</td>
+<td>✅ 补齐</td>
+</tr>
+<tr>
+<td>最多尝试 10 次找文档</td>
+<td>未提</td>
+<td>✅ 补齐</td>
+</tr>
+<tr>
+<td>NSP 标签方向</td>
+<td>隐含错误</td>
+<td>⚠️ 勘误：0=next, 1=random</td>
+</tr>
+<tr>
+<td>Tokenization 两阶段</td>
+<td>未覆盖</td>
+<td>✅ 新增整节</td>
+</tr>
+<tr>
+<td>中文字符逐字切</td>
+<td>未覆盖</td>
+<td>✅ 新增</td>
+</tr>
+<tr>
+<td>WordPiece 贪心算法</td>
+<td>未覆盖</td>
+<td>✅ 新增</td>
+</tr>
+<tr>
+<td>MLM/NSP Loss 实现</td>
+<td>付费墙截断</td>
+<td>✅ 完整补齐</td>
+</tr>
+<tr>
+<td>权重共享细节</td>
+<td>未提</td>
+<td>✅ 补齐</td>
+</tr>
+<tr>
+<td><code>label_weights</code> 加权</td>
+<td>未提</td>
+<td>✅ 补齐</td>
+</tr>
+</tbody>
+</table>
+<h3>5. 对示例平台审核场景自建预训练的 5 条具体建议</h3>
+<p>基于源码理解，结合示例平台业务（大量章节 + 几千万审核记录）：</p>
+<ol>
+<li><strong><code>dupe_factor</code> 降到 3-5</strong>——数据量本身够大，10 倍重复反而浪费算力</li>
+<li><strong>改造 NSP 任务</strong>：把"是否真实 next"改成"是否同本书的相邻段落"——更贴近审核场景中的"上下文合理性"判断</li>
+<li><strong>对敏感词提高 mask 比例</strong>：普通词 15%，敏感词 / 人名 / 色情黄词 30-40%，强化模型对这些 token 的表征</li>
+<li><strong>序列长度改 256</strong>：章节段落中位数大约 200 tokens，128 太短、512 太费算力</li>
+<li><strong>开启 Whole Word Masking</strong>：对中文意义重大——避免 "色/情" 两字被部分 mask 导致 shortcut</li>
+</ol>
+<h3>6. 代码质量观察</h3>
+<p>Google 这份代码极其工整，工业级 Python 模板：</p>
+<ul>
+<li>每个函数 docstring 完整</li>
+<li>关键设计决策在注释里解释原因（不只是 what，还有 why）</li>
+<li>所有随机性通过传递 <code>rng</code> 显式控制，完全可复现</li>
+<li>极少全局状态，<code>FLAGS</code> 只在 main 入口用</li>
+</ul>
+<p><strong>这份代码值得你作为 Java 转 AI 工程时的 Python 工业级模板参考</strong>——比大量网上的教程代码质量高一个数量级。</p>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-bert-paper-deep-dive">bert-paper-deep-dive</a> — BERT 原理（同作者原博客第一篇，本文的论文侧配套）</li>
+<li><a href="#/wiki-transformer-architecture">transformer-architecture</a> — modeling.py 里 Transformer Encoder 架构详解</li>
+<li><a href="#/wiki-attention-mechanism">attention-mechanism</a> — Self-Attention + Multi-Head 的计算机制</li>
+<li><a href="#/wiki-bert-for-audit">bert-for-audit</a> — BERT 在示例平台审核场景的落地路线</li>
+<li><a href="#/wiki-bert-java-implementation">bert-java-implementation</a> — Java 侧 BERT 推理实现</li>
+<li><a href="#/wiki-roberta-training-handbook">roberta-training-handbook</a> — RoBERTa 对本文描述策略的后续改进</li>
+</ul>
+<h2>来源</h2>
+<p><strong>本次阅读基于 Google 官方源码一手分析</strong>：</p>
+<ul>
+<li> (469 行)</li>
+<li> (399 行)</li>
+<li> (493 行)</li>
+<li>仓库：https://github.com/google-research/bert</li>
+<li>License：Apache 2.0</li>
+</ul>
+<p><strong>辅助对照</strong>：</p>
+<ul>
+<li><code></code>（于建民博客第二篇，已在"勘误"小节标注差异）</li>
+<li><code></code>（于建民博客第一篇，论文侧）</li>
+</ul>

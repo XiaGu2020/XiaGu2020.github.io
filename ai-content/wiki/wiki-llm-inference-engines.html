@@ -1,0 +1,476 @@
+{
+  "id": "wiki-llm-inference-engines",
+  "kind": "wiki",
+  "title": "大模型推理引擎对比",
+  "group": "09 推理与部署",
+  "slug": "llm-inference-engines",
+  "desc": "vLLM/SGLang/TGI/llama.cpp/TensorRT-LLM/Triton 全对比，审核业务推荐组合",
+  "tags": "推理引擎 部署",
+  "links": [
+    "wiki-quantization-deployment",
+    "wiki-model-formats-gguf-onnx",
+    "wiki-mlops-engineering",
+    "wiki-gpu-and-distributed-training",
+    "wiki-llm-vlm-model-index",
+    "wiki-precision-and-quantization"
+  ],
+  "order": 391
+}
+---
+<h2>概述</h2>
+<p><strong>推理引擎</strong> 是把训练好的大模型高效部署服务化的核心基础设施。它决定了 QPS、延迟、显存占用、批处理能力。审核业务把 RoBERTa/Qwen3Guard/Qwen3 部署上线，必须搞清楚 vLLM、SGLang、TGI、llama.cpp、TensorRT-LLM、Triton 这 6 大引擎的差异。</p>
+<blockquote>
+<p><strong>本质</strong>：训练 = 一次性，推理 = 永久成本。引擎选错，单卡 QPS 可能差 5~10 倍。</p>
+</blockquote>
+<hr/>
+<h2>1. 推理引擎核心技术</h2>
+<table>
+<thead>
+<tr>
+<th>技术</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Continuous Batching</strong></td>
+<td>动态批处理，解决变长序列效率问题</td>
+</tr>
+<tr>
+<td><strong>PagedAttention</strong></td>
+<td>KV-Cache 分页管理，显存利用率从 30% → 90%</td>
+</tr>
+<tr>
+<td><strong>Speculative Decoding</strong></td>
+<td>小模型先预测，大模型验证，2~4× 提速</td>
+</tr>
+<tr>
+<td><strong>Prefix Caching</strong></td>
+<td>相同前缀缓存，多用户共享</td>
+</tr>
+<tr>
+<td><strong>Tensor Parallel</strong></td>
+<td>多卡张量并行，跑超大模型</td>
+</tr>
+<tr>
+<td><strong>Quantization</strong></td>
+<td>INT8/INT4/AWQ/GPTQ，省显存</td>
+</tr>
+<tr>
+<td><strong>FlashAttention</strong></td>
+<td>IO 感知的 attention，省显存 + 提速</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>2. 主流引擎对比</h2>
+<table>
+<thead>
+<tr>
+<th>引擎</th>
+<th>出品</th>
+<th>语言</th>
+<th>强项</th>
+<th>弱项</th>
+<th>推荐场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>vLLM</strong></td>
+<td>UC Berkeley</td>
+<td>Python/CUDA</td>
+<td>综合最强，社区第一</td>
+<td>偏 NV GPU</td>
+<td>⭐⭐⭐⭐⭐ 通用首选</td>
+</tr>
+<tr>
+<td><strong>SGLang</strong></td>
+<td>LMSYS</td>
+<td>Python/CUDA</td>
+<td>复杂 prompt（结构化）极快</td>
+<td>偏新</td>
+<td>⭐⭐⭐⭐⭐ Agent 推荐</td>
+</tr>
+<tr>
+<td><strong>TGI</strong></td>
+<td>HuggingFace</td>
+<td>Rust</td>
+<td>HF 生态原生</td>
+<td>已被 vLLM 超越</td>
+<td>⭐⭐⭐</td>
+</tr>
+<tr>
+<td><strong>TensorRT-LLM</strong></td>
+<td>NVIDIA</td>
+<td>C++/Python</td>
+<td>NV 卡极致性能</td>
+<td>编译复杂</td>
+<td>⭐⭐⭐⭐ NV 专属</td>
+</tr>
+<tr>
+<td><strong>llama.cpp</strong></td>
+<td>ggerganov</td>
+<td>C++</td>
+<td>CPU/Mac/边缘最佳</td>
+<td>GPU 不及 vLLM</td>
+<td>⭐⭐⭐⭐⭐ 边缘</td>
+</tr>
+<tr>
+<td><strong>Ollama</strong></td>
+<td>Ollama</td>
+<td>Go</td>
+<td>易用，封装 llama.cpp</td>
+<td>性能一般</td>
+<td>⭐⭐⭐⭐ 个人/原型</td>
+</tr>
+<tr>
+<td><strong>MLX-LM</strong></td>
+<td>Apple</td>
+<td>Python</td>
+<td>Apple Silicon 唯一最佳</td>
+<td>仅 Mac</td>
+<td>⭐⭐⭐⭐⭐ Mac</td>
+</tr>
+<tr>
+<td><strong>Triton Inference Server</strong></td>
+<td>NVIDIA</td>
+<td>C++</td>
+<td>多模型/多框架统一</td>
+<td>偏运维</td>
+<td>⭐⭐⭐⭐ 多模型</td>
+</tr>
+<tr>
+<td><strong>Xinference</strong></td>
+<td>Xorbits</td>
+<td>Python</td>
+<td>类 OpenAI API</td>
+<td>性能中等</td>
+<td>⭐⭐⭐⭐ 国产</td>
+</tr>
+<tr>
+<td><strong>LMDeploy</strong></td>
+<td>上海 AI Lab</td>
+<td>Python/C++</td>
+<td>国产/InternLM</td>
+<td>生态偏小</td>
+<td>⭐⭐⭐⭐</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>3. 选型决策树</h2>
+<pre><code>你的场景？
+├─ 个人开发/Mac → Ollama / MLX-LM
+├─ 边缘/CPU → llama.cpp + GGUF Q4
+├─ 生产服务（NV GPU）
+│   ├─ 单模型主力 → vLLM
+│   ├─ 复杂 Prompt（Agent/RAG）→ SGLang
+│   ├─ 多模型混合（含 ONNX/PyTorch）→ Triton
+│   └─ NVIDIA 极致性能 → TensorRT-LLM
+└─ 国产硬件（华为/寒武纪）→ LMDeploy / 厂商 SDK
+</code></pre>
+<p><strong>审核业务推荐组合</strong>：</p>
+<ul>
+<li><strong>RoBERTa 短文本</strong> → ONNX Runtime / Triton</li>
+<li><strong>Qwen3Guard 4B</strong> → vLLM</li>
+<li><strong>Qwen3 8B 复核</strong> → vLLM</li>
+<li><strong>Mac 本地开发</strong> → Ollama / MLX</li>
+<li><strong>多模型统一接入</strong> → Triton + vLLM Backend</li>
+</ul>
+<hr/>
+<h2>4. vLLM 核心功能与示例</h2>
+<h3>4.1 启动服务（OpenAI 兼容 API）</h3>
+<pre><code class="language-bash">python -m vllm.entrypoints.openai.api_server \
+  --model Qwen/Qwen3-8B \
+  --host 0.0.0.0 --port 8000 \
+  --tensor-parallel-size 2 \
+  --max-model-len 8192 \
+  --gpu-memory-utilization 0.9 \
+  --enable-prefix-caching \
+  --quantization awq
+</code></pre>
+<h3>4.2 客户端调用（直接用 OpenAI SDK）</h3>
+<pre><code class="language-python">from openai import OpenAI
+client = OpenAI(base_url="http://localhost:8000/v1", api_key="EMPTY")
+
+resp = client.chat.completions.create(
+    model="Qwen/Qwen3-8B",
+    messages=[{"role": "user", "content": "审核这段：xxx"}]
+)
+</code></pre>
+<h3>4.3 关键参数</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>含义</th>
+<th>推荐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tensor-parallel-size</code></td>
+<td>TP 并行卡数</td>
+<td>模型 ÷ 单卡显存</td>
+</tr>
+<tr>
+<td><code>max-model-len</code></td>
+<td>最大上下文</td>
+<td>按需</td>
+</tr>
+<tr>
+<td><code>gpu-memory-utilization</code></td>
+<td>显存占比</td>
+<td>0.9</td>
+</tr>
+<tr>
+<td><code>enable-prefix-caching</code></td>
+<td>前缀缓存</td>
+<td>✅ 总是开</td>
+</tr>
+<tr>
+<td><code>quantization</code></td>
+<td>量化方案</td>
+<td>awq / gptq / fp8</td>
+</tr>
+<tr>
+<td><code>dtype</code></td>
+<td>精度</td>
+<td>bfloat16</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>5. SGLang 强在哪</h2>
+<p><strong>核心创新</strong>：RadixAttention（树形 KV 缓存共享） + 结构化 Prompt 编程语言。</p>
+<pre><code class="language-python">import sglang as sgl
+
+@sgl.function
+def audit_chapter(s, text):
+    s += sgl.system("你是审核员")
+    s += sgl.user(text)
+    s += sgl.assistant_begin()
+    s += "判定：" + sgl.gen("verdict", choices=["通过", "屏蔽", "修改"])
+    s += "\n依据：" + sgl.gen("reason", max_tokens=200)
+</code></pre>
+<p><strong>优势</strong>：</p>
+<ul>
+<li>结构化输出比 vLLM 快 2~3×</li>
+<li>复杂 Agent 场景（多分支、JSON Mode）领先</li>
+<li>与 vLLM 的核心差距正在缩小</li>
+</ul>
+<hr/>
+<h2>6. llama.cpp / Ollama（边缘/个人）</h2>
+<p><strong>llama.cpp 强在</strong>：</p>
+<ul>
+<li>C++ 实现，零依赖</li>
+<li>GGUF 格式（INT4/Q4_K_M 量化）</li>
+<li>CPU/Metal/Vulkan/CUDA 全支持</li>
+<li>内存映射加载，启动秒级</li>
+</ul>
+<p><strong>Ollama</strong> = llama.cpp + 易用 API + 模型管理：</p>
+<pre><code class="language-bash">ollama pull qwen3:8b
+ollama run qwen3:8b "审核这段：xxx"
+# OpenAI 兼容 API
+curl http://localhost:11434/v1/chat/completions ...
+</code></pre>
+<p><strong>审核业务用法</strong>：</p>
+<ul>
+<li>读者 Mac 本地 Qwen3Guard-4B 训练后部署用 Ollama</li>
+<li>边缘机器（无 GPU）跑 Q4 量化 Qwen3-8B</li>
+</ul>
+<hr/>
+<h2>7. 性能基准（参考，Qwen3-8B BF16，A100 80GB）</h2>
+<table>
+<thead>
+<tr>
+<th>引擎</th>
+<th>单 Query 延迟</th>
+<th>32 并发 QPS</th>
+<th>TPS（output）</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>vLLM</td>
+<td>800ms</td>
+<td>80</td>
+<td>2500</td>
+<td>主力首选</td>
+</tr>
+<tr>
+<td>SGLang</td>
+<td>700ms</td>
+<td>95</td>
+<td>2800</td>
+<td>新王</td>
+</tr>
+<tr>
+<td>TGI</td>
+<td>900ms</td>
+<td>65</td>
+<td>2000</td>
+<td>老牌</td>
+</tr>
+<tr>
+<td>TensorRT-LLM</td>
+<td>600ms</td>
+<td>100</td>
+<td>3200</td>
+<td>NV 极致</td>
+</tr>
+<tr>
+<td>llama.cpp（GPU）</td>
+<td>1500ms</td>
+<td>30</td>
+<td>1200</td>
+<td>CPU/Mac 用</td>
+</tr>
+<tr>
+<td>Ollama</td>
+<td>2000ms</td>
+<td>20</td>
+<td>800</td>
+<td>个人用</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>注：实际数值依赖硬件、batch、量化方案。审核业务建议"自建 benchmark 数据集"实测。</p>
+</blockquote>
+<hr/>
+<h2>8. Triton Inference Server（多模型统一）</h2>
+<p><strong>核心价值</strong>：多框架（PyTorch/ONNX/TensorRT/vLLM）统一接入 + 模型管理 + 监控。</p>
+<pre><code>Triton Server
+├─ model_repository/
+│   ├─ roberta-audit/      (ONNX)
+│   ├─ qwen3guard-4b/      (vLLM Backend)
+│   ├─ paddleocr/          (Python Backend)
+│   └─ yolov11-violence/   (TensorRT)
+└─ HTTP/gRPC API
+</code></pre>
+<p>审核业务的"三模型级联 + OCR + 检测"用 Triton 统一接入是非常合适的。</p>
+<hr/>
+<h2>9. 关键优化技术深入</h2>
+<h3>9.1 PagedAttention</h3>
+<p>传统 KV-Cache 浪费 30~50% 显存（按最大长度预分配），PagedAttention 把它分页（类似操作系统虚拟内存），显存利用率 95%+。<strong>这是 vLLM 的核心创新</strong>。</p>
+<h3>9.2 Continuous Batching</h3>
+<p>传统 batching 等所有 query 完成才出下一批 → 利用率低。Continuous Batching 一旦某 query 完成就插入新 query，GPU 利用率 80%+。</p>
+<h3>9.3 Speculative Decoding</h3>
+<ul>
+<li>Draft 模型（小，快）连续生成 N 个 token</li>
+<li>Target 模型（大，准）一次验证</li>
+<li>验证通过的 token 直接采纳，省了 N-1 次大模型 forward</li>
+<li>vLLM 0.6+ 支持，2~4× 提速</li>
+</ul>
+<h3>9.4 Prefix Caching</h3>
+<p>多用户共享 system prompt → 把 KV 缓存共享，新请求只算 user 部分 → 系统提示越长收益越大（审核业务 system prompt 通常 1000+ token，收益巨大）。</p>
+<h3>9.5 量化</h3>
+<ul>
+<li><strong>AWQ</strong>（Activation-aware Weight Quantization） — 4bit，loss &lt; 1%</li>
+<li><strong>GPTQ</strong> — 4bit，老牌</li>
+<li><strong>FP8</strong> — H100/Hopper 专属</li>
+<li><strong>INT4-K</strong> — llama.cpp 专属</li>
+</ul>
+<p>详见 <a href="#/wiki-precision-and-quantization">precision-and-quantization</a>。</p>
+<hr/>
+<h2>10. 监控指标（生产必备）</h2>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TTFT</strong> (Time To First Token)</td>
+<td>首字延迟</td>
+</tr>
+<tr>
+<td><strong>TPOT</strong> (Time Per Output Token)</td>
+<td>每 token 延迟</td>
+</tr>
+<tr>
+<td><strong>吞吐 (TPS)</strong></td>
+<td>每秒生成 token 数</td>
+</tr>
+<tr>
+<td><strong>GPU 利用率</strong></td>
+<td>目标 &gt; 70%</td>
+</tr>
+<tr>
+<td><strong>显存使用</strong></td>
+<td>目标 &lt; 90%</td>
+</tr>
+<tr>
+<td><strong>KV Cache 命中率</strong></td>
+<td>Prefix Caching 收益</td>
+</tr>
+<tr>
+<td><strong>Queue 排队</strong></td>
+<td>请求堆积告警</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>11. 常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OOM</strong></td>
+<td>降 max_model_len / 量化 / 减 TP</td>
+</tr>
+<tr>
+<td><strong>vLLM CUDA 版本不匹配</strong></td>
+<td>用官方 Docker</td>
+</tr>
+<tr>
+<td><strong>多模型混部互抢</strong></td>
+<td>用 Triton 统一调度</td>
+</tr>
+<tr>
+<td><strong>首字延迟高</strong></td>
+<td>开 prefix caching + 预热</td>
+</tr>
+<tr>
+<td><strong>量化掉点</strong></td>
+<td>用业务评测集对比 + 必要时不量化</td>
+</tr>
+<tr>
+<td><strong>流式输出乱</strong></td>
+<td>客户端解析 SSE 严格遵循 OpenAI 格式</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>生产首选 vLLM</strong>，复杂 Agent 选 SGLang</li>
+<li><strong>边缘/Mac 用 llama.cpp/Ollama/MLX</strong></li>
+<li><strong>多模型用 Triton 统一管控</strong></li>
+<li><strong>Prefix Caching + Continuous Batching + AWQ</strong> 是当下三大杀手锏</li>
+<li><strong>必须自建 benchmark 评测集</strong>，引擎选型不能只看官方数字</li>
+</ol>
+<hr/>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-quantization-deployment">quantization-deployment</a> — 量化部署</li>
+<li><a href="#/wiki-model-formats-gguf-onnx">model-formats-gguf-onnx</a> — 模型格式</li>
+<li><a href="#/wiki-mlops-engineering">mlops-engineering</a> — MLOps 体系</li>
+<li><a href="#/wiki-gpu-and-distributed-training">gpu-and-distributed-training</a> — 训练侧</li>
+<li><a href="#/wiki-llm-vlm-model-index">llm-vlm-model-index</a> — 模型索引</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li>vLLM/SGLang/TGI/llama.cpp 官方文档</li>
+
+</ul>

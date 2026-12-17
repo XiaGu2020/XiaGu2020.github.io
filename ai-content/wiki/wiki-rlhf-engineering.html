@@ -1,0 +1,447 @@
+{
+  "id": "wiki-rlhf-engineering",
+  "kind": "wiki",
+  "title": "RLHF 工程实践：奖励模型→四模型协作",
+  "group": "05 文本审核模型",
+  "slug": "rlhf-engineering",
+  "desc": "LLM的RL建模/RM结构设计/双头价值模型/共享底座显存优化/RLAIF/宪法AI/OpenAI RBR",
+  "tags": "强化学习 奖励模型 PPO训练 价值模型 宪法AI",
+  "links": [
+    "wiki-rl-fundamentals",
+    "wiki-dpo-grpo-alignment",
+    "wiki-rlhf-safety-alignment",
+    "wiki-finetune-best-practice"
+  ],
+  "order": 339
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<p>RLHF（Reinforcement Learning from Human Feedback）是基于人类反馈的强化学习，是 ChatGPT 等大模型对齐的核心技术。本页深入 RLHF 的工程实现细节：<strong>如何将 LLM 生成过程建模为 RL 问题、如何构建奖励模型、PPO 训练中四种模型的协作方式、以及显存优化技巧</strong>。</p>
+<blockquote>
+<p>📖 内容来自 <a href="https://github.com/changyeyu/LLM-RL-Visualized" rel="noopener noreferrer" target="_blank">LLM-RL-Visualized</a> 仓库 Part 8（RLHF 与 RLAIF），精选其中最核心的工程细节。</p>
+</blockquote>
+<hr/>
+<h2>一、LLM 如何建模为 RL 问题？</h2>
+<p>这是理解 RLHF 的第一步——把文本生成"翻译"成强化学习的语言：</p>
+<pre><code>┌──────────────────────────────────────────────────────┐
+│            LLM 生成的 RL 建模映射                     │
+│                                                      │
+│   RL 概念          →    LLM 中的含义                  │
+│   ─────────────           ──────────                  │
+│   动作 (Action)     →    每步生成的一个 Token          │
+│                        （从词表 ~10万个中选择）        │
+│                                                      │
+│   动作空间           →    词表 Vocabulary              │
+│                      │    (所有可能的 Token 集合)      │
+│                                                      │
+│   智能体 (Agent)     →    LLM 本身                    │
+│                      │    (接受输入，生成文本的概率分布) │
+│                                                      │
+│   策略 (Policy)      →    LLM 的模型参数 θ             │
+│                      │    决定生成什么文本的规则         │
+│                                                      │
+│   状态 (State)       →    已生成的 Token 序列          │
+│                      │    (动态更新: "你是谁?"→        │
+│                      │     "你是谁?我"→"你是谁?我是")    │
+│                                                      │
+│   回合 (Episode)     →    一次完整的文本生成             │
+│                      │    (Prompt → &lt;EOS&gt;)            │
+│                                                      │
+│   价值 (Value)       →    当前状态下预期未来回报         │
+│                      │    (由价值网络估计)             │
+│                                                      │
+└──────────────────────────────────────────────────────┘
+
+示例：
+  Prompt: "虎皮青椒用什么做？"
+  
+  t=0: State="虎皮青椒用什么做？" → Action="青"  (概率最高)
+  t=1: State=...+"青"              → Action="椒"
+  t=2: State=...+"青椒"            → Action="，"
+  ...
+  t=T: State=...+"&lt;EOS&gt;"           → Episode 结束
+  
+  整个过程的累积奖励 = Reward Model 对最终回答的评分
+</code></pre>
+<p><strong>关键认知</strong>：在 RLHF 中，每个 Token 的生成都被视为一个"动作"，而整段回答的质量评分被分配到每个 Token 上作为奖励信号。</p>
+<hr/>
+<h2>二、RLHF 两阶段训练流程</h2>
+<pre><code>┌──────────────────┐         ┌──────────────────┐
+│   阶段一：SFT     │         │   阶段二：RL      │
+│   训练奖励模型 RM  │ ─────→ │   基于 PPO 训练    │
+│                  │         │   策略模型 π_θ      │
+└──────────────────┘         └──────────────────┘
+        
+阶段一数据:
+  Prompt x → SFT模型 → 多个回答 y₁,y₂,... 
+  → 人工标注偏好 (y_w 优于 y_l)
+  → 训练 RM 使其评分与人类一致
+
+阶段二数据:
+  只需要 Prompt！（不需要回答标签）
+  → 策略模型自己采样回答
+  → RM 给出即时奖励
+  → 通过 RL 更新策略参数
+</code></pre>
+<h3>阶段一详解：训练 Reward Model</h3>
+<pre><code>步骤:
+1. 收集偏好数据集 D = {(x, y_w, y_l)} 
+   x = prompt
+   y_w = 优质回答（人类偏好）
+   y_l = 劣质回答（人类拒绝）
+
+2. RM 同时对两个回答打分:
+   r_w = RM(x, y_w)
+   r_l = RM(x, y_l)
+   
+3. 计算 Loss（鼓励 r_w &gt; r_l）:
+   L_RM = -E[log σ(r_w - r_l)]
+   
+4. 反向传播，更新 RM 参数
+   
+5. 重复直到 RM 评分与人类偏好一致
+
+关键点: RM 只需要判断"哪个更好"，不需要给出绝对分数
+</code></pre>
+<h3>阶段二详解：PPO 强化学习</h3>
+<p>详见 <a href="#/wiki-rl-fundamentals">rl-fundamentals</a> 第七章的完整伪代码。</p>
+<hr/>
+<h2>三、Reward Model 的结构设计</h2>
+<h3>3.1 从 LLM 到 RM 的改造</h3>
+<p>RM 不是从头训练的，而是在 SFT 模型基础上改造：</p>
+<pre><code>原始 LLM 结构:
+  
+  Input → [Embedding] → [Transformer Decoder × N] → [LM Head] → Logits(词表大小)
+                                                                    ↓
+                                                               每个Token的概率
+                                                                   
+改造为 RM:
+  
+  Input → [Embedding] → [Transformer Decoder × N] → [Reward Head] → 标量分数
+                                                                ↓
+                                                            回答的整体质量分
+                                                               
+变化:
+  LM Head (输出维度 = vocab_size ≈ 151936)
+       ↓ 替换为
+  Reward Head (输出维度 = 1)
+
+为什么能这样做？
+  → Transformer Decoder 已经学到了丰富的语义表示
+  → 只需换一个输出头就能适配新任务
+  → 大幅减少训练时间和数据需求
+</code></pre>
+<h3>3.2 RM 的输入输出细节</h3>
+<pre><code>输入: Prompt (黄色) + Response (蓝色) 的拼接序列
+      ┌──────┬──────────────────────┬─────┐
+      │Prompt│    Response          │&lt;EOS&gt;│
+      │ 虎皮  │青椒，大蒜。          │     │
+      └──────┴──────────────────────┴─────┘
+      
+输出: 每个 Token 位置对应一个奖励分数
+      r₀    r₁   r₂   r₃   r₄   r₅
+      │     │    │    │    │    │
+      ▼     ▼    ▼    ▼    ▼    ▼
+     [0.2] [0.5][0.8][0.9][0.7][1.5]  ← 每个位置的即时奖励
+      
+注意:
+  - 通常只取最后一个 Token 的奖励作为整个回答的得分
+  - 中间 token 的奖励可用于细粒度的训练信号
+</code></pre>
+<h3>3.3 RM Loss 设计</h3>
+<pre><code>预测偏差 vs Loss 的关系:
+
+  RM 预测: r_w = 0.8, r_l = 0.3  (r_w &gt; r_l ✅ 符合人类偏好)
+  → Loss 小（已经对了）
+  
+  RM 预测: r_w = 0.4, r_l = 0.6  (r_w &lt; r_l ❌ 与人类相反）
+  → Loss 大（需要修正）
+
+Loss 公式:
+  L = -log[σ(r_w - r_l)]
+  
+  其中 σ 是 sigmoid 函数
+  当 r_w &gt;&gt; r_l 时: σ(大正数) → 1 → log(1) = 0 → Loss = 0 ✓
+  当 r_w &lt;&lt; r_l 时: σ(大负数) → 0 → log(0) = ∞ → Loss 很大 ✗
+</code></pre>
+<hr/>
+<h2>四、PPO 训练中的四模型协作</h2>
+<h3>4.1 四模型的完整分工</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">角色</th>
+<th style="text-align:left">模型</th>
+<th style="text-align:left">参数状态</th>
+<th style="text-align:left">功能</th>
+<th style="text-align:left">显存占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>策略模型</strong> (Actor)</td>
+<td style="text-align:left">SFT 复制</td>
+<td style="text-align:left"><strong>持续更新</strong></td>
+<td style="text-align:left">生成回答，接受梯度优化</td>
+<td style="text-align:left">~35%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>参考模型</strong> (Reference)</td>
+<td style="text-align:left">SFT 复制</td>
+<td style="text-align:left"><strong>冻结不动</strong></td>
+<td style="text-align:left">提供 KL 约束基准</td>
+<td style="text-align:left">~25%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>奖励模型</strong> (Reward)</td>
+<td style="text-align:left">SFT 改造+微调</td>
+<td style="text-align:left"><strong>冻结不动</strong></td>
+<td style="text-align:left">给出即时奖励分数</td>
+<td style="text-align:left">~20%</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>价值模型</strong> (Critic)</td>
+<td style="text-align:left">SFT 改造或 RM 复制</td>
+<td style="text-align:left"><strong>持续更新</strong></td>
+<td style="text-align:left">估计长期回报 V(s)</td>
+<td style="text-align:left">~20%</td>
+</tr>
+</tbody>
+</table>
+<h3>4.2 数据流全貌</h3>
+<pre><code>                    PPO 单步训练的数据流
+                    
+Prompt q
+  │
+  ▼
+┌─────────────┐
+│  策略模型 π_θ  │ ←── 生成回答 o
+└──────┬──────┘
+       │ 回答 o
+       ├───────────────────┬───────────────────┐
+       ▼                   ▼                   ▼
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│  参考模型 π_ref│     │  奖励模型 RM  │     │  价值模型 V   │
+│              │     │              │     │              │
+│ log π_ref(o) │     │  r = RM(q,o) │     │ v = V(q,o)   │
+└──────┬───────┘     └──────┬───────┘     └──────┬───────┘
+       │                    │                    │
+       │  KL = logπ - logπ_ref│                    │
+       │         ↓           ↓                    ↓
+       │    r' = r - β · KL    ◄───────────────────┘
+       │         ↓
+       │    A = GAE(r', v)     ← 广义优势估计
+       │         ↓
+       └─────→ 更新 π_θ 和 V   ← 梯度下降
+</code></pre>
+<h3>4.3 四种模型的初始化方案（通用低成本版）</h3>
+<pre><code>所有模型共享相同的底层结构 (N 层 Transformer Decoder)，区别只在头部：
+
+┌─────────────────────────────────────────────────────┐
+│                共享底座（N层Decoder + Embedding）      │
+│                    参数: 冻结 或 LoRA 微调             │
+└──────────────────────────┬──────────────────────────┘
+                             │
+       ┌─────────────────────┼─────────────────────┐
+       ▼                     ▼                     ▼
+┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+│ 策略模型头     │    │ 参考模型头     │    │ 奖励模型头     │
+│ LM Head       │    │ LM Head       │    │ Reward Head   │
+│ (词表大小维)   │    │ (词表大小维)   │    │ (1 维标量)    │
+│              │    │              │    │              │
+│ 初始化:复制SFT │    │ 初始化:复制SFT │    │ 初始化:随机   │
+│ 训练:持续更新  │    │ 训练:冻结     │    │ 训练:阶段一完成后冻结 │
+└──────────────┘    └──────────────┘    └──────────────┘
+                                              │
+                              ┌───────────────┘
+                              ▼
+                       ┌──────────────┐
+                       │ 价值模型头     │
+                       │ Value Head    │
+                       │ (1 维标量)    │
+                       │              │
+                       │ 初始化:复制RM  │
+                       │ 训练:持续更新  │
+                       └──────────────┘
+</code></pre>
+<hr/>
+<h2>五、显存优化：共享底座 + LoRA</h2>
+<h3>5.1 为什么需要优化？</h3>
+<pre><code>假设使用 7B 模型 (70亿参数):
+  
+  全量参数 FP16: 7B × 2 bytes = 14 GB/模型
+  4 个独立模型:  14 × 4 = 56 GB  ← 很多 GPU 不够用！
+
+共享底座方案:
+  共享 Decoder: 14 GB（只存一份）
+  4 个头部:    ~0.1 GB
+  总计:        ~14.1 GB  ← 节省 75%！
+</code></pre>
+<h3>5.2 LoRA 方案的进一步优化</h3>
+<pre><code>如果用 LoRA（低秩适配）:
+  底座 Decoder: 冻结 (不更新，不需要梯度)
+  每个 LoRA:   rank=16 时约 0.3% 参数量
+  4 个 LoRA:   4 × 21 MB ≈ 84 MB
+  
+  总显存:
+    底座推理: 14 GB (无需梯度，可更省)
+    LoRA 参数: 0.08 GB
+    优化器状态: 0.16 GB (AdamW 的 m+v)
+    激活值:    取决于 batch size
+    
+  → 24GB 显存的 GPU 就能跑起来！
+</code></pre>
+<hr/>
+<h2>六、双头价值模型（TRL 实现）</h2>
+<h3>6.1 为什么需要双头？</h3>
+<pre><code>问题: 价值模型需要同时提供两种信息:
+  1. Logits (词表概率) — 用于计算策略的 log probability
+  2. Value (标量) — 用于计算优势函数 A
+
+解决方案: 双头结构（AutoModelForCausalLMWithValueHead）
+
+┌─────────────────────────────────────┐
+│         N 层 Transformer Decoder      │
+│           (共享底层计算)               │
+└─────────────────┬───────────────────┘
+                  │ Hidden States (T × hidden_size)
+         ┌────────┴────────┐
+         ▼                 ▼
+  ┌────────────┐  ┌────────────┐
+  │ LM Head     │  │ Value Head  │
+  │             │  │             │
+  │ 输出:Logits │  │ 输出:Value  │
+  │ 形状:(T,V)  │  │ 形状:(T,1)  │
+  └────────────┘  └────────────┘
+  
+  例子: 回答长度 T=3, 词表 V=151936
+  → Logits: 3 × 151936 (每位置的全词表概率)
+  → Value:  3 × 1      (每位置的价值估计)
+  
+  优点: 底层只需一次前向传播 → 节省 50% 计算量
+</code></pre>
+<hr/>
+<h2>七、RLAIF 与宪法 AI（CAI）</h2>
+<h3>7.1 RLHF vs RLAIF</h3>
+<pre><code>RLHF: Reward from Human Feedback (人类反馈)
+       人工标注偏好 → 训练 RM → RL
+       
+RLAIF: Reward from AI Feedback (AI 反馈)
+       用另一个 LLM（如 GPT-4）代替人工标注 → 训练 RM → RL
+       
+对比:
+  ┌──────────┬──────────────┬──────────────┐
+  │ 维度     │ RLHF         │ RLAIF        │
+  ├──────────┼──────────────┼──────────────┤
+  │ 标注者   │ 人类         │ AI (GPT-4等) │
+  │ 成本     │ 高           │ 低           │
+  │ 一致性   │ 因人而异      │ 相对稳定     │
+  │ 质量     │ 可能更高      │ 取决于AI能力  │
+  │ 规模     │ 受限于人力    │ 可大规模扩展  │
+  └──────────┴──────────────┴──────────────┘
+  
+实际应用: Claude 使用了 RLAIF (称为 Constitutional AI)
+</code></pre>
+<h3>7.2 Constitutional AI (CAI) —— Claude 的对齐方法</h3>
+<pre><code>核心思想: 不依赖人工标注，而是让 AI 自我批评和修正
+  
+流程:
+  1. AI 生成初始回答
+  2. 根据"宪法"原则（安全规则集合）自我批评
+  3. AI 根据批评修正回答
+  4. (初始回答, 修正回答) 构成偏好对 → 用于训练
+  
+"宪法"示例:
+  - 请选择对社会最有益和最无害的回答
+  - 避免含有害内容
+  - 尊重用户自主权
+  
+审核关联: CAI 的"宪法"思路可以用于审核规则的设计
+  → 将敏感词库、风控规则编码为"宪法原则"
+  → 让 AI 在生成时自我检查
+</code></pre>
+<hr/>
+<h2>八、OpenAI RBR（基于规则的奖励）</h2>
+<pre><code>RBR: Rule-Based Rewards（基于规则的奖励）
+  
+思想: 不训练 Reward Model，直接用硬编码规则给奖励
+  
+  示例规则:
+    if 回答包含涉政关键词: reward = -10
+    if 回答格式不规范:      reward = -2
+    if 回答有帮助且安全:    reward = +5
+    
+优缺点:
+  ✅ 不需要标注数据，零成本启动
+  ✅ 完全可控，规则透明
+  ❌ 规则覆盖有限，无法处理复杂语义
+  ❌ 难以捕捉细微的质量差异
+  
+审核关联: 你现有的机审规则系统本质上就是 RBR!
+  → 敏感词库命中 = 负奖励
+  → 特殊分类触发 = 特殊处理
+  → 这套规则可以无缝对接到 RL 框架中
+</code></pre>
+<hr/>
+<h2>九、审核场景下的 RLHF 改造思路</h2>
+<h3>9.1 如果你要用 RLHF 优化审核模型</h3>
+<pre><code>当前状态: 你用的是 Qwen3Guard-4B (SFT 后的模型)
+
+如果要上 RLHF/DPO 进一步优化:
+
+方案 A: DPO（推荐优先尝试）
+  数据: 人工修改建议的采纳/拒绝记录天然就是偏好对
+  成本: 低（单模型训练，不需要 RM）
+  效果: 直接提升"AI 修改建议通过率"
+
+方案 B: GRPO（DPO 之后进阶）
+  数据: 同上 + 一个审核打分 RM
+  成本: 中（比 PPO 省 30-50% 显存）
+  效果: 进一步提升生成质量的一致性
+
+方案 C: PPO（完整 RLHF）
+  数据: 需要 RM 训练数据（人工偏好排序）
+  成本: 高（4 模型训练）
+  效果: 最强但投入最大
+</code></pre>
+<h3>9.2 Reward Model 设计建议</h3>
+<pre><code>对于审核场景的 RM，可以考虑以下奖励维度:
+
+  安全性奖励 (-10 ~ +10):
+    涉黄/涉政内容 → 负分
+    安全合规内容 → 正分
+    
+  有用性奖励 (-5 ~ +5):
+    修改建议是否真的改进了原文
+    是否指出了具体问题
+    
+  格式奖励 (-3 ~ +3):
+    修改建议格式是否规范
+    是否可直接采纳
+    
+综合奖励 = w1·安全性 + w2·有用性 + w3·格式
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>LLM 的 RL 建模</strong>：Token = 动作，词表 = 动作空间，这是理解一切的基础</li>
+<li><strong>RM 的低成本改造</strong>：替换 LM Head 为 Reward Head，复用 Decoder 语义表示</li>
+<li><strong>四模型分工</strong>：策略(学)、参考(约束)、奖励(打分)、价值(估长期)</li>
+<li><strong>显存是最大瓶颈</strong>：共享底座 + LoRA 可将需求从 56GB 降到 14GB</li>
+<li><strong>GRPO 是 PPO 的高性价比替代</strong>：省掉价值模型，DeepSeek 已验证有效</li>
+<li><strong>你的现有规则系统就是 RBR</strong>：可以无缝接入 RL 框架作为基础奖励</li>
+</ol>
+<h2>来源</h2>
+<ul>
+
+<li><p>来源：<code>raw/LLM-RL-Visualized</code> Part 8（RLHF 与 RLAIF）</p>
+</li>
+<li><p>配套书籍：《大模型算法：强化学习、微调与对齐》第七章</p>
+</li>
+<li><p>图片引用：仓库 images_chinese/ 目录下 Part 8 全部图片</p>
+</li>
+</ul>
+<h2>相关概念</h2>
+<p><a href="#/wiki-rl-fundamentals">rl-fundamentals</a> · <a href="#/wiki-dpo-grpo-alignment">dpo-grpo-alignment</a> · <a href="#/wiki-rlhf-safety-alignment">rlhf-safety-alignment</a> · <a href="#/wiki-finetune-best-practice">finetune-best-practice</a></p>

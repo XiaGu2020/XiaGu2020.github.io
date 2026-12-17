@@ -1,0 +1,176 @@
+{
+  "id": "wiki-interview-star-case-bank",
+  "kind": "wiki",
+  "title": "审核工程 STAR 案例练习",
+  "group": "11 项目与答辩",
+  "slug": "interview-star-case-bank",
+  "desc": "从八个场景练习陈述职责、证据和结果。",
+  "tags": "面试 STAR 项目经验 案例库",
+  "links": [
+    "wiki-interview-p8-p9-strategy",
+    "wiki-interview-java-to-ai-story",
+    "wiki-interview-moderation-system-design",
+    "wiki-audit-confidence-routing",
+    "wiki-audit-data-flywheel",
+    "wiki-qwen3guard-training-handbook",
+    "wiki-qwen3guard-lora-demo-practice",
+    "wiki-chapter-data-quality-analysis",
+    "wiki-audit-human-review",
+    "wiki-ai-landscape-2026-h2",
+    "wiki-video-audit-techniques",
+    "wiki-three-model-cascade",
+    "wiki-llm-wiki-pattern",
+    "wiki-knowledge-compilation",
+    "wiki-ai-2026-interview-roadmap"
+  ],
+  "order": 419
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+
+<h2>概述</h2>
+<p>这里用八个业务场景练习 STAR 表达。练习时用自己的实测结果说明成效。</p>
+<hr/>
+<h2>案例总览</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">案例</th>
+<th style="text-align:left">主打能力</th>
+<th style="text-align:left">适用问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left">风险评分卡 + 入审率优化</td>
+<td style="text-align:left">降本增效 / 量化思维</td>
+<td style="text-align:left">"最有成就感的项目"</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">批量 批处理审核框架</td>
+<td style="text-align:left">技术攻坚 / 架构</td>
+<td style="text-align:left">"复杂的系统设计"</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left">章节自动屏蔽复核数据合并</td>
+<td style="text-align:left">数据工程 / 细节严谨</td>
+<td style="text-align:left">"处理过的脏数据问题"</td>
+</tr>
+<tr>
+<td style="text-align:left">4</td>
+<td style="text-align:left">违规标签导出 Bug 治理</td>
+<td style="text-align:left">质量意识 / 业务理解</td>
+<td style="text-align:left">"印象最深的 Bug"</td>
+</tr>
+<tr>
+<td style="text-align:left">5</td>
+<td style="text-align:left">视频机审提交 + 复核链路</td>
+<td style="text-align:left">跨模态 / 新业务</td>
+<td style="text-align:left">"从 0 到 1"</td>
+</tr>
+<tr>
+<td style="text-align:left">6</td>
+<td style="text-align:left">Qwen3Guard 本地部署 + LoRA</td>
+<td style="text-align:left">AI 落地 / 学习能力</td>
+<td style="text-align:left">"AI 实践"（转型核心证据）</td>
+</tr>
+<tr>
+<td style="text-align:left">7</td>
+<td style="text-align:left">审核效率指标体系（14 项指标）</td>
+<td style="text-align:left">数据驱动 / 跨部门</td>
+<td style="text-align:left">"推动的流程改进"</td>
+</tr>
+<tr>
+<td style="text-align:left">8</td>
+<td style="text-align:left">审核知识库（本库，180+ 页）</td>
+<td style="text-align:left">沉淀能力 / 元能力</td>
+<td style="text-align:left">"你的学习方法"（杀手锏）</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>案例 1：风险评分卡 —— 入审率 35% 的降本仗</h2>
+<ul>
+<li><strong>S/T</strong>：大量章节存量 + 日增万级，入审率 ~35% 偏高，人工审核成本压不住；且风险分布极度长尾——大部分流量是无害的。</li>
+<li><strong>A</strong>：把"是否入审"从单一规则改为<strong>多维度加权评分卡</strong>（涉政/涉黄/关键词命中/拼音关键词命中加权着色），按分数分层：高置信拦截、低置信直放、中间带入审。关键是<strong>阈值不是拍脑袋</strong>——用历史人工审核记录回测每档的误伤/漏过，选业务可接受的点。</li>
+<li><strong>R</strong>：入审率下降 X 个百分点，人工审核量等比下降；且评分卡每维度的分值可解释，法务/运营都能看懂（<strong>可解释性是审核系统的硬需求</strong>）。</li>
+<li><strong>预期追问</strong>：阈值怎么定的？→ 回测 + 分位数；对抗演化怎么办？→ 每月校准 + 命中日志聚类发现新变体；为什么不用 ML 打分？→ 词表可审计、变更可回滚，监管场景规则优先（然后承认：规则的天花板就是语义理解，这正是我转向 LLM 的原因）。</li>
+<li><strong>链接</strong>：<a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a>（分层思想的 LLM 版）</li>
+</ul>
+<h2>案例 2：批量 批处理审核框架</h2>
+<ul>
+<li><strong>S/T</strong>：全本审读需求——整本书级别的批量审核，单章逻辑完全不够用；任务分发、状态流转、AI 辅助提示、AI 修改建议四阶段要串起来。</li>
+<li><strong>A</strong>：Java 四层架构（Interface/Model→Impl→Router→Service）+ 任务表驱动（任务、明细、调度配置与项目，project 带 ai_model 字段——<strong>模型可配置是核心设计</strong>，换模型不动代码）。</li>
+<li><strong>R</strong>：支撑多项目并行接入，新审核项目接入从周级降到天级；ai_model 字段让模型升级变成配置变更。</li>
+<li><strong>预期追问</strong>：为什么模型字段放 project 级不放全局？→ 不同项目对延迟/成本/精度取舍不同；批任务失败恢复？→ 任务状态机 + 断点续跑。</li>
+<li><strong>P9 信号</strong>：主动说"这个设计后来被验证是对的——2026 模型'周抛时代'，模型层可热插拔的价值比我当初想的还大（<a href="#/wiki-ai-landscape-2026-h2">ai-landscape-2026-h2</a>）。"</li>
+</ul>
+<h2>案例 3：章节自动屏蔽复核数据合并</h2>
+<ul>
+<li><strong>S/T</strong>：自动屏蔽的章节需要复核，但数据散在模型结果表和 复核 审核日志表，靠 cbid/ccid 关联，口径不一致、量大（Excel/CSV 大表导出）。</li>
+<li><strong>A</strong>：以模型结果表为基表，通过 cbid/ccid 关联 复核，统一口径；处理大批量时先逐行校验再按库聚合（MySQL/Impala-Hive 分库分离，日志 分片表）。</li>
+<li><strong>R</strong>：复核数据从"人工对表"变成自动产出，口径一致性有校验兜底。</li>
+<li><strong>预期追问</strong>：关联不上的脏数据怎么办？→ 明确口径（以哪张表为准）+ 告警不静默丢弃——<strong>这是统计口径敏感性的最佳展示</strong>（读者对"剔除长尾算均值"的敏感就是这来的）。</li>
+</ul>
+<h2>案例 4：违规标签导出 Bug —— 单章"标签通过"误显</h2>
+<ul>
+<li><strong>S/T</strong>：导出的违规标签里，单章内容的【标签通过】被误显示为"全本审读审核标签通过"——语义混淆会导致运营误判处置等级。</li>
+<li><strong>A</strong>：定位到 两个导出入口 的导出逻辑复用了同一枚举文案；把单章的【标签通过】细分为【标签通过-已涉违规】→"已涉违规未修改" / 【标签通过-可疑元素】→"可疑元素未修改"。</li>
+<li><strong>R</strong>：文案语义与处置动作一一对应，运营误判归零。</li>
+<li><strong>讲法要点</strong>：把"改文案"讲成"<strong>语义与处置动作的对齐问题</strong>"——小 Bug 讲出大思考，这是三面加分项。</li>
+</ul>
+<h2>案例 5：视频机审提交 + 复核链路（漫剧审核）</h2>
+<ul>
+<li><strong>S/T</strong>：漫剧业务扩张，视频审核只有人工；要建 视频任务 提交链路 + 素材 复核逻辑。</li>
+<li><strong>A</strong>：仿照一审字段模式设计复核数据结构；关键设计——异步审核任务 <strong>受理后返回任务号，处理结果通过回调更新</strong>（异步解耦，慢推理/慢回调不阻塞主链路，对账兜底）。</li>
+<li><strong>R</strong>：视频审核从纯人工到机审先行；抽帧 + 多通道并行的方案预留（<a href="#/wiki-video-audit-techniques">video-audit-techniques</a>）。</li>
+<li><strong>预期追问</strong>：回调丢了怎么办？→ 对账任务 + 幂等设计；这题同时展示"跨模态"和"异步系统设计"两个能力。</li>
+</ul>
+<h2>案例 6：Qwen3Guard 本地部署 + LoRA 微调（AI 转型核心证据 ★）</h2>
+<ul>
+<li><strong>S/T</strong>：验证 LLM 能否承接机审层——用真实审核场景测试，成本和延迟要可控。</li>
+<li><strong>A</strong>：Ollama 本地部署 Qwen3Guard-4B（Q4 量化，Mac 可跑）→ 按审核规范构造指令数据集 → LoRA 微调（r=16，混入通用数据防灾难性遗忘）→ 对比基座的误伤/漏过。</li>
+<li><strong>R</strong>：PoC 跑通全链路：量化部署→数据构造→微调→评估；结论是<strong>4B 判别 + LLM 边界兜底的级联架构</strong>比单模型更优。</li>
+<li><strong>预期追问</strong>：微调数据哪来？→ 人工审核记录就是天然标注池（接 <a href="#/wiki-audit-data-flywheel">audit-data-flywheel</a>）；为什么不用 API？→ 合规 + 成本 + 可控（审核数据不出域）。</li>
+<li><strong>链接</strong>：<a href="#/wiki-qwen3guard-training-handbook">qwen3guard-training-handbook</a> · <a href="#/wiki-qwen3guard-lora-demo-practice">qwen3guard-lora-demo-practice</a> · <a href="#/wiki-three-model-cascade">three-model-cascade</a></li>
+</ul>
+<h2>案例 7：审核效率指标体系（14 项指标）</h2>
+<ul>
+<li><strong>S/T</strong>：一审/上报效率说不清——管理层要量化，但直接平均会被长尾污染（超长章节/超时任务把均值拉爆）。</li>
+<li><strong>A</strong>：定义 14 项指标（量/时长/字数/章节数等），<strong>剔除长尾再算均值</strong>（P50/P95 并报），先逐行明细再按库聚合；SQL 分库组织（事务数据 走 MySQL，日志 分片走 Impala/Hive）。</li>
+<li><strong>R</strong>：效率看板落地，为评分卡阈值调整提供了数据依据——<strong>案例 7 是案例 1 的上游</strong>（这种"指标驱动决策"的串联讲法非常 P9）。</li>
+<li><strong>预期追问</strong>：为什么 P95 不 P99？→ 审核场景尾部是人工干预对象不是系统优化对象（口径！口径！口径！）</li>
+</ul>
+<h2>案例 8：审核知识库（杀手锏，主动抛出）</h2>
+<ul>
+<li><strong>S/T</strong>：转型知识散落在几十个来源里（开源书/课程/源码分析），遗忘曲线杀不死。</li>
+<li><strong>A</strong>：按 Karpathy LLM Wiki 模式自建知识编译系统：raw（只增不改）→ wiki（LLM 编译，185+ 页，双链图谱）→ outputs（报告/教材）；配周度 lint 自动化体检（死链/孤立页/矛盾检查），并按季度结合全网最新进展做内容版本升级（2026-09 已完成一次：模型索引 4月版→9月版）。</li>
+<li><strong>R</strong>：75 万字体系化知识 + 21 周 P8/P9 教材（120+ 题）+ 连续 14 周健康度全绿的图谱。</li>
+<li><strong>为什么是杀手锏</strong>：它同时证明<strong>工程化能力</strong>（自动 lint/编译流水线）、<strong>学习能力</strong>（21 周课程）、<strong>沉淀习惯</strong>（P9 最看重的可复制方法论）。面试官问"你的学习方法是什么"时，这个故事没有对手。</li>
+<li><strong>链接</strong>：<a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> · <a href="#/wiki-knowledge-compilation">knowledge-compilation</a> · <a href="#/wiki-ai-2026-interview-roadmap">ai-2026-interview-roadmap</a></li>
+</ul>
+<hr/>
+<h2>使用方法</h2>
+<ol>
+<li>每个案例写 300 字逐字稿，口述 3 遍直到 90 秒内讲完 R</li>
+<li><strong>数据占位符面试前替换成最新真实值</strong>（⚠️ 本页数据是骨架值）</li>
+<li>案例间主动串联（7→1，6→飞轮，8→一切），串联 = 体系思维 = P9</li>
+<li>每次真实面试被追问的新角度，回写对应案例的"预期追问"</li>
+</ol>
+<h2>关键要点</h2>
+<ol>
+<li>8 案覆盖降本/攻坚/质量/跨模态/AI/数据/协作/沉淀 8 类问题，<strong>任何"讲个项目"都有弹药</strong></li>
+<li>讲法核心是 trade-off + 代价承认，不是"做成了"</li>
+<li>案例串联（指标→决策、PoC→飞轮）是 P9 信号</li>
+<li>案例是"进行时"：面试追问不断回写，越用越锋利</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-interview-p8-p9-strategy">interview-p8-p9-strategy</a> — 案例在四轮中的分布</li>
+<li><a href="#/wiki-interview-java-to-ai-story">interview-java-to-ai-story</a> — 案例背后的叙事主线</li>
+<li><a href="#/wiki-interview-moderation-system-design">interview-moderation-system-design</a> — 案例的系统设计版展开</li>
+</ul>

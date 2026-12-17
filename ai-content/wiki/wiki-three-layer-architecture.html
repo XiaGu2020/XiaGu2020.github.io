@@ -1,0 +1,280 @@
+{
+  "id": "wiki-three-layer-architecture",
+  "kind": "wiki",
+  "title": "三层架构",
+  "group": "C 知识库维护",
+  "slug": "three-layer-architecture",
+  "desc": "Raw、Wiki、Schema 三层职责",
+  "tags": "架构 Karpathy 核心概念",
+  "links": [
+    "wiki-four-phase-pipeline",
+    "wiki-llm-wiki-pattern",
+    "wiki-scale-strategies",
+    "wiki-schema-config"
+  ],
+  "order": 454
+}
+---
+<h2>概述</h2>
+<p>Karpathy LLM Wiki 的核心架构由三层组成：Raw Sources（原始资料层）、Wiki（编译知识层）、Schema（规则配置层）。三层职责分明，通过严格的读写权限控制实现人机协作。这一架构是整个知识库系统的地基，所有工作流和扩展方案都建立在此基础之上。</p>
+<h2>详细内容</h2>
+<h3>架构图</h3>
+<pre><code>Schema 层（AGENTS.md）    — 人类定义 / LLM 遵循
+  ↓ 规则指导
+Wiki 层（wiki/ 目录）      — LLM 写 / 人类读
+  ↑ 知识编译
+Raw 层（raw/ 目录）        — 人类写 / LLM 读
+</code></pre>
+<h3>各层职责</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">层级</th>
+<th style="text-align:left">目录</th>
+<th style="text-align:left">人类权限</th>
+<th style="text-align:left">LLM 权限</th>
+<th style="text-align:left">职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Raw Sources</strong></td>
+<td style="text-align:left">raw/</td>
+<td style="text-align:left">读+写</td>
+<td style="text-align:left">只读</td>
+<td style="text-align:left">存放不可变的原始资料（论文、文章、网页剪藏）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Wiki</strong></td>
+<td style="text-align:left">wiki/</td>
+<td style="text-align:left">只读</td>
+<td style="text-align:left">读+写</td>
+<td style="text-align:left">LLM 编译的结构化知识（摘要、概念页、交叉引用）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Schema</strong></td>
+<td style="text-align:left">AGENTS.md</td>
+<td style="text-align:left">读+写</td>
+<td style="text-align:left">只读</td>
+<td style="text-align:left">系统的"宪法"，定义结构规范和工作流</td>
+</tr>
+</tbody>
+</table>
+<h3>Raw 层详细职责</h3>
+<p>Raw 层是知识库的<strong>事实唯一来源（Single Source of Truth）</strong>：</p>
+<ul>
+<li><strong>内容范围</strong>：论文全文、技术博客剪藏、会议记录、API 文档、策略原文</li>
+<li><strong>不可变性</strong>：一旦写入 raw/ 的文件不应被修改，保证引用链完整性</li>
+<li><strong>文件来源标注</strong>：每个文件应在头部注明来源 URL、作者、采集时间</li>
+<li><strong>预处理要求</strong>：非 Markdown 格式需先转换（PDF → md、HTML → md）</li>
+</ul>
+<p>Raw 层在审核知识库中的典型内容：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">文件类型</th>
+<th style="text-align:left">示例</th>
+<th style="text-align:left">命名约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">政策法规</td>
+<td style="text-align:left">《互联网信息内容管理办法》</td>
+<td style="text-align:left"><code>raw/source-policy-{name}.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">技术论文</td>
+<td style="text-align:left">内容安全检测模型论文</td>
+<td style="text-align:left"><code>raw/source-paper-{name}.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">平台规范</td>
+<td style="text-align:left">某平台社区公约</td>
+<td style="text-align:left"><code>raw/source-platform-{name}.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">会议纪要</td>
+<td style="text-align:left">策略评审会议记录</td>
+<td style="text-align:left"><code>raw/source-meeting-{date}.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">案例分析</td>
+<td style="text-align:left">典型违规案例原始报告</td>
+<td style="text-align:left"><code>raw/source-case-{id}.md</code></td>
+</tr>
+</tbody>
+</table>
+<h3>Wiki 层详细职责</h3>
+<p>Wiki 层是 LLM <strong>编译后的结构化知识</strong>，是人类日常查阅的主要入口：</p>
+<ul>
+<li><strong>页面生成</strong>：LLM 自动从 raw/ 编译生成摘要页、概念页、对比页</li>
+<li><strong>交叉引用</strong>：维护页面之间的 <code>双向链接</code> 形成知识网络</li>
+<li><strong>索引维护</strong>：自动更新 <code>wiki/index.md</code> 全局索引文件</li>
+<li><strong>查询回写</strong>：优质查询结果自动沉淀为新 Wiki 页面</li>
+<li><strong>一致性维护</strong>：Lint 阶段检查并修复矛盾、死链、孤立页面</li>
+</ul>
+<p>Wiki 层的核心页面类型：</p>
+<pre><code>wiki/
+├── index.md              # 全局索引（LLM 查询入口）
+├── concept-*.md          # 概念页（定义 + 解释 + 关联）
+├── source-*.md           # 来源摘要（raw/ 文件的结构化总结）
+├── comparison-*.md       # 对比页（多方案系统比较）
+├── entity-*.md           # 实体页（工具/人物/项目描述）
+└── analysis-*.md         # 分析页（深度推理和综合结论）
+</code></pre>
+<h3>Schema 层详细职责</h3>
+<p>Schema 层是<strong>人类控制 LLM 行为的唯一杠杆</strong>：</p>
+<ul>
+<li><strong>结构定义</strong>：规定 frontmatter 字段、页面类型、目录约定</li>
+<li><strong>行为约束</strong>：规定 LLM 在各工作流中的具体步骤和边界</li>
+<li><strong>质量标准</strong>：定义置信度分级、引用规范、命名规则</li>
+<li><strong>重点引导</strong>：声明用户关注的主题领域，让 LLM 知道"什么重要"</li>
+</ul>
+<p>详见 <a href="#/wiki-schema-config">schema-config</a> 获取 Schema 配置的完整指南。</p>
+<h3>数据流转规则</h3>
+<p>三层之间的数据流转遵循严格的方向和权限控制：</p>
+<pre><code>┌──────────────────────────────────────────────────────┐
+│                    数据流转全景                        │
+│                                                      │
+│  [人类] ──写入──→                    │
+│                      │                               │
+│                      │ LLM 读取（Ingest 阶段）        │
+│                      ▼                               │
+│              wiki/concept-xxx.md  ←── LLM 编译写入    │
+│              wiki/source-xxx.md                       │
+│              wiki/index.md（更新）                     │
+│                      │                               │
+│                      │ LLM 读取（Query 阶段）         │
+│                      ▼                               │
+│              outputs/report-xxx.md ←── LLM 生成输出   │
+│                      │                               │
+│                      │ 优质结果回写（File Back）       │
+│                      ▼                               │
+│              wiki/new-insight.md  ←── 知识复利         │
+│                                                      │
+│  [人类] ──修改──→ AGENTS.md（Schema 迭代）             │
+│                      │                               │
+│                      │ LLM 读取（所有阶段）            │
+│                      ▼                               │
+│              所有 LLM 行为受 Schema 约束               │
+└──────────────────────────────────────────────────────┘
+</code></pre>
+<p><strong>关键数据流规则</strong>：</p>
+<ol>
+<li><strong>raw/ → wiki/</strong>：仅通过 LLM 编译，人类不直接在 wiki/ 中编写内容</li>
+<li><strong>wiki/ → outputs/</strong>：查询结果输出到 outputs/ 目录</li>
+<li><strong>outputs/ → wiki/</strong>：优质回答经 File Back 规则回写为 Wiki 页面</li>
+<li><strong>AGENTS.md → 全局</strong>：Schema 影响所有 LLM 行为，但 LLM 不修改 Schema</li>
+<li><strong>禁止反向流</strong>：LLM 不得修改 raw/ 文件，人类不应直接编辑 wiki/ 页面</li>
+</ol>
+<h3>文件命名规范</h3>
+<p>统一的命名规范是知识库可维护性的基础：</p>
+<p><strong>通用规则</strong>：</p>
+<ul>
+<li>使用 kebab-case（小写 + 连字符）：<code>content-moderation-strategy.md</code></li>
+<li>禁止空格、中文、特殊符号</li>
+<li>文件名应具有自描述性，无需打开即可判断内容</li>
+</ul>
+<p><strong>各层命名约定</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">层级</th>
+<th style="text-align:left">前缀</th>
+<th style="text-align:left">格式</th>
+<th style="text-align:left">示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Raw</td>
+<td style="text-align:left"><code>source-</code></td>
+<td style="text-align:left"><code>raw/source-{来源简称}.md</code></td>
+<td style="text-align:left"><code></code></td>
+</tr>
+<tr>
+<td style="text-align:left">Wiki 概念页</td>
+<td style="text-align:left">无前缀</td>
+<td style="text-align:left"><code>wiki/{概念名}.md</code></td>
+<td style="text-align:left"><code>wiki/knowledge-compilation.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Wiki 摘要页</td>
+<td style="text-align:left"><code>source-</code></td>
+<td style="text-align:left"><code>wiki/source-{来源简称}.md</code></td>
+<td style="text-align:left"><code>wiki/source-karpathy-summary.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Wiki 对比页</td>
+<td style="text-align:left">无前缀</td>
+<td style="text-align:left"><code>wiki/{A}-vs-{B}.md</code></td>
+<td style="text-align:left"><code>wiki/rag-vs-llm-wiki.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Wiki 索引</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left"><code>wiki/index.md</code></td>
+<td style="text-align:left"><code>wiki/index.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Outputs</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left"><code>outputs/{类型}-{主题}-{日期}.md</code></td>
+<td style="text-align:left"><code>outputs/report-q2-review-2026-04.md</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Schema</td>
+<td style="text-align:left">-</td>
+<td style="text-align:left">根目录 <code>AGENTS.md</code></td>
+<td style="text-align:left"><code>AGENTS.md</code></td>
+</tr>
+</tbody>
+</table>
+<h3>目录管理策略</h3>
+<p><strong>目录结构模板</strong>：</p>
+<pre><code>project-root/
+├── AGENTS.md                  # Schema（根目录，全局可见）
+├── raw/                       # 原始资料层
+│   ├── source-xxx.md          # 按来源命名
+│   └── _archive/              # 已过时的原始资料（保留不删除）
+├── wiki/                      # 编译知识层
+│   ├── index.md               # 全局索引（Token 预算 &lt; 4000）
+│   ├── tag-index.md           # 标签注册表
+│   ├── *.md                   # 各类知识页面
+│   └── _drafts/               # LLM 生成的草稿（待人工审核）
+└── outputs/                   # 输出层
+    ├── reports/               # 查询报告
+    ├── exports/               # 导出文件
+    └── _archive/              # 已归档输出
+</code></pre>
+<p><strong>目录管理规则</strong>：</p>
+<ol>
+<li><strong>扁平优先</strong>：Wiki 页面尽量放在 wiki/ 根目录，避免深层嵌套</li>
+<li><strong>子目录控制</strong>：仅在页面超过 100 篇时引入主题子目录（如 <code>wiki/moderation/</code>）</li>
+<li><strong>归档而非删除</strong>：过时内容移至 <code>_archive/</code> 子目录，不直接删除</li>
+<li><strong>索引预算</strong>：<code>wiki/index.md</code> 控制在 4000 tokens 以内，超出则拆分为子索引</li>
+</ol>
+<h3>设计哲学</h3>
+<ul>
+<li><strong>Raw 不可变</strong>：原始资料是事实的唯一来源，任何时候都可追溯</li>
+<li><strong>Wiki 由 LLM 全权维护</strong>：人类不需要手动整理，LLM 负责摘要、交叉引用、一致性</li>
+<li><strong>Schema 是人类的杠杆</strong>：通过修改 Schema 就能改变 LLM 的全部行为</li>
+<li><strong>关注点分离</strong>：人类专注于"投喂原料"和"制定规则"，LLM 专注于"知识加工"</li>
+<li><strong>Git 友好</strong>：纯文件结构天然适配版本控制、代码审查、CI/CD</li>
+</ul>
+<h2>关键要点</h2>
+<ul>
+<li>人类只负责两件事：往 raw/ 丢资料、编写/优化 Schema</li>
+<li>LLM 负责所有"繁重的簿记工作"</li>
+<li>整个系统只需文件系统即可运行，无需数据库</li>
+<li>三层的读写权限边界是知识质量的核心保障</li>
+<li>文件命名和目录管理策略决定了知识库的长期可维护性</li>
+</ul>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> — 整体模式</li>
+<li><a href="#/wiki-schema-config">schema-config</a> — Schema 配置详解</li>
+<li><a href="#/wiki-four-phase-pipeline">four-phase-pipeline</a> — 基于此架构的四阶段工作流</li>
+<li><a href="#/wiki-scale-strategies">scale-strategies</a> — 当 Wiki 层膨胀时的扩展策略</li>
+</ul>

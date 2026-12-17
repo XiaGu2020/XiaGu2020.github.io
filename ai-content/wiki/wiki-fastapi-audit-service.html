@@ -1,0 +1,640 @@
+{
+  "id": "wiki-fastapi-audit-service",
+  "kind": "wiki",
+  "title": "FastAPI 审核服务开发",
+  "group": "09 推理与部署",
+  "slug": "fastapi-audit-service",
+  "desc": "Python FastAPI 三模型级联 API、Docker",
+  "tags": "FastAPI Python API开发 审核服务 异步 Ollama Pydantic",
+  "links": [
+    "wiki-audit-confidence-routing",
+    "wiki-audit-deployment-guide",
+    "wiki-python-env-setup",
+    "wiki-springboot-integration",
+    "wiki-three-model-cascade"
+  ],
+  "order": 392
+}
+---
+<h2>概述</h2>
+<p>用 FastAPI 构建审核微服务的完整开发指南。覆盖项目结构、API 设计、三模型级联推理、异步批处理、错误处理、性能优化等实战内容。面向 Java Spring Boot 开发者，对比 Spring 习惯讲解 FastAPI 的设计理念。</p>
+<blockquote>
+<p>这是一组接口教学片段，未连接实际服务。只有明确、完整且字段一致的判定才能输出类别。没有结论时使用 review，标签保持空值。客户端先检查 status，待复核不计作安全。示例假定长文组件能报告全文覆盖，缺少覆盖证明时停止自动判断。</p>
+</blockquote>
+<h2>FastAPI vs Spring Boot 对照</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">Spring Boot</th>
+<th style="text-align:left">FastAPI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">语言</td>
+<td style="text-align:left">Java</td>
+<td style="text-align:left">Python</td>
+</tr>
+<tr>
+<td style="text-align:left">启动速度</td>
+<td style="text-align:left">5-10s</td>
+<td style="text-align:left">&lt; 1s</td>
+</tr>
+<tr>
+<td style="text-align:left">异步模型</td>
+<td style="text-align:left">WebFlux (Reactor)</td>
+<td style="text-align:left">async/await (原生协程)</td>
+</tr>
+<tr>
+<td style="text-align:left">数据校验</td>
+<td style="text-align:left">JSR-303 / Hibernate Validator</td>
+<td style="text-align:left">Pydantic（自动）</td>
+</tr>
+<tr>
+<td style="text-align:left">API 文档</td>
+<td style="text-align:left">Swagger (手动)</td>
+<td style="text-align:left">OpenAPI（自动生成）</td>
+</tr>
+<tr>
+<td style="text-align:left">依赖注入</td>
+<td style="text-align:left">@Autowired / Constructor</td>
+<td style="text-align:left">Depends()</td>
+</tr>
+<tr>
+<td style="text-align:left">配置管理</td>
+<td style="text-align:left">application.yml</td>
+<td style="text-align:left">.env + pydantic-settings</td>
+</tr>
+<tr>
+<td style="text-align:left">热重载</td>
+<td style="text-align:left">Spring DevTools</td>
+<td style="text-align:left">uvicorn --reload</td>
+</tr>
+</tbody>
+</table>
+<h2>项目结构</h2>
+<pre><code>audit-service/
+├── app/
+│   ├── __init__.py
+│   ├── main.py              # 入口，FastAPI app
+│   ├── config.py            # 配置管理
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── schemas.py       # Pydantic 请求/响应模型
+│   │   ├── roberta.py       # RoBERTa 推理
+│   │   └── qwen3guard.py    # Qwen3Guard 推理（Ollama）
+│   ├── api/
+│   │   ├── __init__.py
+│   │   ├── routes.py        # 路由定义
+│   │   └── deps.py          # 依赖注入
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── audit_service.py # 审核业务逻辑
+│   │   └── batch_service.py # 批量审核
+│   └── utils/
+│       ├── __init__.py
+│       └── logger.py        # 日志
+├── tests/
+├── requirements.txt
+├── .env                     # 环境变量
+└── Dockerfile
+</code></pre>
+<h2>Step 1：配置管理</h2>
+<pre><code class="language-python"># app/config.py
+from pydantic_settings import BaseSettings
+from functools import lru_cache
+
+class Settings(BaseSettings):
+    """配置管理 — 类似 Spring 的 application.yml"""
+    
+    # 服务配置
+    app_name: str = "AuditService"
+    host: str = "0.0.0.0"
+    port: int = 8000
+    debug: bool = False
+    
+    # 模型配置
+    roberta_model_path: str = "./models/roberta-audit-v1"
+    ollama_base_url: str = "http://localhost:11434"
+    qwen3guard_model: str = "qwen3guard-audit-v1"
+    qwen3_8b_model: str = "qwen3-8b-audit"
+    
+    # 推理配置
+    roberta_threshold: float = 0.8
+    qwen3guard_threshold: float = 0.7
+    batch_max_size: int = 100
+    batch_timeout_seconds: int = 30
+    
+    # Redis（可选，用于批量任务）
+    redis_url: str = "redis://localhost:6379"
+    
+    class Config:
+        env_file = ".env"
+
+@lru_cache()
+def get_settings() -&gt; Settings:
+    """单例配置 — 类似 Spring @Bean"""
+    return Settings()
+</code></pre>
+<h2>Step 2：数据模型（Pydantic）</h2>
+<pre><code class="language-python"># app/models/schemas.py
+from pydantic import BaseModel, Field
+from typing import Optional, List
+from enum import Enum
+from datetime import datetime
+
+# --- 枚举 ---
+
+class ViolationType(str, Enum):
+    SAFE = "safe"
+    PORN_EXPLICIT = "porn_explicit"
+    PORN_IMPLICIT = "porn_implicit"
+    VIOLENCE = "violence"
+    POLITICAL = "political"
+    AD_GUIDANCE = "ad_guidance"
+    GAMBLING = "gambling"
+    DRUG = "drug"
+    VULGARITY = "vulgarity"
+    FRAUD = "fraud"
+    MINOR_PROTECTION = "minor_protection"
+    HATE_SPEECH = "hate_speech"
+    SELF_HARM = "self_harm"
+    PRIVACY_LEAK = "privacy_leak"
+    COPYRIGHT = "copyright"
+    OTHER = "other_violation"
+
+class SeverityLevel(str, Enum):
+    P0 = "P0"  # 封禁
+    P1 = "P1"  # 删除
+    P2 = "P2"  # 限制
+    P3 = "P3"  # 警告
+    P4 = "P4"  # 安全
+
+class AuditLayer(str, Enum):
+    ROBERTA = "roberta"
+    QWEN3GUARD = "qwen3guard"
+    QWEN3_8B = "qwen3_8b"
+
+# --- 请求 ---
+
+class AuditRequest(BaseModel):
+    """单条审核请求 — 类似 Spring @RequestBody"""
+    text: str = Field(..., min_length=1, max_length=100000, description="待审核文本")
+    content_type: Optional[str] = Field("novel_text", description="内容类型")
+    content_id: Optional[str] = Field(None, description="内容ID")
+    
+    # 可选：跳过某些层
+    skip_layers: List[AuditLayer] = Field(default_factory=list)
+
+class BatchAuditRequest(BaseModel):
+    """批量审核请求"""
+    items: List[AuditRequest] = Field(..., min_length=1, max_length=100)
+    callback_url: Optional[str] = Field(None, description="结果回调URL")
+
+# --- 响应 ---
+
+class AuditResult(BaseModel):
+    """单条审核结果"""
+    content_id: Optional[str] = None
+    status: str = Field(pattern=r"^(decided|review)$")
+    label: Optional[ViolationType] = None
+    severity: Optional[SeverityLevel] = None
+    confidence: Optional[float] = Field(None, ge=0, le=1)
+    reason: Optional[str] = None
+    audit_layer: Optional[AuditLayer] = None
+    processing_time_ms: float
+    timestamp: datetime = Field(default_factory=datetime.now)
+
+class AuditResponse(BaseModel):
+    """单条审核响应"""
+    request_id: str
+    result: AuditResult
+    model_versions: dict = {}
+
+class BatchAuditResponse(BaseModel):
+    """批量审核响应"""
+    task_id: str
+    total: int
+    status: str  # pending / processing / completed / failed
+    results: Optional[List[AuditResult]] = None
+</code></pre>
+<h2>Step 3：模型推理层</h2>
+<pre><code class="language-python"># app/models/roberta.py
+import torch
+import numpy as np
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+import time
+
+class RoBERTaAuditor:
+    def covers(self, text):
+        ids = self.tokenizer(text, add_special_tokens=True, truncation=False)["input_ids"]
+        return len(ids) &lt;= 512
+
+    """RoBERTa 第一层快筛 — &lt;10ms 推理"""
+    
+    def __init__(self, model_path: str):
+        self.device = "mps" if torch.backends.mps.is_available() else "cpu"
+        self.tokenizer = AutoTokenizer.from_pretrained(model_path)
+        self.model = AutoModelForSequenceClassification.from_pretrained(model_path)
+        self.model.to(self.device)
+        self.model.eval()  # 推理模式，关闭 dropout
+        
+        # 预热（首次推理慢，提前跑一次）
+        self._warmup()
+    
+    def _warmup(self):
+        dummy = self.tokenizer("预热文本", return_tensors="pt", 
+                               truncation=True, max_length=512, padding="max_length")
+        dummy = {k: v.to(self.device) for k, v in dummy.items()}
+        with torch.no_grad():
+            self.model(**dummy)
+    
+    async def predict(self, text: str) -&gt; dict:
+        """预测单条文本"""
+        start = time.time()
+        
+        if not self.covers(text):
+            raise ValueError("短文本预算不足，应转长文")
+        inputs = self.tokenizer(text, return_tensors="pt", truncation=False)
+        inputs = {k: v.to(self.device) for k, v in inputs.items()}
+        
+        with torch.no_grad():
+            outputs = self.model(**inputs)
+        
+        probs = torch.softmax(outputs.logits, dim=-1)
+        pred_idx = torch.argmax(probs, dim=-1).item()
+        confidence = probs[0, pred_idx].item()
+        
+        elapsed = (time.time() - start) * 1000  # ms
+        
+        return {
+            "label_idx": pred_idx,
+            "confidence": confidence,
+            "processing_time_ms": elapsed,
+        }
+</code></pre>
+<pre><code class="language-python"># app/models/qwen3guard.py
+import httpx
+import json
+
+class Qwen3GuardAuditor:
+    """Qwen3Guard 第二层 / Qwen3-8B 第三层 — Ollama API"""
+    
+    def __init__(self, ollama_url: str, model_name: str):
+        self.ollama_url = ollama_url
+        self.model_name = model_name
+    
+    async def predict(self, text: str, system_prompt: str = None) -&gt; dict:
+        """通过 Ollama API 推理"""
+        if system_prompt is None:
+            system_prompt = "你是专业内容审核助手，请分析文本是否违规，返回JSON格式结果。"
+        
+        payload = {
+            "model": self.model_name,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": f"请审核以下文本：\n{text}"},
+            ],
+            "stream": False,
+            "format": "json",  # Ollama 支持 JSON mode
+        }
+        
+        start_time = __import__("time").time()
+        
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.post(
+                f"{self.ollama_url}/api/chat",
+                json=payload,
+            )
+            response.raise_for_status()
+        
+        result = response.json()
+        content = result["message"]["content"]
+        
+        elapsed = (__import__("time").time() - start_time) * 1000
+        
+        # 解析 JSON 响应
+        try:
+            audit_result = json.loads(content)
+        except json.JSONDecodeError:
+            audit_result = {}
+        if not isinstance(audit_result, dict):
+            audit_result = {}
+        # 完整覆盖由分词和分段组件证明，不采纳生成文本自报的覆盖状态。
+        audit_result.pop("coverage_verified", None)
+        audit_result["processing_time_ms"] = elapsed
+        return audit_result
+</code></pre>
+<h2>Step 4：业务逻辑 — 三模型级联</h2>
+<pre><code class="language-python"># app/services/audit_service.py
+import uuid
+from app.models.schemas import *
+from app.models.roberta import RoBERTaAuditor
+from app.models.qwen3guard import Qwen3GuardAuditor
+
+LABEL_NAMES = [
+    "safe", "porn_explicit", "porn_implicit", "violence",
+    "political", "ad_guidance", "gambling", "drug",
+    "vulgarity", "fraud", "minor_protection", "hate_speech",
+    "self_harm", "privacy_leak", "copyright", "other_violation",
+]
+
+class AuditService:
+    """三模型级联审核业务逻辑"""
+    
+    def __init__(self, settings):
+        self.roberta = RoBERTaAuditor(settings.roberta_model_path)
+        self.qwen3guard = Qwen3GuardAuditor(settings.ollama_base_url, settings.qwen3guard_model)
+        self.qwen3_8b = Qwen3GuardAuditor(settings.ollama_base_url, settings.qwen3_8b_model)
+        self.roberta_threshold = settings.roberta_threshold
+        self.qwen3guard_threshold = settings.qwen3guard_threshold
+    
+    def _pending(self, rid, cid, reason, layer=None):
+        return AuditResponse(request_id=rid, result=AuditResult(
+            status="review", content_id=cid, reason=reason,
+            audit_layer=layer, processing_time_ms=0))
+
+    async def audit(self, request: AuditRequest) -&gt; AuditResponse:
+        rid, cid, text = str(uuid.uuid4()), request.content_id, request.text
+        skip = request.skip_layers
+        if AuditLayer.ROBERTA not in skip and len(text) &lt;= 512 and self.roberta.covers(text):
+            first = await self.roberta.predict(text)
+            idx, score = first.get("label_idx"), first.get("confidence")
+            if (type(idx) is int and 0 &lt;= idx &lt; len(LABEL_NAMES)
+                    and LABEL_NAMES[idx] == "safe" and type(score) in (int, float)
+                    and self.roberta_threshold &lt; score &lt;= 1):
+                return self._build_response(rid, cid, dict(first, label="safe",
+                    severity="P4", coverage_verified=True), AuditLayer.ROBERTA)
+        for layer, client in [(AuditLayer.QWEN3GUARD, self.qwen3guard),
+                              (AuditLayer.QWEN3_8B, self.qwen3_8b)]:
+            if layer in skip:
+                continue
+            # 只有适配器核对所有分段后才能写入 coverage_verified。
+            # 简化演示中的生成客户端未提供该证明，结果进入复核。
+            r = await client.predict(text)
+            if not isinstance(r, dict) or r.get("coverage_verified") is not True:
+                continue
+            s = r.get("confidence")
+            if type(s) not in (float, int) or not 0 &lt;= s &lt;= 1:
+                continue
+            if layer == AuditLayer.QWEN3GUARD and s &lt;= self.qwen3guard_threshold:
+                continue
+            return self._build_response(rid, cid, r, layer)
+        return self._pending(rid, cid, "未取得覆盖全文的有效结论")
+
+    def _build_response(self, rid, cid, result, layer):
+        if not isinstance(result, dict) or result.get("coverage_verified") is not True:
+            return self._pending(rid, cid, "缺少全文覆盖记录", layer)
+        try:
+            label = ViolationType(result["label"])
+            severity = SeverityLevel(result["severity"])
+            score = result["confidence"]
+            if type(score) not in (float, int) or not 0 &lt;= score &lt;= 1:
+                raise ValueError
+            if (label == ViolationType.SAFE) != (severity == SeverityLevel.P4):
+                raise ValueError
+        except (KeyError, ValueError, TypeError):
+            return self._pending(rid, cid, "标签、严重程度或分数无效", layer)
+        return AuditResponse(request_id=rid, result=AuditResult(
+            status="decided", content_id=cid, label=label, severity=severity,
+            confidence=score, reason=result.get("reason"), audit_layer=layer,
+            processing_time_ms=result.get("processing_time_ms", 0)))
+</code></pre>
+<h2>Step 5：路由与依赖注入</h2>
+<pre><code class="language-python"># app/api/deps.py
+from functools import lru_cache
+from app.config import get_settings
+from app.services.audit_service import AuditService
+
+@lru_cache()
+def get_audit_service() -&gt; AuditService:
+    """审核服务单例 — 类似 Spring @Service + @Bean"""
+    settings = get_settings()
+    return AuditService(settings)
+
+# app/api/routes.py
+from fastapi import APIRouter, Depends, HTTPException
+from app.models.schemas import *
+from app.api.deps import get_audit_service
+from app.services.audit_service import AuditService
+
+router = APIRouter(prefix="/api/v1", tags=["audit"])
+
+@router.post("/audit", response_model=AuditResponse)
+async def audit_single(
+    request: AuditRequest,
+    service: AuditService = Depends(get_audit_service),  # 依赖注入
+):
+    """单条审核 — 类似 @PostMapping("/audit")"""
+    try:
+        return await service.audit(request)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/audit/batch")
+async def audit_batch(
+    request: BatchAuditRequest,
+    service: AuditService = Depends(get_audit_service),
+):
+    """批量异步审核"""
+    # 实际生产中应放入后台任务队列
+    results = []
+    for item in request.items:
+        result = await service.audit(item)
+        results.append(result)
+    return {"total": len(results), "results": results}
+
+@router.get("/health")
+async def health_check():
+    """健康检查 — 类似 Spring Actuator /health"""
+    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
+</code></pre>
+<h2>Step 6：应用入口</h2>
+<pre><code class="language-python"># app/main.py
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.api.routes import router
+from app.config import get_settings
+import time
+import logging
+
+settings = get_settings()
+
+app = FastAPI(
+    title=settings.app_name,
+    version="1.0.0",
+    description="三模型级联审核服务 API",
+)
+
+# CORS — 类似 Spring @CrossOrigin
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],          # 生产环境应限制
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 中间件：请求计时 — 类似 Spring HandlerInterceptor
+@app.middleware("http")
+async def add_process_time_header(request, call_next):
+    start = time.time()
+    response = await call_next(request)
+    elapsed = time.time() - start
+    response.headers["X-Process-Time"] = f"{elapsed:.3f}s"
+    return response
+
+# 生命周期 — 类似 Spring @PostConstruct / @PreDestroy
+@app.on_event("startup")
+async def startup():
+    logging.info(f"🚀 {settings.app_name} 启动中...")
+    # 预加载模型（已在 AuditService 构造时完成）
+    logging.info("✅ 模型加载完成")
+
+@app.on_event("shutdown")
+async def shutdown():
+    logging.info("👋 服务关闭中...")
+
+# 注册路由
+app.include_router(router)
+
+# 启动命令：uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+</code></pre>
+<h2>Step 7：Docker 部署</h2>
+<pre><code class="language-dockerfile"># Dockerfile
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app/ ./app/
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+</code></pre>
+<pre><code class="language-yaml"># docker-compose.yml
+version: '3.8'
+services:
+  audit-service:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - ROBERTA_MODEL_PATH=/models/roberta-audit-v1
+      - OLLAMA_BASE_URL=http://ollama:11434
+    volumes:
+      - ./models:/models
+    depends_on:
+      - ollama
+  
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # GPU 支持（需要 nvidia-container-toolkit）
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  ollama_data:
+</code></pre>
+<h2>性能优化</h2>
+<h3>1. 并发控制</h3>
+<pre><code class="language-python">import asyncio
+from contextlib import asynccontextmanager
+
+class ConcurrencyLimiter:
+    """信号量限流 — 类似 Java Semaphore"""
+    def __init__(self, max_concurrent: int = 10):
+        self.semaphore = asyncio.Semaphore(max_concurrent)
+    
+    @asynccontextmanager
+    async def limit(self):
+        async with self.semaphore:
+            yield
+
+# 使用：限制 Ollama 并发请求数
+ollama_limiter = ConcurrencyLimiter(max_concurrent=5)
+
+async def call_ollama_with_limit(text, model):
+    async with ollama_limiter.limit():
+        return await qwen3guard.predict(text, model)
+</code></pre>
+<h3>2. 响应缓存</h3>
+<pre><code class="language-python">from functools import lru_cache
+import hashlib
+
+@lru_cache(maxsize=10000)
+def get_cache_key(text: str) -&gt; str:
+    return hashlib.md5(text.encode()).hexdigest()
+
+# Redis 缓存（生产推荐）
+import redis.asyncio as redis
+
+class AuditCache:
+    def __init__(self, redis_url: str):
+        self.redis = redis.from_url(redis_url)
+    
+    async def get(self, text: str) -&gt; Optional[AuditResult]:
+        key = f"audit:{get_cache_key(text)}"
+        data = await self.redis.get(key)
+        if data:
+            return AuditResult.parse_raw(data)
+        return None
+    
+    async def set(self, text: str, result: AuditResult, ttl: int = 3600):
+        key = f"audit:{get_cache_key(text)}"
+        await self.redis.set(key, result.json(), ex=ttl)
+</code></pre>
+<h3>3. 批量推理优化</h3>
+<pre><code class="language-python">async def batch_predict_roberta(texts: List[str], auditor: RoBERTaAuditor) -&gt; List[dict]:
+    """调用方先按长度分组，整批超限时回到单条分流。"""
+    if any(len(t)&gt;512 or not auditor.covers(t) for t in texts):
+        raise ValueError("含超长样本，请分流")
+    inputs = auditor.tokenizer(texts, return_tensors="pt", truncation=False, padding=True)
+    inputs = {k: v.to(auditor.device) for k, v in inputs.items()}
+    
+    with torch.no_grad():
+        outputs = auditor.model(**inputs)
+    
+    probs = torch.softmax(outputs.logits, dim=-1)
+    pred_indices = torch.argmax(probs, dim=-1).tolist()
+    confidences = probs.max(dim=-1).values.tolist()
+    
+    return [
+        {"label_idx": idx, "confidence": conf}
+        for idx, conf in zip(pred_indices, confidences)
+    ]
+</code></pre>
+<h2>关键要点</h2>
+<ol>
+<li><strong>FastAPI ≈ Spring Boot 的 Python 版</strong>：依赖注入、自动校验、自动文档，理念一致</li>
+<li><strong>Pydantic 替代 JSR-303</strong>：数据校验 + 序列化一体化，比 Java 的注解式校验更简洁</li>
+<li><strong>async/await 替代 WebFlux</strong>：协程比 Reactor 更直观，适合 I/O 密集型审核推理</li>
+<li><strong>三模型级联是核心业务逻辑</strong>：RoBERTa 快筛 → Qwen3Guard 深审 → Qwen3-8B 终审</li>
+<li><strong>信号量限流必须加</strong>：Ollama 并发过高会 OOM</li>
+<li><strong>批量推理快 3-5 倍</strong>：RoBERTa 一定要用 batch 推理</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-springboot-integration">springboot-integration</a> — Java 侧如何调用本服务</li>
+<li><a href="#/wiki-audit-deployment-guide">audit-deployment-guide</a> — 完整部署方案</li>
+<li><a href="#/wiki-python-env-setup">python-env-setup</a> — Python 环境搭建</li>
+<li><a href="#/wiki-three-model-cascade">three-model-cascade</a> — 三模型级联架构设计</li>
+<li><a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a> — 置信度路由策略</li>
+</ul>
+<h2>来源</h2>
+<ul>
+<li> — 审核系统完整方案</li>
+<li> — 模型部署与 API 设计</li>
+</ul>

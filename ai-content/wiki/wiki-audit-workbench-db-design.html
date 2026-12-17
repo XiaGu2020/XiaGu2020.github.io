@@ -1,0 +1,475 @@
+{
+  "id": "wiki-audit-workbench-db-design",
+  "kind": "wiki",
+  "title": "全本审读平台数据库设计",
+  "group": "10 审核系统与运营",
+  "slug": "audit-workbench-db-design",
+  "desc": "22 张表完整方案：ER 图+核心表 SQL+页面-DB 验证矩阵",
+  "tags": "数据库设计 审核工作台 ER图 MySQL 全本审读",
+  "links": [
+    "wiki-audit-agent-framework",
+    "wiki-audit-data-labeling",
+    "wiki-audit-human-review",
+    "wiki-fastapi-audit-service",
+    "wiki-springboot-integration",
+    "wiki-three-model-cascade",
+    "wiki-audit-llm-integration",
+    "wiki-audit-confidence-routing"
+  ],
+  "order": 404
+}
+---
+<p><strong>教学案例</strong>　文中的项目、指标与叙述仅供练习，不能作为企业运营数据或个人履历引用。</p>
+<h2>概述</h2>
+<p>全本审读平台的完整数据库设计方案，覆盖 22 张表、6 大模块。从项目管理、作品审核、AI 风险检测、审核流程、运营管理到日志查询的全链路数据模型。含 ER 关系图、表清单、页面-数据库验证矩阵。</p>
+
+<hr/>
+<h2>一、ER 关系图</h2>
+<pre><code class="language-mermaid">erDiagram
+    project_type ||--o{ project : "项目类型"
+    business_type ||--o{ project : "业务类型"
+    sys_user ||--o{ project : "创建人"
+    
+    project ||--o{ project_import : "导入记录"
+    project ||--o{ unban_review : "解禁审核"
+    project ||--|| dispatch_config : "派单配置"
+    project ||--o{ review_action : "审核操作"
+    project ||--o{ log_book : "作品日志"
+    project ||--o{ log_chapter : "章节日志"
+    
+    book ||--o{ chapter : "包含章节"
+    book ||--|| book_setting : "设定集"
+    book ||--o{ review_archive : "审读档案"
+    book ||--o{ unban_review : "解禁审核"
+    book ||--o{ review_action : "审核操作"
+    book ||--o{ log_book : "作品日志"
+    
+    chapter ||--o{ chapter_risk : "AI风险"
+    chapter ||--o{ chapter_ai_enable : "AI赋能"
+    chapter ||--o{ chapter_highlight : "高亮标记"
+    chapter ||--o{ chapter_edit : "修改内容"
+    chapter ||--o{ review_action : "章节审核"
+    
+    review_action ||--o{ review_tag_pass : "标签通过详情"
+    review_action ||--o| edit_review_submission : "编审提交"
+    
+    violation_tag }o--o{ review_tag_pass : "违规标签"
+    
+    sys_user ||--o{ review_action : "审核人"
+    sys_user ||--o{ review_archive : "审核人"
+    sys_user ||--o{ chapter_edit : "修改人"
+    sys_user ||--o{ log_column_config : "列配置"
+</code></pre>
+<hr/>
+<h2>二、22 张表清单总览</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>表名</th>
+<th>描述</th>
+<th>所属模块</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>project_type</code></td>
+<td>项目类型配置</td>
+<td>配置类</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>business_type</code></td>
+<td>业务类型配置</td>
+<td>配置类</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>violation_tag</code></td>
+<td>违规标签配置</td>
+<td>配置类</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>sys_user</code></td>
+<td>系统用户</td>
+<td>系统</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>project</code></td>
+<td>审读项目</td>
+<td>核心业务</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>project_import</code></td>
+<td>CBID 导入记录</td>
+<td>核心业务</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>book</code></td>
+<td>作品（书籍）</td>
+<td>核心业务</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>chapter</code></td>
+<td>章节</td>
+<td>核心业务</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>book_setting</code></td>
+<td>设定集</td>
+<td>核心业务</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>chapter_risk</code></td>
+<td>AI 风险检测结果</td>
+<td>AI 能力</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>chapter_ai_enable</code></td>
+<td>AI 赋能结果</td>
+<td>AI 能力</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>chapter_highlight</code></td>
+<td>高亮标记</td>
+<td>AI 能力</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>review_action</code></td>
+<td>审核操作记录</td>
+<td>审核流程</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>review_tag_pass</code></td>
+<td>标签通过详情</td>
+<td>审核流程</td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>edit_review_submission</code></td>
+<td>编审提交</td>
+<td>审核流程</td>
+</tr>
+<tr>
+<td>16</td>
+<td><code>review_archive</code></td>
+<td>审读档案</td>
+<td>审核流程</td>
+</tr>
+<tr>
+<td>17</td>
+<td><code>chapter_edit</code></td>
+<td>章节修改内容</td>
+<td>审核流程</td>
+</tr>
+<tr>
+<td>18</td>
+<td><code>unban_review</code></td>
+<td>解禁审核</td>
+<td>运营管理</td>
+</tr>
+<tr>
+<td>19</td>
+<td><code>dispatch_config</code></td>
+<td>派单配置</td>
+<td>运营管理</td>
+</tr>
+<tr>
+<td>20</td>
+<td><code>log_book</code></td>
+<td>作品维度日志</td>
+<td>日志查询</td>
+</tr>
+<tr>
+<td>21</td>
+<td><code>log_chapter</code></td>
+<td>章节维度日志</td>
+<td>日志查询</td>
+</tr>
+<tr>
+<td>22</td>
+<td><code>log_column_config</code></td>
+<td>自定义列配置</td>
+<td>日志查询</td>
+</tr>
+</tbody>
+</table>
+<p><strong>按模块分布</strong>：</p>
+<ul>
+<li><strong>配置类</strong>（3 张）：project_type、business_type、violation_tag</li>
+<li><strong>核心业务</strong>（5 张）：project、book、chapter、book_setting、project_import</li>
+<li><strong>AI 能力</strong>（3 张）：chapter_risk、chapter_ai_enable、chapter_highlight</li>
+<li><strong>审核流程</strong>（5 张）：review_action、review_tag_pass、edit_review_submission、review_archive、chapter_edit</li>
+<li><strong>运营管理</strong>（2 张）：unban_review、dispatch_config</li>
+<li><strong>日志查询</strong>（3 张）：log_book、log_chapter、log_column_config</li>
+<li><strong>系统</strong>（1 张）：sys_user</li>
+</ul>
+<hr/>
+<h2>三、核心表结构详解</h2>
+<h3>3.1 project（审读项目）</h3>
+<pre><code class="language-sql">CREATE TABLE project (
+    id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+    name            VARCHAR(200) NOT NULL COMMENT '项目名称',
+    project_type_id BIGINT NOT NULL COMMENT '项目类型ID',
+    business_type_id BIGINT NOT NULL COMMENT '业务类型ID',
+    notify_email    VARCHAR(500) COMMENT '通知邮箱',
+    import_type     VARCHAR(50) NOT NULL COMMENT '导入类别',
+    edit_permission  TINYINT DEFAULT 0 COMMENT '修改权限',
+    ai_enable       TINYINT DEFAULT 1 COMMENT '是否跑AI赋能',
+    ai_model        VARCHAR(100) COMMENT 'AI模型名称',
+    chapter_status_normal TINYINT DEFAULT 1 COMMENT '正常状态章节',
+    chapter_status_blocked TINYINT DEFAULT 1 COMMENT '屏蔽状态章节',
+    import_status   VARCHAR(50) DEFAULT 'pending' COMMENT '导入状态',
+    progress        DECIMAL(5,2) DEFAULT 0 COMMENT '审核进度百分比',
+    creator_id      BIGINT NOT NULL COMMENT '创建人ID',
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_project_type (project_type_id),
+    INDEX idx_business_type (business_type_id),
+    INDEX idx_creator (creator_id),
+    INDEX idx_import_status (import_status),
+    INDEX idx_created_at (created_at)
+) COMMENT '审读项目';
+</code></pre>
+<h3>3.2 chapter_risk（AI 风险检测）</h3>
+<pre><code class="language-sql">CREATE TABLE chapter_risk (
+    id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+    chapter_id  BIGINT NOT NULL COMMENT '章节ID',
+    risk_type   VARCHAR(50) NOT NULL COMMENT '风险类型(涉黄/涉政/暴力/广告...)',
+    risk_level  VARCHAR(20) NOT NULL COMMENT '风险等级(low/medium/high/critical)',
+    confidence  DECIMAL(4,3) COMMENT 'AI置信度 0.000~1.000',
+    risk_text   TEXT COMMENT '命中的风险文本片段',
+    position    VARCHAR(100) COMMENT '位置信息(第N段第N行)',
+    suggestion  TEXT COMMENT 'AI修改建议',
+    model_name  VARCHAR(100) COMMENT '检测模型名称',
+    created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_chapter (chapter_id),
+    INDEX idx_risk_type (risk_type),
+    INDEX idx_risk_level (risk_level)
+) COMMENT 'AI风险检测结果';
+</code></pre>
+<h3>3.3 review_action（审核操作记录）</h3>
+<pre><code class="language-sql">CREATE TABLE review_action (
+    id              BIGINT PRIMARY KEY AUTO_INCREMENT,
+    project_id      BIGINT NOT NULL COMMENT '项目ID',
+    book_id         BIGINT COMMENT '作品ID',
+    chapter_id      BIGINT COMMENT '章节ID',
+    action_type     VARCHAR(50) NOT NULL COMMENT '操作类型(审核通过/标签通过/修改通过/拒绝通过/编审通道)',
+    reviewer_id     BIGINT NOT NULL COMMENT '审核人ID',
+    review_duration INT COMMENT '审核耗时(秒)',
+    remark          TEXT COMMENT '备注',
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_project (project_id),
+    INDEX idx_book (book_id),
+    INDEX idx_chapter (chapter_id),
+    INDEX idx_reviewer (reviewer_id),
+    INDEX idx_action_type (action_type),
+    INDEX idx_created_at (created_at)
+) COMMENT '审核操作记录';
+</code></pre>
+<hr/>
+<h2>四、页面-数据库验证矩阵</h2>
+<h3>4.1 项目列表页</h3>
+<table>
+<thead>
+<tr>
+<th>页面字段</th>
+<th>数据来源</th>
+<th>表.字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>项目 ID</td>
+<td>project.id</td>
+<td><code>project.id</code></td>
+</tr>
+<tr>
+<td>项目名称</td>
+<td>project.name</td>
+<td><code>project.name</code></td>
+</tr>
+<tr>
+<td>项目类型</td>
+<td>JOIN</td>
+<td><code>project_type.name</code></td>
+</tr>
+<tr>
+<td>业务类型</td>
+<td>JOIN</td>
+<td><code>business_type.name</code></td>
+</tr>
+<tr>
+<td>导入类别</td>
+<td>project.import_type</td>
+<td><code>project.import_type</code></td>
+</tr>
+<tr>
+<td>AI 模型</td>
+<td>project.ai_model</td>
+<td><code>project.ai_model</code></td>
+</tr>
+<tr>
+<td>导入状态</td>
+<td>project.import_status</td>
+<td><code>project.import_status</code></td>
+</tr>
+<tr>
+<td>审核进度</td>
+<td>project.progress</td>
+<td><code>project.progress</code></td>
+</tr>
+<tr>
+<td>创建人</td>
+<td>JOIN</td>
+<td><code>sys_user.display_name</code></td>
+</tr>
+</tbody>
+</table>
+<h3>4.2 作品审核页（核心）</h3>
+<table>
+<thead>
+<tr>
+<th>页面区域</th>
+<th>数据来源</th>
+<th>对应表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>左侧-书名/CBID/属性</td>
+<td>book 基础信息</td>
+<td><code>book</code></td>
+</tr>
+<tr>
+<td>左侧-章节列表</td>
+<td>章节列表</td>
+<td><code>chapter</code></td>
+</tr>
+<tr>
+<td>左侧-审读档案</td>
+<td>历史审核记录</td>
+<td><code>review_archive</code></td>
+</tr>
+<tr>
+<td>中间-正文显示</td>
+<td>章节内容</td>
+<td><code>chapter.content</code></td>
+</tr>
+<tr>
+<td>中间-风险卡片（红色标记）</td>
+<td>AI 检测结果</td>
+<td><code>chapter_risk</code></td>
+</tr>
+<tr>
+<td>中间-高亮标记</td>
+<td>关键词/AI 标注</td>
+<td><code>chapter_highlight</code></td>
+</tr>
+<tr>
+<td>中间-修改区域</td>
+<td>编辑内容</td>
+<td><code>chapter_edit</code></td>
+</tr>
+<tr>
+<td>中间-设定集</td>
+<td>作品设定</td>
+<td><code>book_setting</code></td>
+</tr>
+<tr>
+<td>右侧-计时器</td>
+<td>审核耗时</td>
+<td><code>review_action.review_duration</code></td>
+</tr>
+<tr>
+<td>右侧-审核按钮</td>
+<td>操作记录</td>
+<td><code>review_action</code></td>
+</tr>
+<tr>
+<td>右侧-标签通过弹窗</td>
+<td>违规标签</td>
+<td><code>violation_tag</code> + <code>review_tag_pass</code></td>
+</tr>
+<tr>
+<td>右侧-编审通道</td>
+<td>编审提交</td>
+<td><code>edit_review_submission</code></td>
+</tr>
+</tbody>
+</table>
+<h3>4.3 全本审读日志</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>核心字段</th>
+<th>对应表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作品维度</td>
+<td>项目ID/书册ID/作者/站点/字数/覆盖率/审核状态/AI风险</td>
+<td><code>log_book</code></td>
+</tr>
+<tr>
+<td>章节维度</td>
+<td>章节ID/章节名/字数/涉黄分/涉政分/关键词分/AI判定/操作人</td>
+<td><code>log_chapter</code></td>
+</tr>
+<tr>
+<td>自定义列</td>
+<td>用户自定义显示哪些列</td>
+<td><code>log_column_config</code></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2>五、与审核系统架构的关系</h2>
+<pre><code>审核系统完整数据流：
+
+章节入库(chapter) 
+    -&gt; 机审(chapter_risk: AI检测 + chapter_highlight: 标注)
+    -&gt; 一审(review_action: 审核操作)
+    -&gt; 上报(review_action + review_tag_pass: 标签通过)
+    -&gt; 编审(edit_review_submission: 编审提交)
+    -&gt; 终审(review_action: 终审操作)
+    -&gt; 质检(review_archive: 审读档案)
+    -&gt; 日志(log_book + log_chapter: 全链路记录)
+</code></pre>
+<p><strong>AI 能力层（3 张表）对应知识库的三模型级联</strong>：</p>
+<ul>
+<li><code>chapter_risk</code> -- RoBERTa/Qwen3Guard 检测结果（对应 <a href="#/wiki-three-model-cascade">three-model-cascade</a>）</li>
+<li><code>chapter_ai_enable</code> -- AI 赋能功能（对应 <a href="#/wiki-audit-llm-integration">audit-llm-integration</a>）</li>
+<li><code>chapter_highlight</code> -- AI 标注高亮（对应 <a href="#/wiki-audit-confidence-routing">audit-confidence-routing</a>）</li>
+</ul>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>22 张表完整覆盖全本审读平台全部功能模块</strong></li>
+<li><strong>AI 能力独立 3 张表</strong>：风险检测、AI 赋能、高亮标注，与业务表解耦</li>
+<li><strong>审核流程 5 张表</strong>：支持多种审核操作（通过/标签通过/修改通过/拒绝/编审）</li>
+<li><strong>日志系统双维度</strong>：作品维度 + 章节维度，支持自定义列配置</li>
+<li><strong>所有筛选条件均有索引支持</strong>：满足生产环境查询性能要求</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-audit-human-review">audit-human-review</a> -- 人工审核工作台与流程</li>
+<li><a href="#/wiki-audit-agent-framework">audit-agent-framework</a> -- 智能审核 Agent 框架</li>
+<li><a href="#/wiki-springboot-integration">springboot-integration</a> -- Spring Boot 集成 LLM 审核</li>
+<li><a href="#/wiki-audit-data-labeling">audit-data-labeling</a> -- 审核数据标注规范</li>
+<li><a href="#/wiki-fastapi-audit-service">fastapi-audit-service</a> -- FastAPI 审核服务</li>
+</ul>

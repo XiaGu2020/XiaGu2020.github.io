@@ -1,0 +1,467 @@
+{
+  "id": "wiki-karpathy-views-2026",
+  "kind": "wiki",
+  "title": "Karpathy 2026 年最新观点",
+  "group": "A 专题与行业回顾",
+  "slug": "karpathy-views-2026",
+  "desc": "Code Agents、AutoResearch 与 Loopy Era",
+  "tags": "Karpathy AI趋势 Agent 工程实践 AutoResearch 年份/2026",
+  "links": [
+    "wiki-ai-agent-design-patterns",
+    "wiki-ai-career-strategy",
+    "wiki-andrej-karpathy",
+    "wiki-knowledge-compilation",
+    "wiki-llm-wiki-pattern"
+  ],
+  "order": 427
+}
+---
+<h2>概述</h2>
+<p>Andrej Karpathy 在 2026 年 3 月 No Priors 播客的深度专访中提出了多个重要判断：工程师角色从"代码执行者"转变为"Agent 指挥官"、App 将被 Agent + API 取代、AutoResearch 实现 AI 自我改进。这些观点深刻影响 AI 工程方向和审核系统的发展策略。</p>
+<p>本文对每个观点进行详细解读，并给出审核工程师可执行的具体行动建议。</p>
+<h2>七大核心话题速查</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">#</th>
+<th style="text-align:left">话题</th>
+<th style="text-align:left">关键词</th>
+<th style="text-align:left">对审核的启发</th>
+<th style="text-align:left">行动建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">1</td>
+<td style="text-align:left">工作范式翻转</td>
+<td style="text-align:left">Vibe Coding → Agentic Engineering</td>
+<td style="text-align:left">审核规则编写将被 Agent 辅助取代</td>
+<td style="text-align:left">学习 Agent 编排框架</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">编程 Agent 实战</td>
+<td style="text-align:left">多 Agent 协作、Token 管理</td>
+<td style="text-align:left">多模型级联本质是多 Agent 编排</td>
+<td style="text-align:left">用 CrewAI 重构审核 Pipeline</td>
+</tr>
+<tr>
+<td style="text-align:left">3</td>
+<td style="text-align:left">App 消亡论</td>
+<td style="text-align:left">Agent + API 取代 App</td>
+<td style="text-align:left">审核系统应暴露 API 而非 UI</td>
+<td style="text-align:left">优先建设 REST/gRPC 接口</td>
+</tr>
+<tr>
+<td style="text-align:left">4</td>
+<td style="text-align:left">AutoResearch</td>
+<td style="text-align:left">2 天 700 次实验</td>
+<td style="text-align:left">审核模型可自动化调参</td>
+<td style="text-align:left">部署 AutoResearch 优化超参</td>
+</tr>
+<tr>
+<td style="text-align:left">5</td>
+<td style="text-align:left">模型物种分化</td>
+<td style="text-align:left">可验证 vs 不可验证任务</td>
+<td style="text-align:left">审核是"可验证"→适合小专精模型</td>
+<td style="text-align:left">坚持 RoBERTa + Qwen3Guard 方案</td>
+</tr>
+<tr>
+<td style="text-align:left">6</td>
+<td style="text-align:left">开源 vs 闭源</td>
+<td style="text-align:left">6 个月差距 = 最健康</td>
+<td style="text-align:left">优先选开源模型（可控+可审计）</td>
+<td style="text-align:left">建立开源模型评估体系</td>
+</tr>
+<tr>
+<td style="text-align:left">7</td>
+<td style="text-align:left">就业与杰文斯悖论</td>
+<td style="text-align:left">杰文斯悖论、数字幽灵</td>
+<td style="text-align:left">AI 审核工程师需求增长</td>
+<td style="text-align:left">投资 Agentic 工程能力</td>
+</tr>
+</tbody>
+</table>
+<h2>核心观点深度拆解与行动建议</h2>
+<h3>1. "AI 精神病"——工程师角色重塑</h3>
+<h4>详细解读</h4>
+<p>Karpathy 自 2025 年 12 月起几乎<strong>没有亲手写过一行代码</strong>。他的工作模式发生了根本性变化：</p>
+<pre><code>工作比例翻转：
+  以前（2020-2024）：80% 自己写 / 20% AI 辅助
+  现在（2026）：20% 自己写 / 80%+ AI 执行
+
+新概念演进链：
+  Vibe Coding（2025）   → "描述想要什么，AI 写代码"
+  Agentic Engineering（2026） → "指挥、监督、编排 Agent 团队"
+</code></pre>
+<p><strong>"AI 精神病"（AI Psychosis）</strong>：Karpathy 自嘲的新词，描述与 AI 长时间协作后产生的认知变化——忘记如何独立调试、过度依赖 AI 的解释、对自己写的代码感到陌生。</p>
+<h4>对审核工程师的具体影响</h4>
+<pre><code>传统审核工程师的工作：
+  1. 写审核规则（正则/关键词/ML 模型）
+  2. 分析误判 case，手动调整策略
+  3. 写 SQL 查数据，生成报表
+  4. Code Review 审核系统的代码变更
+
+2026 年审核工程师的工作：
+  1. 编排 Agent 团队：数据 Agent + 训练 Agent + 评估 Agent
+  2. 设计 Agent 的 Prompt 和协作协议
+  3. 审核 Agent 产出的结果（人类在环）
+  4. 处理边界 case（AI 无法自行决策的复杂场景）
+</code></pre>
+<h4>可执行的行动建议</h4>
+<pre><code>行动 1：本周开始使用 Plan Mode（Claude Code / Cursor）
+  → 每次写代码前，先让 AI 输出计划
+  → 逐渐从"写代码"转向"审计划"
+
+行动 2：学习 Agent 编排框架
+  → 推荐：CrewAI（最简单）/ AutoGen（微软）/ LangGraph（LangChain）
+  → 目标：能用 2 个 Agent 协作完成审核数据分析任务
+
+行动 3：建立个人 Agent 工作流
+  → 数据预处理 → Agent A（清洗）
+  → 模型训练 → Agent B（调参 + 训练）
+  → 结果评估 → Agent C（生成报告）
+  → 人类：在关键决策点介入（Human-in-the-Loop）
+</code></pre>
+<hr/>
+<h3>2. 编程 Agent 实战进化</h3>
+<h4>详细解读</h4>
+<pre><code>传统 IDE 范式：
+  以"单文件"为基本单位
+  开发者在文件之间跳转，手动管理上下文
+
+新范式（2026）：
+  以"Agent 团队"为基本单位
+  每个 Agent 有自己的上下文和目标
+  Orchestrator（编排器）管理 Agent 之间的通信
+</code></pre>
+<p><strong>上下文工程（Context Engineering）</strong>：新的核心技能。不是"写 Prompt"，而是设计 Agent 的信息环境——放什么进上下文、放多少、怎么更新。</p>
+<pre><code>上下文工程的三个关键问题：
+  1. 放什么：只放"不可派生"的信息（决策原因、已知坑点）
+  2. 放多少：上下文越大，成本越高，质量越低（长上下文衰减）
+  3. 怎么更新：用 /compact 或摘要，保持上下文"新鲜"
+</code></pre>
+<p><strong>自主滑块（Autonomy Slider）</strong>：Karpathy 提出的概念——Agent 的自主程度应该是可调的，而非全自主或全手动。</p>
+<pre><code>审核场景的自主滑块：
+  滑块位置：0%（全手动）→ 25% → 50% → 75% → 100%（全自主）
+
+  0%（全手动）：AI 只做代码补全
+  25%：AI 写完代码，人类 Review 后合并
+  50%：AI 独立完成任务，人类只做最终验收
+  75%：AI 完成任务 + 自测，人类只处理异常
+  100%（全自主）：AI 完成任务 → 部署 → 监控（人类不在环）
+
+当前推荐：审核系统操作为 50%（人机协作）
+</code></pre>
+<h4>可执行的行动建议</h4>
+<pre><code>行动 1：为审核系统设计一个 Agent 团队
+  角色划分：
+    - Data Agent：负责数据预处理和质量控制
+    - Training Agent：负责模型训练和超参搜索
+    - Evaluation Agent：负责评估模型和生成报告
+    - Orchestrator：你（人类）担任
+
+行动 2：实践上下文工程
+  → CLAUDE.md / AGENTS.md 只存"不可派生"信息
+  → 每次对话前用 /compact 压缩历史
+  → 用条件标签 &lt;important if="..."&gt; 精确控制上下文
+</code></pre>
+<hr/>
+<h3>3. App 消亡论</h3>
+<h4>详细解读</h4>
+<p><strong>Dobby 管家实验</strong>：Karpathy 用 3 个 Prompt 让 Agent 接管了全部智能设备。</p>
+<pre><code>现在（2024-2025）：
+  人类 → 打开 App1（控制灯光）
+  人类 → 打开 App2（控制暖通）
+  人类 → 打开 App3（控制安保）
+  → 6 个 App，6 套 UI，用户认知负担极重
+
+未来（2026-2027，Karpathy 预测）：
+  人类 → 对 Agent 说"我准备睡觉了"
+  Agent → 调暗灯光 + 调低温度 + 开启安保
+  → 1 个 Agent，自然语言接口，零 UI 学习成本
+</code></pre>
+<p><strong>App 不会完全消失</strong>，但会"退化为 API"——前端 UI 被 Agent 取代，后端服务变成纯 API。</p>
+<h4>对审核系统的启发</h4>
+<pre><code>当前审核后台：
+  运营人员登录 Web 界面 → 查看待审内容 → 手动点击"通过/拒绝"
+  → 问题：效率低，运营人员成为瓶颈
+
+Agent 驱动的审核系统（未来 1-2 年）：
+  运营人员："帮我审核今天的新用户投稿"
+  Agent：
+    1. 调用审核 API（RoBERTa 快筛 → Qwen3Guard 精审）
+    2. 对可疑内容调用人工复审 API
+    3. 生成审核报告（通过率、主要违规类型、异常 case）
+  → 运营人员只需处理 Agent 标记的"不确定"case
+</code></pre>
+<h4>可执行的行动建议</h4>
+<pre><code>行动 1：审核系统优先暴露 API，而非 UI
+  → 当前：已有 REST API（/predict, /batch_predict）
+  → 下一步：增加 Agent 友好的 API（/agent/submit, /agent/query）
+
+行动 2：为 Agent 调用设计专用接口
+  → 普通 API：返回 JSON（需要 Agent 解析）
+  → Agent API：返回结构化自然语言 + JSON（Agent 直接理解）
+  示例：
+    POST /agent/audit
+    {
+      "text": "...",
+      "context": {"user_id": 123, "history": [...]}
+    }
+    → 返回：
+      {
+        "verdict": "reject",
+        "reason": "检测到广告暗语'加V'",
+        "agent_ntion": "建议拒绝，因为内容包含'加V'（广告引流暗语）"
+      }
+</code></pre>
+<hr/>
+<h3>4. AutoResearch——AI 自己改进 AI</h3>
+<h4>详细解读</h4>
+<pre><code>AutoResearch 项目（github.com/karpathy/autoresearch）：
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+投入：
+  - 1 个 Markdown Prompt（描述优化目标）
+  - ~630 行训练代码（单 GPU）
+  - 1 个 GPU（如 RTX 4090 或 M4 16GB）
+
+产出：
+  - 2 天内自动运行 700 次实验
+  - 发现 20 项训练优化（Karpathy 本人 20 年直觉都遗漏的）
+  - 自动生成实验报告（哪个超参最重要、交互效应等）
+
+核心机制：
+  1. LLM 读取当前配置和实验结果
+  2. LLM 提出下一组要尝试的超参组合（主动探索）
+  3. 自动运行训练脚本，记录结果
+  4. 循环，直到预算用完或收敛
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+</code></pre>
+<p><strong>为什么 AI 能发现人类遗漏的超参</strong>？</p>
+<pre><code>人类调参的偏见：
+  → 倾向于"看起来合理"的值（如 lr=1e-4, batch=32）
+  → 忽略超参之间的交互效应（如 lr 和 batch_size 的组合）
+  → 搜索空间受个人经验限制
+
+AI 调参的优势：
+  → 无偏见探索（会尝试人类"觉得不合理"的配置）
+  → 发现交互效应（如"lr=3e-5 + batch=128 + Focal-gamma=3.0"是最优组合）
+  → 7×24 不间断实验（人类做不到）
+</code></pre>
+<h4>对审核模型优化的直接映射</h4>
+<pre><code>场景：优化 RoBERTa 审核模型的 F1 分数
+
+传统方式（人工）：
+  1. 设 lr=2e-5, batch=32 → F1=0.85
+  2. 调 lr=3e-5 → F1=0.87
+  3. 加 Focal Loss, gamma=2.0 → F1=0.89
+  4. 加 FGM → F1=0.90
+  → 耗时：2~3 周，尝试了 ~15 种配置
+
+AutoResearch 方式：
+  1. 写 Prompt："优化 RoBERTa 审核模型的 F1 分数，当前 0.85"
+  2. 定义搜索空间：lr, batch, Focal-gamma, FGM-epsilon, epoch
+  3. 启动 → 2 天自动跑 700 次实验
+  4. 得到：F1=0.92 的最优配置（人类没试过的组合）
+  → 耗时：2 天（无人值守），尝试了 700 种配置
+  → 效率提升：~45 倍（700/15）
+</code></pre>
+<h4>可执行的行动建议</h4>
+<pre><code>行动 1：立即部署 AutoResearch（本周可做）
+  git clone https://github.com/karpathy/autoresearch
+  cd autoresearch
+  # 写 prompt.md（描述审核模型优化目标）
+  # 准备训练脚本（train_roberta.py）
+  # 启动：python run.py --prompt prompt.md --train-script train_roberta.py
+
+行动 2：定义审核模型的搜索空间
+  超参列表：
+    - learning_rate: [1e-5, 2e-5, 3e-5, 5e-5]
+    - batch_size: [16, 32, 64]
+    - focal_gamma: [0.0, 1.0, 2.0, 3.0]
+    - fgm_epsilon: [0.0, 0.3, 0.5, 0.7]
+    - num_epochs: [3, 5, 10]
+  → 组合空间：4×3×4×4×3 = 576 种配置
+  → AutoResearch 可以在 2 天内覆盖全部
+
+行动 3：将 AutoResearch 集成到 CI/CD
+  → 每次数据更新后，自动触发超参搜索
+  → 找到更优配置 → 自动重新训练 → 部署
+</code></pre>
+<hr/>
+<h3>5. 模型物种分化</h3>
+<h4>详细解读</h4>
+<p>Karpathy 预测：<strong>未来模型会分化为两大类</strong>，而非"一个模型统治所有任务"。</p>
+<pre><code>模型物种分化：
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+类型 A：「可验证」任务专用模型（Small, Specialized）
+  - 特点：有明确对错标准，可自动评估
+  - 示例：代码编译、数学计算、审核分类
+  - 模型大小：0.5B ~ 4B 参数（足够完成任务即可）
+  - 训练方式：SFT + DPO，数据量 10 万~100 万条
+  - 部署：本地/私有云（数据隐私）
+
+类型 B：「不可验证」任务通用模型（Large, General）
+  - 特点：需人类主观判断，难以自动评估
+  - 示例：写诗、创意写作、咨询建议
+  - 模型大小：100B+ 参数（需要世界知识）
+  - 训练方式：RLHF（人类反馈），数据量亿级
+  - 部署：API 调用（闭源模型为主）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+</code></pre>
+<h4>审核任务的定位</h4>
+<pre><code>审核 = 「可验证」任务 → 适合类型 A（小专精模型）
+
+原因：
+  1. 有标注数据（可验证对错）
+  2. 有客观指标（F1, Recall, Precision）
+  3. 不需要"创造力"（不需要 100B 参数）
+  4. 数据隐私要求高（不能发到闭源 API）
+
+结论：
+  ✅ RoBERTa（110M）+ Qwen3Guard（4B）是正确的选择
+  ❌ 用 GPT-4/Claude 做审核 = 大炮打蚊子 + 数据泄露风险
+</code></pre>
+<h4>可执行的行动建议</h4>
+<pre><code>行动 1：坚持小专精模型路线
+  → 不盲目追求"更大模型 = 更好"
+  → 用 F1/Recall 说话：RoBERTa F1=0.90 已经够用
+  → 把精力放在数据质量，而非模型大小
+
+行动 2：建立"可验证"评估体系
+  → 每日跑回归测试（固定测试集，追踪指标变化）
+  → 自动报警：F1 下降 &gt; 0.02 → 立即通知
+  → A/B 测试：新模型先在小流量验证，再全量上线
+</code></pre>
+<hr/>
+<h3>6. 开源 vs 闭源</h3>
+<h4>详细解读</h4>
+<blockquote>
+<p>"Open source and closed source should maintain a 6-month gap. That's the healthiest state. Closed source pushes the frontier; open source follows and commoditizes the applications."
+（开源和闭源之间应该保持 6 个月的差距。那是最健康的状态。闭源推动前沿；开源跟进并将应用商品化。）</p>
+</blockquote>
+<pre><code>开源 vs 闭源的健康生态：
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+时间轴：
+  T（现在）：闭源模型（GPT-4o）领先开源（LLaMA 3）约 6 个月
+  T+3：开源追赶到接近（LLaMA 3 = GPT-4o 的 90% 能力）
+  T+6：开源基本追平（LLaMA 4 = GPT-5 的 95% 能力）
+  T+6+：闭源发布新版本，重新拉开差距
+
+这种节奏的好处：
+  ✅ 闭源有动力持续投入（有领先窗口期）
+  ✅ 开源能追上（6 个月是可追赶的差距）
+  ✅ 应用开发者选择开源（成本低 + 可定制）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+</code></pre>
+<h4>对审核模型选型的影响</h4>
+<pre><code>选型原则（Karpathy 观点 + 审核场景）：
+  1. 优先开源模型
+     - 可自部署（数据不出企业内网）
+     - 可审计（知道模型学到了什么）
+     - 可微调（针对审核场景优化）
+
+  2. 闭源 API 只用于边界场景
+     - 多模态内容审核（图片/视频，开源模型不够好）
+     - 极端复杂 case（需要超大规模模型才能理解）
+     - 日常文本审核 → 不应用闭源 API（成本 + 延迟 + 隐私）
+
+  3. 保持"随时能切换"的能力
+     - 用统一接口封装（/predict → 可切换 RoBERTa/Qwen3/DeepSeek）
+     - 不依赖闭源 API 的特有功能（如 GPT-4 的 JSON mode）
+</code></pre>
+<h4>可执行的行动建议</h4>
+<pre><code>行动 1：建立开源模型评估体系
+  → 每季度评估：最新开源模型 vs 当前使用模型
+  → 指标：F1, Recall, 推理速度, 部署成本
+  → 如果新开源模型全面优于当前 → 启动迁移
+
+行动 2：减少对闭源 API 的依赖
+  → 当前：DeepSeek V3.2 用于边界 case
+  → 目标：用 Qwen3Guard-8B（开源）替代 80% 的闭源调用
+  → 收益：成本降低 90%，延迟降低 50%，数据不出网
+</code></pre>
+<hr/>
+<h3>7. 就业与杰文斯悖论</h3>
+<h4>详细解读</h4>
+<blockquote>
+<p>"Jevons Paradox: when a resource becomes more efficient to use, total consumption increases rather than decreases. Steam engines made coal mining more efficient, but coal consumption skyrocketed—because cheap energy created entirely new uses. AI will do the same to programming."</p>
+</blockquote>
+<p><strong>杰文斯悖论在 AI 时代的含义</strong>：</p>
+<pre><code>传统担心：
+  "AI 会写代码 → 不需要程序员 → 程序员失业"
+
+杰文斯悖论版现实（Karpathy 预测）：
+  AI 让"写代码"效率 10 倍提升
+  → 以前只有大厂能负担的软件，现在小团队也能做
+  → 软件需求爆炸式增长（每个企业都要定制 AI 系统）
+  → 程序员需求反而增加（但技能要求变了）
+</code></pre>
+<p><strong>"数字幽灵"（Digital Ghost）</strong>：Karpathy 提出的概念——AI 让每个人的产出能力大幅提升，但"谁做了什么"变得模糊。</p>
+<pre><code>数字幽灵在审核团队的表现：
+  → 以前：10 个审核工程师写规则 + 维护系统
+  → 现在：2 个审核工程师 + 8 个 Agent
+  → 问题："这个审核规则是谁写的？"（人类 vs AI 的归属问题）
+
+应对：
+  → 用 Git 记录所有变更（包括 AI 生成的代码）
+  → Agent 的产出也要 Code Review（人类负最终责任）
+</code></pre>
+<h4>对审核工程师的职业建议</h4>
+<pre><code>技能投资优先级（2026-2027）：
+  1. Agent 编排能力（CrewAI / AutoGen / 原生 Claude Code）
+     → 这是"新编程能力"，比写代码更重要
+
+  2. 数据工程能力（SQL / Spark / 数据质量）
+     → AI 需要高质量数据才能产生价值
+
+  3. 领域专业知识（审核业务 + 合规要求）
+     → AI 不懂业务细节，人类要提供领域约束
+
+  4. 传统编程能力（Python / ML 框架）
+     → 保底技能，但重要性相对下降
+
+不建议投资的技能：
+  ❌ 死记硬背 API 用法（AI 比你记得准）
+  ❌ 手写复杂算法（AI 写得比你快）
+  ❌ 前端 UI 开发（App 在"消亡"）
+</code></pre>
+<h4>可执行的行动建议</h4>
+<pre><code>行动 1：重新定义个人职业定位
+  "审核规则工程师" → "审核 AI 系统架构师"
+  → 工作重心：设计 Agent 工作流，而非手写规则
+
+行动 2：建立个人 Agent 工作流（3 个月计划）
+  Month 1: 用 Claude Code 完成所有编码工作
+  Month 2: 引入第二个 Agent（数据分析 Agent）
+  Month 3: 设计多 Agent 协作的审核优化 Pipeline
+
+行动 3：持续学习 Agentic Engineering
+  → 关注 Karpathy 的 YouTube（新视频通知）
+  → 加入 CrewAI / AutoGen 社区（学习最佳实践）
+  → 每月尝试 1 个新的 Agent 框架（保持技术敏感度）
+</code></pre>
+<hr/>
+<h2>关键要点</h2>
+<ol>
+<li><strong>工程师角色正在从"写代码"转向"编排 Agent"</strong>——AGENTS.md 比代码更重要</li>
+<li><strong>审核是"可验证"任务</strong>——适合小专精模型，验证了 RoBERTa + Qwen3Guard 的架构选择</li>
+<li><strong>AutoResearch 模式可直接用于审核模型优化</strong>——Agent 自动跑实验，比人工调参快 100 倍</li>
+<li><strong>优先开源模型</strong>——可控、可审计、可微调是审核场景的刚需</li>
+<li><strong>杰文斯悖论说明 AI 审核工程师不会失业</strong>——反而更稀缺（能做 Agentic 审核系统的人）</li>
+<li><strong>App 正被 Agent + API 取代</strong>——审核系统应优先暴露 API，而非投入 UI 开发</li>
+<li><strong>"数字幽灵"问题需要流程应对</strong>——所有 AI 产出也要经过人类 Review 和 Git 记录</li>
+</ol>
+<h2>相关概念</h2>
+<ul>
+<li><a href="#/wiki-andrej-karpathy">andrej-karpathy</a> — Karpathy 个人介绍与贡献总览</li>
+<li><a href="#/wiki-ai-agent-design-patterns">ai-agent-design-patterns</a> — Agent 设计模式（Karpathy 提到的编排层）</li>
+<li><a href="#/wiki-knowledge-compilation">knowledge-compilation</a> — Karpathy 的知识编译核心理念</li>
+<li><a href="#/wiki-llm-wiki-pattern">llm-wiki-pattern</a> — 本知识库的架构来源</li>
+<li><a href="#/wiki-ai-career-strategy">ai-career-strategy</a> — AI 时代职业发展路径（含技能投资优先级）</li>
+<li>agentic-engineering-patterns — 2026 年新兴的 Agentic 工程模式</li>
+</ul>
+<h2>来源</h2>
+
+<p>（283 行 No Priors 播客深度整理）</p>
