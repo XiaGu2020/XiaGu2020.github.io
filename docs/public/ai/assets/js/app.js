@@ -67,7 +67,7 @@ let state = {
     notes: {},
     size: 18,
     leading: 1.95,
-    dark: false,
+    dark: matchMedia('(prefers-color-scheme: dark)').matches,
     folds: {},
   },
   failed = false
@@ -242,14 +242,18 @@ function tree() {
   let side =
     '<div class="smallnav"><a href="/">返回博客</a>' +
     $('nav').innerHTML +
-    '</div><button class="smallsearch" onclick="look()">⌕　查找知识点</button>'
+    '</div>'
   if (section === 'books' || id === 'home' || id === 'desk') {
     side += '<h5>教材目录</h5>'
     vols.forEach((t, j) => {
       let n = j + 1,
         active = id === 'book' + n || current?.vol === n
       let tree =
-        go('book' + n, '分册导读 →', 'indent') +
+        go(
+          'book' + n,
+          '分册导读 →',
+          id === 'book' + n ? 'indent sel' : 'indent'
+        ) +
         buckets(volume(n))
           .map(([g, v]) =>
             disclosure(
@@ -293,8 +297,12 @@ function tree() {
         save()
       })
   )
-  let active = $('left').querySelector('.sel')
+  positionTree()
+}
+function positionTree() {
+  let active = $('left').querySelector('details a.sel')
   if (active) {
+    active.setAttribute('aria-current', 'page')
     let a = active.getBoundingClientRect(),
       r = $('left').getBoundingClientRect()
     $('left').scrollTop += a.top - r.top - r.height * 0.32
@@ -492,7 +500,7 @@ function listing() {
       numbers[n - 1] +
       '册　 /　' +
       list.length +
-      ' 个入口</div><h1>' +
+      ' 个章节</div><h1>' +
       vols[n - 1] +
       '</h1><p>' +
       goal[n - 1] +
@@ -513,14 +521,28 @@ function listing() {
     weeks: '2027 年 1 月 1 日至 5 月 27 日。每周五开课，周四验收。',
     labs: '五个模块，20 项原理与方法，10 个动手实验。记录自动保存在本机。',
   }[id]
+  const items = groups().flatMap(([, rows]) => rows)
+  const finished = items.filter((x) => state.done[x.id]).length
+  const progress = ['weeks', 'labs'].includes(id)
+    ? '<div class="completion"><progress aria-label="已完成" value="' +
+      finished +
+      '" max="' +
+      items.length +
+      '"></progress>已完成 ' +
+      finished +
+      ' / ' +
+      items.length +
+      '</div>'
+    : ''
   return (
     '<div class="eyeline">研习目录　/　' +
-    groups().reduce((s, [t, x]) => s + x.length, 0) +
+    items.length +
     ' 项</div><h1>' +
     nav[id] +
     '</h1><p>' +
     head +
     '</p>' +
+    progress +
     (id === 'weeks'
       ? '<a href="files/AI-21-Weeks-2027.zip">下载练习包</a>　<a href="files/AI-21-Weeks-2027.ics">课程日历</a>'
       : '') +
@@ -669,9 +691,9 @@ function headings() {
     (current ? '<hr>' + go(section, '返回' + nav[section]) : '') +
     '<button onclick="window.scrollTo(0,0)">回到顶部 ↑</button>'
   $('mobiletoc')?.remove()
-  if (current && tocs.length)
+  if (tocs.length && !root.classList.contains('front'))
     $('left')
-      .querySelector('.smallsearch')
+      .querySelector('.smallnav')
       .insertAdjacentHTML(
         'afterend',
         '<details id="mobiletoc"><summary>本页目录</summary>' +
@@ -857,7 +879,9 @@ async function route() {
   headings()
   restore()
 }
-$('burger').onclick = () => root.classList.toggle('drawer')
+$('burger').onclick = () => {
+  if (root.classList.toggle('drawer')) positionTree()
+}
 $('veil').onclick = closeMenu
 addEventListener('hashchange', route)
 document.addEventListener('click', (ev) => {
