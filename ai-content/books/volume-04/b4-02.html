@@ -6,11 +6,53 @@
   "vol": 4,
   "num": "02",
   "desc": "交付按作品隔离的切分与基线。",
-  "full": false,
+  "full": true,
   "links": [
-    "lab-b02"
+    "lab-b02",
+    "b1-17",
+    "b1-30"
   ],
-  "order": 117
+  "order": 117,
+  "story": "先封存，再拆信"
 }
 ---
-<h2>本讲要解决的问题</h2><p>交付按作品隔离的切分与基线。</p><h2>预读与练习</h2><a href="#/lab-b02">B02 练习 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>接班人说，“我把数据一分为二，逐行对过，没有一行重复。”小满翻到背面，看见甲乙丙丁四个书名，两堆都有。</p></div>
+<h2>让错误切法先失败</h2>
+<p>第一项检查故意把每部作品的两页轮流分开。页号不同，作品交集仍有四个。再按作品切为两部训练、一部验证、一部测试。三组集合大小之和等于并集大小，说明没有作品跨组。若业务保留多个版本，还要先把版本映回原作。</p>
+<p>随后另取第一册结课的八个冻结判断。脚本把真值与预测按位配对，先检查长度，再计漏判、误判、动作总数和代价。三串预测由题目提供，代码验的是计分规则。本讲不声称从前面四部作品中训练出了这些模型。</p>
+<div class="worked">关键词转 4 件，代价 4；统计方案转 3 件，代价 3；保守方案转 5 件，代价 1。四个名额只能接住前两种。</div>
+<p>若拿到真实数据，建议先按样本编号连接真值和预测，并断言一一对应。两份文件长度一样也可能顺序相反。第二个检查和第一个检查相互独立，评分表对了仍可能用错切分。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson02.py</code>。先在纸上写下预期，再与输出核对。</p>
+<details class="solve"><summary>展开 lesson02.py</summary><pre><code># 先检查切分。再用给定的三串冻结预测核对成本。
+works = list(&quot;甲甲乙乙丙丙丁丁&quot;)
+assert set(works[::2]) &amp; set(works[1::2]) == set(works)
+splits = [set(works[:4]), set(works[4:6]), set(works[6:])]
+assert sum(map(len, splits)) == len(set.union(*splits))
+print([sorted(s) for s in splits])
+truth = &quot;11001010&quot;
+for name, pred in [(&quot;关键词&quot;, &quot;10101010&quot;), (&quot;统计&quot;, &quot;11001000&quot;), (&quot;保守&quot;, &quot;11001110&quot;)]:
+    assert len(pred) == len(truth)
+    miss = sum(a == &quot;1&quot; and b == &quot;0&quot; for a, b in zip(truth, pred))
+    extra = sum(a == &quot;0&quot; and b == &quot;1&quot; for a, b in zip(truth, pred))
+    print(name, &quot;漏&quot;, miss, &quot;误&quot;, extra, &quot;代价&quot;, 3*miss+extra,
+          &quot;可行&quot;, pred.count(&quot;1&quot;) &lt;= 4)</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>[[&#x27;乙&#x27;, &#x27;甲&#x27;], [&#x27;丙&#x27;], [&#x27;丁&#x27;]]
+关键词 漏 1 误 1 代价 4 可行 True
+统计 漏 1 误 0 代价 3 可行 True
+保守 漏 0 误 1 代价 1 可行 False</code></pre></details>
+<p><b>证据到哪里为止</b>　查作品交集，再对三组给定预测计分。附 T、V、H 按作品分组的拟合与验证纸笔题。仍需用独立作品验证泛化。</p>
+<h2>第三张桌子，六封带编号的新信</h2>
+<p>小满反过来摆那一摞纸，第一张就发觉不对。一个人按信到的先后交预测，另一个人从封套顶上往下揭答案。行数一模一样，第一行却一个是甲书的开头，一个是乙书的结尾。</p>
+<p><a href="#/b1-30">先回第一册结课，拿到 T、V 两组和冻结的规则 →</a></p>
+<p>先把三个编号写在纸角。T 的作品只有戊、己，V 只有庚，H 只有甲、乙。三个集合两两不相交。下表是 H 的全部可见字段。T、V、H 是这一次单独编的练习，和本讲开头的两份小题分开。</p>
+<div style="max-width:100%;overflow-x:auto"><table><tr><th>信件号</th><th>作品</th><th>收件原文</th></tr><tr><td>H01</td><td>甲</td><td>明晚在南桥见</td></tr><tr><td>H02</td><td>甲</td><td>信封上有一个请字</td></tr><tr><td>H03</td><td>甲</td><td>请明晚给我两张票</td></tr><tr><td>H04</td><td>乙</td><td>潮水漫过码头</td></tr><tr><td>H05</td><td>乙</td><td>请给东岸留一把椅子</td></tr><tr><td>H06</td><td>乙</td><td>我记得那只旧船</td></tr></table></div>
+<p>见“请”就转、查两位表且分数不低于 0.75 就转、有“请”或“明晚”就转。依次写三列，最多三席，漏转罚三，误转罚一。先把预测与编号订在一起。</p>
+<p>H02 与 H05 的两个特征相同。两封是否就应当有相同的真值？先各交一张预测表，再拆封。</p>
+<details class="solve"><summary>算好再看</summary><p>按 H01 到 H06，三列依次是 011010、101000、111010。真值为 101010。关键词漏 H01、误 H02，罚 4，占 3 席。查表只漏 H05，罚 3，占 2 席。保守只误 H02，罚 1，却占 4 席。三席下查表胜。H02 在谈一个字，H05 在提一个请求。两个特征区分不了它们。</p></details>
+<p>拿到实验包的“02-空白对照表”会发现它从 H06 排到 H01。先分别查两边编号是否唯一，再查集合是否相同，最后按编号连接。少一封、重复一封、用 H01 顶替 H06，即使行数凑够了也停下。三项坏例和反向排序都做过核对。按行碰运气，刚好碰上一串对称的预测也会蒙混过关。</p>
+<p>这六封是专门为讲清动作代价编的。即便与上一题的三项代价碰巧相同，样本数、名额和分数来源已经改变。想靠“椅子”两字补救 H05，可以把它留下当回归例，下一轮重新留题。</p>
+<h2>换一个条件</h2>
+<p>给真值最后补一位，保持三串预测不变。哪一句应该先报警？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>长度断言。直接 zip 会在短的一侧结束，漏掉新样本。下一步可以给预测行加唯一编号，再故意交换顺序，检验按键连接能否复原。</p></details>

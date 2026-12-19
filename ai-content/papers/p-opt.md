@@ -5,19 +5,19 @@
   "group": "2016",
   "short": "深度学习 · 第八章",
   "url": "https://www.deeplearningbook.org/contents/optimization.html",
-  "desc": "区分训练目标与泛化，理解病态曲率、步长和随机梯度。",
+  "desc": "第 8.1 节 · 学习与优化　在训练集上把目标压低只是学习中的一个环节。换到未见样本后，训练目标的变化与泛化误差的变化可能不同向。　先并排列训练与验证两条曲线，再决定是调步长、补数据还是约束模型。",
   "links": [
     "b3-04"
   ],
   "order": 141
 }
 ---
-## 阅读重点
+## 回查原文
 
-区分训练目标与泛化，理解病态曲率、步长和随机梯度。
+### 第 8.1 节 · 学习与优化
 
-[查阅原始资料 ↗](https://www.deeplearningbook.org/contents/optimization.html)　需要联网
+在训练集上把目标压低只是学习中的一个环节。换到未见样本后，训练目标的变化与泛化误差的变化可能不同向。
 
-## 从讲解回到原文
+先并排列训练与验证两条曲线，再决定是调步长、补数据还是约束模型。
 
-先找论文的任务与对照，再核对评价指标、测试集和计算预算。用下方关联讲次的例子检查结论可以推广到哪里。
+<a href="https://www.deeplearningbook.org/contents/optimization.html" target="_blank" rel="noopener noreferrer">深度学习 · 第八章 · 查原文 ↗</a>

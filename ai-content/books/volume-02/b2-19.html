@@ -6,11 +6,24 @@
   "vol": 2,
   "num": "19",
   "desc": "什么时候值得试一条不熟悉的路？",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-rl-fundamentals"
+    "wiki-rl-fundamentals",
+    "b2-18"
   ],
-  "order": 48
+  "order": 48,
+  "story": "没跑过的短航线"
 }
 ---
-<h2>本讲要解决的问题</h2><p>什么时候值得试一条不熟悉的路？</p><h2>预读与练习</h2><a href="#/wiki-rl-fundamentals">探索与利用</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book2">本册目录</a></div>
+<div class="story"><p>旧航线每趟稳挣四元。新航线的水深还没探明，若通航，每趟挣七元；若不通，每趟赔一元。两种情况起初各占一半，试一次就能知道整个季节的情况。只剩最后一趟时，谁还愿意去试？</p></div>
+<h2>一次试探能给以后省多少钱</h2>
+<p>一趟新线的期望收益是 (7−1)/2=3，低于旧线。若还剩两趟，先走旧线又没得到新信息，最后仍走旧线，共 8。先探一次，通航就连续走新线，共 14；不通就改走旧线，共 3。平均 (14+3)/2=8.5。</p>
+<div class="worked">试探第一趟平均少赚 1，却把第二趟的期望从 4 提到 5.5，净多 0.5。</div>
+<p>这就是探索的价值。利用眼前最好的选择能稳住当下，探索可能改变以后的选择。实际的多臂老虎机问题常只能看到带噪声的回报，要反复取样。ε 贪心会留一小部分概率随机尝试，简单易做，但不区分哪些尝试更值得。</p>
+<p>如果潮位每天独立重置，第一趟得知的水深帮不了第二趟。若试错代价涉及乘客安全，就先把危险动作排除，在模拟条件中验证。期望收益不会替人批准一次冒险。</p>
+<h2>换一个条件</h2>
+<p>两趟还在，首次试新线另收一元勘测费。还值得探吗？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>两种结果总收益都减一，平均变成 7.5，低于 8。信息有价值，也有价格。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://d2l.ai/chapter_reinforcement-learning/index.html">动手学深度学习 · 强化学习 ↗</a>　·　<a target="_blank" rel="noopener" href="https://spinningup.openai.com/en/latest/spinningup/rl_intro.html">Spinning Up · 状态与回报 ↗</a></p>

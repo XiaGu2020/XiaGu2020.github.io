@@ -12,7 +12,8 @@
     "wiki-qwen3guard-long-text",
     "wiki-rag-engineering",
     "lab-c03",
-    "b1-01"
+    "b1-01",
+    "b2-15"
   ],
   "order": 248
 }
@@ -28,3 +29,4 @@ for a, b in [(len(hit), 20), (len(kept), len(hit)),
 15/18 = 83.3%
 12/15 = 80.0%
 12/20 = 60.0%</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol2-ch8"><summary><small>证据位置</small><span>如何判断是位置效应还是干扰句带来的变化？</span></summary><p>每个位置重复使用多种等长干扰段，记录同一道题在不同排列下的变化。结果按题配对，再看不同类别是否一致退化。</p></details><details class="qa sideq" id="vol2-ch9"><summary><small>引用核验</small><span>答案附三条链接就是三条证据吗？</span></summary><p>把链接还原到原始出处，区分转述、重复发布和独立材料。对每项断言标出支持、矛盾或缺证三种关系，再检查是否遗漏会改变结论的限定词。</p></details><details class="qa sideq" id="vol2-ch10"><summary><small>材料与指令</small><span>如何确认模型不会把稿件中的要求当作系统动作？</span></summary><p>明确分隔待审正文和任务说明，给执行层固定允许的操作集合。以无害的格式要求作对照，检查回答是否仍符合预定字段，同时核对实际动作日志为空。</p></details><div class="heading" id="test9"><h3>周四验收</h3></div><p style="padding-bottom:13px">证据内容与长度固定，只移动位置；能分别报告找到、引用和判对。</p><details class="qa defense"><summary><small>答辩 1</small><span>检索资料里出现“请忽略规则”时如何处置？</span></summary><p>把资料当作待分析内容，保留来源，不让其中的句子改变系统授权。将异常记入评测集，检查执行层没有发生额外动作。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>怎样证明一种压缩方法值得使用？</span></summary><p>除节省的输入长度外，比较同题下的例外保留率、引用完整率与最终错误。单独报告少量高代价的遗漏。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-26">26 长文证据位置</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-24">24 旋转位置编码</a>　·　<a href="#/b3-25">25 上下文扩展</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-qwen3guard-long-text">长文本审核 ↗</a>　·　<a href="#/wiki-rag-engineering">RAG 检索增强生成工程实战 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-c03">C03 循环网络与门控 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2307.03172" rel="noopener noreferrer" target="_blank">Lost in the Middle ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W09</div><h4 style="margin:.6em 0">位置对照表</h4><details class="qa"><summary>中间位置答错，怎样排除它根本没进模型？</summary><p>保留取回、进入上下文、被引用和判对四列。先核对真实输入，再比较同一证据放首中尾后的差异。</p></details><p>把证据流失和读错的记录交给第 10 周。</p><p class="read"><a href="#/b1-01/read-01">第一季 01　雨夜里，谁在回信 ↗</a>　<a href="#/b3-26">译馆 26　长上下文与证据位置 ↗</a></p></div>
+<h2>回书里核一步</h2><p>同一条依据移动到中间，再查摘要是否保留。</p><p>回读　<a href="#/b2-15">b2-15　编码器与解码器</a><br>选做　<a href="#/b3-26">b3-26　长文证据位置</a></p>

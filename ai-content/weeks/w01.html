@@ -12,7 +12,9 @@
     "wiki-data-preprocessing",
     "lab-b01",
     "b1-02",
-    "b3-53"
+    "b3-53",
+    "b1-16",
+    "b4-02"
   ],
   "order": 240
 }
@@ -43,3 +45,4 @@ assert len(bad["e1"]) == 2
 print("隔离 e1，保留正文版本", len(bad["e1"]))</code></pre><div class="result"><b>样例输出</b><pre>4 3 3 2
 5 3 2 2
 隔离 e1，保留正文版本 2</pre></div></div><p>第一行沿用原四行样本。第二次额外投递同事件号、同修订但不同正文。整个 e1 进入冲突区，原件和修订都能查回。这里只演示同一事件的冲突，跨事件同修订的内容一致性还需独立检查。</p></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol0-ch1"><summary><small>环境与依赖</small><span>脚本在笔记本能跑，在新终端报找不到包，先比较什么？</span></summary><p>分别打印解释器位置与版本，核对虚拟环境、工作目录和依赖清单。把输入按 UTF-8 读取，记录样本文件的行数和摘要。后面所有实验都先过一组固定小样本，再放大数据量。</p></details><details class="qa sideq" id="vol0-ch2"><summary><small>Python 与 Java</small><span>怎样发现一次浅复制污染了历史记录？</span></summary><p>构造一个带嵌套列表的字典，复制外层，再给副本列表添加一个元素。检查原列表是否同步改变。需要历史快照时将必要字段序列化或构造独立对象，并给出可复现的前后对照。</p></details><div class="heading" id="test1"><h3>周四验收</h3></div><p style="padding-bottom:13px">原始 4 行只产生 3 个事件、2 部作品，前导零和两次修订都保留。</p><details class="qa defense"><summary><small>答辩 1</small><span>只保存最终标签会失去什么？</span></summary><p>无法回放当时输入、当时规则和当时模型。保留原事件与裁决的关联，并给每次修改新版本。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>何时可以把清洗流程交给表格库？</span></summary><p>先有手算得出的基准行数和一小组边界样本。新实现匹配这些值后，再讨论吞吐或内存占用。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-01">01 分词与 BPE</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-02">02 词向量</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-python-for-java-devs">Java 与 Python 对照 ↗</a>　·　<a href="#/wiki-data-preprocessing">数据预处理 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-b01">B01 从符号规则到表示学习 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://docs.python.org/3/library/json.html" rel="noopener noreferrer" target="_blank">Python 标准库 · JSON ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W01</div><h4 style="margin:.6em 0">事件清单</h4><details class="qa"><summary>事件重复了，样本一定重复吗？</summary><p>同一事件原样重发只计一次。同一作品的新修订仍要单列。保留原始投递、去重事件和样本三个数量，别把“007”变成“7”。</p></details><p>以后所有实验沿用同一批标识符和修订。</p><p class="read"><a href="#/b1-02/read-02">第一季 02　一间只收纸条的工场 ↗</a>　<a href="#/b3-53">译馆 53　代码生成与仓库级修复 ↗</a></p></div>
+<h2>回书里核一步</h2><p>给原始记录补一列“判断时是否已知”，再按作品查交集。</p><p>回读　<a href="#/b1-16">b1-16　特征与标签</a><br>选做　<a href="#/b4-02">b4-02　构造不泄漏的数据集</a></p>

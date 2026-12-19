@@ -5,12 +5,64 @@
   "group": "从小模型到系统",
   "vol": 4,
   "num": "09",
-  "desc": "分开测召回、引用和两版改判。",
-  "full": false,
+  "desc": "从检索、引用和动作三处分别定位失败。",
+  "full": true,
   "links": [
-    "lab-e07"
+    "lab-e07",
+    "b3-23",
+    "w10"
   ],
-  "order": 124
+  "order": 124,
+  "story": "新规生效的午夜"
 }
 ---
-<h2>本讲要解决的问题</h2><p>分开测召回、引用和两版改判。</p><h2>预读与练习</h2><a href="#/lab-e07">E07 练习 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>三月一日凌晨，柜台把牌子翻到新规一面。账房留着昨天和今天两张相同的票。小满给检索器输入同一句话，它两次都把旧规放在最前面。</p></div>
+<h2>给每一次判断装上时钟</h2>
+<p>假设旅客都持有效卡，旧规 R1 要求柜台核验，新规 R2 允许凭卡通行。变更时刻按统一业务日历取三月一日零点。两张票只改变业务日期，一张在前一天，一张在生效日。先把应引用的版本和应做的动作分别写进答案。</p>
+<p>无检索时系统固定要求核验。只看关键词时假定同分总取排在前面的旧规。时间过滤先按生效日选版本。最后直接交给系统正确条款，检验读取和执行环节。为了隔离问题，执行器直接采用被选条款的动作。</p>
+<div class="worked">四组的依据命中依次为 0、1、2、2；动作命中依次为 1、1、2、2。每组各有两张票。</div>
+<p>第一组碰巧做对一次，依据却一次也拿不出来。后两组都正确，在这两条数据里可以把问题缩小到条款选择。若给定正确条款也会失败，就得查它是否被截断、引用错对象或执行条件缺失。</p>
+<p>这里用确定性选择和读出模拟检索增强的两段流程。真实系统还需处理撤销、版本重叠、时区、缺失凭据与生成错误。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson09.py</code>。先在纸上写下预期，再与输出核对。</p>
+<details class="solve"><summary>展开 lesson09.py</summary><pre><code>from datetime import date
+cut = date.fromisoformat(&quot;2027-03-01&quot;)
+rules = [(&quot;R1&quot;, &quot;柜台核验&quot;), (&quot;R2&quot;, &quot;凭卡通行&quot;)]
+cases = [(date(2027,2,28), &quot;R1&quot;, &quot;柜台核验&quot;),
+         (date(2027,3,1), &quot;R2&quot;, &quot;凭卡通行&quot;)]
+for mode in [&quot;无检索&quot;,&quot;只看关键词&quot;,&quot;时间过滤&quot;,&quot;直接给真值条款&quot;]:
+    hits = correct = 0
+    for day, gold_id, gold_action in cases:
+        selected = {&quot;无检索&quot;:None, &quot;只看关键词&quot;:rules[0],
+                    &quot;时间过滤&quot;:rules[int(day &gt;= cut)],
+                    &quot;直接给真值条款&quot;:next(r for r in rules if r[0]==gold_id)}[mode]
+        cited, action = selected or (&quot;无&quot;,&quot;柜台核验&quot;)
+        hits += int(cited==gold_id)
+        correct += int(action==gold_action)
+        print(day,cited,action)
+    print(mode,&quot;依据匹配&quot;,hits,&quot;动作匹配&quot;,correct)</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>2027-02-28 无 柜台核验
+2027-03-01 无 柜台核验
+无检索 依据匹配 0 动作匹配 1
+2027-02-28 R1 柜台核验
+2027-03-01 R1 柜台核验
+只看关键词 依据匹配 1 动作匹配 1
+2027-02-28 R1 柜台核验
+2027-03-01 R2 凭卡通行
+时间过滤 依据匹配 2 动作匹配 2
+2027-02-28 R1 柜台核验
+2027-03-01 R2 凭卡通行
+直接给真值条款 依据匹配 2 动作匹配 2</code></pre></details>
+<p><b>证据到哪里为止</b>　用日期做确定性检索与执行对照。另有四行人工诊断样本。真实检索与独立生成另做。</p>
+<h2>故意让执行者看对一条、做错一步</h2>
+<p>前面程序把条款和动作订在同一行。现在拆掉订书钉。每次都先记召回列表里有没有当日有效的条款，再记回信究竟引用哪条，最后才看柜台怎么做。下面四张纸是人为设计的诊断例，独立于脚本的两张票。</p>
+<div style="max-width:100%;overflow-x:auto"><table><tr><th>生效日位置</th><th>候选</th><th>引用</th><th>执行</th><th>召回／引用／动作</th></tr><tr><td>生效前</td><td>空</td><td>无</td><td>柜台核验</td><td>错／错／对</td></tr><tr><td>生效后</td><td>R1、R2</td><td>R1</td><td>柜台核验</td><td>对／错／错</td></tr><tr><td>生效后</td><td>R2</td><td>R2</td><td>柜台核验</td><td>对／对／错</td></tr><tr><td>生效后</td><td>R2</td><td>R2</td><td>凭卡通行</td><td>对／对／对</td></tr></table></div>
+<p>每行都持有效卡。以四行全体为分母，三个数依次是 3/4、2/4、2/4。若只在已经召回的三行里问引用是否正确，答案变成 2/3。若只看引用正确的两行，行动成功率是 1/2。</p>
+<p>只能重做一次检索，你最不该先动哪行？</p>
+<details class="solve"><summary>算好再看</summary><p>第三行已经找到并引用了 R2。先固定原文，检查有效卡条件怎样传给执行者。第四行留作不应改变的对照。第一行即便动作碰巧正确，仍缺依据。</p></details>
+<h2>换一个条件</h2>
+<p>再加一张生效日当天却没有核验卡的票，时间过滤还能保证动作正确吗？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>它最多保证选到当时生效的条款。还要读票上是否有卡。加一条同日异卡的配对测试，才能拆开版本与资格这两个条件。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2005.11401">RAG · 检索与生成 ↗</a></p>

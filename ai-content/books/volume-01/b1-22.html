@@ -6,11 +6,24 @@
   "vol": 1,
   "num": "22",
   "desc": "指出哪些点决定了分类边界。",
-  "full": false,
+  "full": true,
   "links": [
-    "lab-b04"
+    "lab-b04",
+    "b1-08"
   ],
-  "order": 21
+  "order": 21,
+  "story": "夹在两排桩之间"
 }
 ---
-<h2>本讲要解决的问题</h2><p>指出哪些点决定了分类边界。</p><h2>预读与练习</h2><a href="#/lab-b04">B04 练习 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book1">本册目录</a></div>
+<div class="story"><p>渡口铺了一段新路。左岸货最远堆到刻度 1，右岸货最近堆到刻度 5。把栅栏放在 2 或 4 都能分开。夜里风大，木箱会挪一点。守夜人拿着尺，选了 3。</p></div>
+<h2>离最近的两边都远一点</h2>
+<p>假定左类在 0、1，右类在 5、9。栅栏 t 的最窄余地是 min(t−1,5−t)。在 t=3 时两边相等，最小距离达到 2。把 9 搬到 12，答案不动；把 5 搬到 4，答案变为 2.5。真正托住这条边界的点，叫支持向量。</p>
+<p>在多维里，分界面写成 w·x+b=0，点到面的距离为 |w·x+b|/‖w‖。硬间隔要求所有标注都能分开。若两边混进错签箱子，软间隔允许侵入或误分，同时对其记罚。</p>
+<h2>中间一类，两头一类</h2>
+<p>刻度 −2 与 2 属于同类，0 属于另一类。一把直尺切不开。改看 x²，两头都落在 4，中间仍为零。在新坐标里一刀就够。核方法可用核函数直接计算变换后特征的内积，在原坐标上得到弯曲的边界。</p>
+<h2>换一个条件</h2>
+<p>若 −2 和 2 又必须分属两类，单用 x² 行吗？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>两者都会变成 4。添加原坐标 x 才能保住符号。变换带来的便利有时正是新错误的来源。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/ml.html">Deep Learning · 第 5 章 学习基础 ↗</a>　·　<a target="_blank" rel="noopener" href="https://scikit-learn.org/stable/user_guide.html">scikit-learn · 方法索引 ↗</a></p>

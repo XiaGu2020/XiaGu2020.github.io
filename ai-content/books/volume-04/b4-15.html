@@ -6,11 +6,73 @@
   "vol": 4,
   "num": "15",
   "desc": "交付原始记录、未复现部分及下一步实验。",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-ai-2026-interview-roadmap"
+    "wiki-ai-2026-interview-roadmap",
+    "b4-14",
+    "w21"
   ],
-  "order": 130
+  "order": 130,
+  "story": "接手人关了上一台机器"
 }
 ---
-<h2>本讲要解决的问题</h2><p>交付原始记录、未复现部分及下一步实验。</p><h2>预读与练习</h2><a href="#/wiki-ai-2026-interview-roadmap">项目答辩</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>阿灯把自己那台机器关了，交给南桥一只包。里面有题面、程序和一张写满条件的纸。她在信尾说，“先别看我在背面写了多少。你跑完，给我寄一份你没能重做的事。”</p></div>
+<h2>接手人先做哪一步</h2>
+<p>把第 07、13、14 讲的脚本复制到空目录，两次各用新进程运行第 14 讲。脚本特意只带必要文件，避免从上一次运行留下的模型或中间结果里取答案。比较打印到四位小数的损失、逐次命中和汇总。展开本讲日志，可查本次两轮输出的一致性。</p>
+<div class="worked">可复核的主张　这组固定题、五个指定种子、总宽度 16、训练六十步的条件下，双头平均多答对 3.6 道末位题。两轮打平，一轮全序列损失明显升高。</div>
+<p>这份结果支持一次局部比较。两次都复用了同一套 Python 和依赖环境，同一台 CPU，检查的是空工作目录重跑。换硬件、换软件版本、换一批灯号，乃至重做原论文的英德翻译实验，都还需要新的证据。</p>
+<h2>把报告翻到背面</h2>
+<p>接手人写了三个问题。哪一种规则不用训练也能全对？把第一位复制到最后即可。哪一项指标掩盖了失败？只看末位命中会错过其余位置的坏预测。下一次要改什么？把目标灯的位置随机化，并留出从未见过的位置组合。把这条抄写规则也放进下一次基线。</p>
+<p>第一册写“另添一把”的那个人，后来到底等到了谁？没有任何一张分数表能替她回答。要问那张椅子有没有被人坐过，得回到渡口，去查一份独立的回信。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson15.py</code>。第 13–15 讲会读取同目录的前置脚本。</p>
+<details class="solve"><summary>展开 lesson15.py</summary><pre><code>from pathlib import Path
+from tempfile import TemporaryDirectory
+import shutil
+import subprocess
+import sys
+
+# 将本书第 07、13、14 讲放入空目录，仅共享已安装的 Python 环境。
+def replay():
+    with TemporaryDirectory() as dest:
+        for name in [&quot;lesson07.py&quot;,&quot;lesson13.py&quot;,&quot;lesson14.py&quot;]:
+            shutil.copyfile(Path(__file__).with_name(name),Path(dest)/name)
+        return subprocess.check_output([sys.executable,&quot;-B&quot;,&quot;lesson14.py&quot;],
+                                       cwd=dest,text=True)
+first=replay()
+second=replay()
+print(first)
+print(&quot;两次打印的记录完全一致&quot;,first==second)
+if first!=second:
+    print(second)</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>31 12 12 0 0.5787 0.9601
+32 6 12 6 0.5331 0.5311
+33 12 12 0 0.5825 0.513
+34 6 12 6 0.5603 0.462
+35 6 12 6 0.5336 0.4639
+平均差 3.6 样本标准差 3.2863
+
+两次打印的记录完全一致 True</code></pre></details>
+<p><b>证据到哪里为止</b>　两个空目录下分别启动新进程，核对打印结果。附同机数值对照与文件摘要。独立机器与第三方复跑仍待验证。</p>
+<h2>交给下一班的三张纸</h2>
+<p>第一张列明输入。看“15-复跑依据”里的文件摘要，核对训练脚本、依赖声明和数据构造。第二张按种子列初值。第三张每行以种子和头数为键，交出命中个数、整体损失和七个位置的未按四位小数舍入的结果。</p>
+<p>为了核对第三张，取验证时形状 12×7×4 的原始分数。对最后一维求对数概率，在每行每格取出真实下一词的负对数概率。沿十二行平均得七列，七列再平均要回到整体损失。只拿屏幕上的四位小数，无法恢复这些列。</p>
+<div class="worked">这份同机复核采用绝对差不超过 10⁻⁶ 的损失容差。命中数、种子与头数严格相等，缺一行或多一行都要停下。只要发现差异，就写出首个种子、头数、列名和两侧原值。</div>
+<p>例如 0.500011 与 0.500019 都会显示为 0.5000，实际差 0.000008，超过本次容差。两个进程打印相同还不够。实验包中的第 15 讲仍演示打印对照，另附的逐格记录用于复核原始数值。</p>
+<p>若第 34 号种子的双头一行忘了交，剩下九行全相同，能不能说五对都复现了？</p>
+<details class="solve"><summary>算好再看</summary><p>不能。先点齐五对，补齐缺项才核差值。换机器或换版本时，另写环境和理由再定容差。不要看完差异才挑一个能通过的门槛。</p></details>
+<h2>换一个条件</h2>
+<p>若明天的复跑有一个种子少答对六题，报告先改哪儿？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>先把差异逐行并列，核数据摘要、版本、初值、步数和评分脚本。差异原因未明时保留两份结果，收窄结论。能说明哪一行还没对上，也是一份合格的交接。</p></details>
+<h2>篇末回望 · 结论最后能写多大</h2>
+<p>请写一句会被下一批数据推翻的结论，再写一句只描述现有记录的话。</p>
+<details class="solve"><summary>对照这一组的关键分歧</summary><p>“随机移动目标后双头仍占优”是待检验预测。“五个指定种子上平均多对 3.6 题”只描述本次观察。两句都要标注条件。</p></details>
+<h2>篇末练习 · 21　接手人只收到九行</h2>
+<p>五个种子两种模型，应收十行。九行都与旧结果一致，另有一行缺失。原来平均多答对 3.6 道题还可以怎么写？</p>
+<details class="solve"><summary>写下你的判断，再看核对</summary><p>旧记录仍可描述五对原观察。本次只能说九行一致，另列缺失的配对键，不能称完整复跑。若测试新位置，先定位置范围、主要指标和失败条件，再收新数据。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/1706.03762">Attention Is All You Need · §6.2，表 3 ↗</a></p>
+<h2>把判断交给下一班</h2>
+<p>先把实验里能复现的结果和还没验证的部分分开写，再试着接手一封没见过的来信。</p>
+<p><a href="files/AI自学研习录-结课试答样张.html" target="_blank" rel="noopener">结课试答 ↗</a>　·　<a href="files/AI自学研习录-21组独立试答.html" target="_blank" rel="noopener">21 组独立试答 ↗</a></p>

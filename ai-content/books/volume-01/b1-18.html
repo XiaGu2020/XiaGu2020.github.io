@@ -6,11 +6,24 @@
   "vol": 1,
   "num": "18",
   "desc": "画出残差，解释一个异常点的影响。",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-visualize-ml-book7-ml"
+    "wiki-visualize-ml-book7-ml",
+    "b1-13"
   ],
-  "order": 17
+  "order": 17,
+  "story": "多出来的一担货"
 }
 ---
-<h2>本讲要解决的问题</h2><p>画出残差，解释一个异常点的影响。</p><h2>预读与练习</h2><a href="#/wiki-visualize-ml-book7-ml">预读笔记 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book1">本册目录</a></div>
+<div class="story"><p>船夫要按货担数预留卸船时间。前三趟分别运一、二、三担，花二、四、六分钟。他在墙上画了条直线。第四趟只运两担，却花了十分钟。那天栈桥坏了。</p></div>
+<h2>一笔意外怎样牵动整条线</h2>
+<p>先只考虑过原点的直线 ŷ=wx，承认这是一个简化假设。沿用第十三讲，把预测减实测记作残差 e，正负会抵消，所以把每个残差平方再求和。对 w 求导，得到 2Σx(wx−y)。令导数为零，整理出 w=Σxy/Σx²，前提是分母大于零。二阶导数为正，这里取到最小值。</p>
+<div class="worked">前三趟　(2+8+18)/(1+4+9)=2。加入第四趟　(28+20)/(14+4)=8/3。</div>
+<p>再来三担，以前报六分钟，现在报八分钟。为照顾故障日，三次普通日的预测全变了。平方损失会让大偏差占更多分量。先查这次故障会不会重现、预测时能不能知道桥况，再决定把它单列、建额外特征，还是保留为运行风险。</p>
+<p>若空船进港也要登记，直线会需要截距 b。强行过原点可能把固定时间摊进每担价格。</p>
+<h2>换一个条件</h2>
+<p>第四趟的实测改成四分钟，新的斜率是多少？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>分子为 28+8=36，分母仍是 18，斜率回到 2。有了斜率仍不能把时间直接当成“迟到的概率”。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/ml.html">Deep Learning · 第 5 章 学习基础 ↗</a>　·　<a target="_blank" rel="noopener" href="https://scikit-learn.org/stable/user_guide.html">scikit-learn · 方法索引 ↗</a></p>

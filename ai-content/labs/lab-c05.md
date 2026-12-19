@@ -9,7 +9,8 @@
   "links": [
     "wiki-transformer-architecture",
     "b3-07",
-    "b3-16"
+    "b3-16",
+    "b2-07"
   ],
   "order": 481
 }
@@ -23,4 +24,6 @@
 
 - 已有材料　<a href="#/wiki-transformer-architecture">Transformer 架构详解</a> · <a href="#/b3-07">07</a>、<a href="#/b3-16">16</a>
 - 待补成果　一张消融表，保留失败运行、随机种子和无法归因的差异。
-- 个人记录　待填
+- 个人记录　见下方「我的记录」
+
+可以从这里开始　<a href="#/b2-07">拿到一元模型的两份配对记录 →</a>

@@ -6,11 +6,55 @@
   "vol": 4,
   "num": "13",
   "desc": "选一张表，写出可证伪的问题和比较条件。",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-ai-model-60-guide"
+    "wiki-ai-model-60-guide",
+    "b3-00",
+    "b3-55"
   ],
-  "order": 128
+  "order": 128,
+  "story": "在翻开成绩前签字"
 }
 ---
-<h2>本讲要解决的问题</h2><p>选一张表，写出可证伪的问题和比较条件。</p><h2>预读与练习</h2><a href="#/wiki-ai-model-60-guide">先选原文</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>小满在译馆的长桌上翻开一篇论文，圈住表里最漂亮的那一格。“要交这篇报告，”她问，“是不是也得跑出这个数？”师傅拿纸盖住表头。只剩一个 25.8，她就答不上来那是什么了。</p></div>
+<h2>先把表头抄回来</h2>
+<p>打开 Vaswani 等人的《Attention Is All You Need》第 6.2 节和表 3。这里比较英译德开发集 newstest2013 的模型变体。基准使用八头，每头键和值各 64 维，开发集 BLEU 为 25.8。A 组的一头配置把每头维度提高到 512，得 24.9。三十二头那行是 25.4。只挑前两个数会漏掉继续增加头数时的回落。</p>
+<p>把头数、每头宽度和总宽度放在一起看。八乘六十四等于一乘五百一十二。论文没有给出“只要增加头数，所有任务都会更好”这样的保证。我们只取其中一个可检验的设计动作，固定总宽度再改变划分。</p>
+<h2>在读成绩前留下自己的约定</h2>
+<p>回到第 07 讲的灯号任务。总宽度 16，试一头与两头，每头宽度分别为 16、8。预先约定种子 31 至 35、相同初始化张量、同样的二十条训练样本、同样六十步和十二条留出题。主指标为每个种子“双头答对数减单头答对数”，若五次平均不大于零，就放下“这次双头平均占优”的猜想。次指标记录全序列交叉熵。</p>
+<p>脚本先核参数量和第一对初值。每个种子在两组开始前分别重置。这里沿用熟悉的验证题来教学，结论若要推广还需新题。把约定写在实验前，给自己留一条能认错的路。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson13.py</code>。第 13–15 讲会读取同目录的前置脚本。</p>
+<details class="solve"><summary>展开 lesson13.py</summary><pre><code>from lesson07 import TinyGPT, data
+import torch
+
+seeds = (31,32,33,34,35)
+def check():
+    train, test = data()
+    assert not set(map(tuple,train.tolist())) &amp; set(map(tuple,test.tolist()))
+    for h in (1,2):
+        torch.manual_seed(seeds[0])
+        model = TinyGPT(h)
+        print(h, &quot;头&quot;,sum(p.numel() for p in model.parameters()),&quot;参数&quot;)
+        if h==1:
+            first = model.state_dict()
+        else:
+            assert all(torch.equal(first[k],v) for k,v in model.state_dict().items())
+    print(&quot;预定种子&quot;,seeds,&quot;比较双头减单头的留出末位命中数&quot;)
+if __name__==&quot;__main__&quot;:
+    check()</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>1 头 2500 参数
+2 头 2500 参数
+预定种子 (31, 32, 33, 34, 35) 比较双头减单头的留出末位命中数</code></pre></details>
+<p><b>证据到哪里为止</b>　核原表，写局部实验假设并核初值一致。另核五对初值及单点扰动。没有重训原翻译模型。</p>
+<h2>把“起点相同”拆成五次核对</h2>
+<p>若五对船只有第一对量过吃水，不能给其余四对盖同样的章。随书第 13 讲脚本演示第一对。第 14 讲取用种子列表，不会顺手执行第 13 讲的入口。因此在配对记录里另留一张“13-初值”。</p>
+<p>每个种子都重新设定一次随机源，实例化单头模型。再把随机源拨回同一个种子，实例化双头模型。按参数名核集合、形状、类型、逐元素数值。表内摘要按模型状态的存放顺序拼接张量字节求得，供快速对照，不能取代逐项比对。</p>
+<div class="worked">31、32、33、34、35 五对的初始张量均逐项相同。把种子 34 的双头副本中位置嵌入的第一格加 1，比较首先在 position.weight 处失败。该副本随即弃用，正式比较重新从未改的种子开始。</div>
+<p>头数改变会改变计算的分组，权重相同也不保证第零步的输出相同。把输入、初值和训练预算配成对，是为了让后续差别有一个明确的起点。</p>
+<h2>换一个条件</h2>
+<p>课堂实验能否复现 0.9 个 BLEU 的差距？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>题目、数据、模型、训练预算与指标都换了。这里只借用了控制总宽度的比较方式。若要核对原数字，必须回到同一翻译设置及评分口径。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/1706.03762">Attention Is All You Need · §6.2，表 3 ↗</a></p>

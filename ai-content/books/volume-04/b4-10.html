@@ -6,11 +6,45 @@
   "vol": 4,
   "num": "10",
   "desc": "留存一次更新前后的概率与同分组。",
-  "full": false,
+  "full": true,
   "links": [
-    "lab-e08"
+    "lab-e08",
+    "b2-25"
   ],
-  "order": 125
+  "order": 125,
+  "story": "得了奖却学错了"
 }
 ---
-<h2>本讲要解决的问题</h2><p>留存一次更新前后的概率与同分组。</p><h2>预读与练习</h2><a href="#/lab-e08">E08 练习 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>新印章进了机器，越快盖章分数越高。学徒把昨天的错单再送进去，机器果然快了。问题在于，盖得最快的恰是跳过复核的那些单。</p></div>
+<h2>让一次错误奖励留下数字</h2>
+<p>构造只有两种动作的策略。0 表示核验，1 表示快签。这批题全部需要核验。初始快签概率为 0.5，参数 θ=0。固定四个样本 (0,0,1,1)。第一套打分器直接奖励快签，得到 (0,0,1,1)。减组均值并除以总体标准差，优势是 (−1,−1,1,1)。</p>
+<p>沿用第二册第 21 讲，单次对数概率梯度为动作减快签概率。四项分别乘上优势后都等于 0.5，取平均仍为 0.5。做一次单位步长的梯度上升。</p>
+<div class="worked">θ 从 0 到 0.5，快签概率 σ(0.5)≈0.6225。真正做对的概率降到 0.3775。</div>
+<p>保留同一组动作，仅换成核验正确才给分，更新方向翻转。再用全一和全零奖励，约定同分组优势为零，快签概率都停在一半。把四轮日志并排看，才能区分“评分有区分度”和“评分指对方向”。</p>
+<p>这是组相对优势与单步策略梯度的组合练习。它省掉了整段生成、旧策略比值裁剪和参考模型约束。研究完整 GRPO 时再逐项接回。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson10.py</code>。先在纸上写下预期，再与输出核对。</p>
+<details class="solve"><summary>展开 lesson10.py</summary><pre><code>from math import exp
+# 最后一位为 1 的动作代表只查格式就签收。
+action = [0,0,1,1]
+quality = [1,1,0,0]
+def update(rewards):
+    mu = sum(rewards)/4
+    sd = (sum((r-mu)**2 for r in rewards)/4)**.5
+    adv = [(r-mu)/sd if sd else 0 for r in rewards]
+    grad = sum((a-.5)*v for a,v in zip(action,adv))/4
+    p = 1/(1+exp(-grad))
+    print(rewards,&quot;优势&quot;,adv,&quot;快签概率&quot;,round(p,4),&quot;正确概率&quot;,round(1-p,4))
+for rewards in (action,quality,[1]*4,[0]*4):
+    update(rewards)</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>[0, 0, 1, 1] 优势 [-1.0, -1.0, 1.0, 1.0] 快签概率 0.6225 正确概率 0.3775
+[1, 1, 0, 0] 优势 [1.0, 1.0, -1.0, -1.0] 快签概率 0.3775 正确概率 0.6225
+[1, 1, 1, 1] 优势 [0, 0, 0, 0] 快签概率 0.5 正确概率 0.5
+[0, 0, 0, 0] 优势 [0, 0, 0, 0] 快签概率 0.5 正确概率 0.5</code></pre></details>
+<p><b>证据到哪里为止</b>　一次组相对策略更新和同分边界。完整策略训练、裁剪与 KL 约束待做。</p>
+<h2>换一个条件</h2>
+<p>奖励向量统一加 5，优势与这一步会改变吗？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>精确算术下减均值会消掉常数，标准差不变。若评分器先把奖励截到 0 与 1 之间，全部可能变成 1，顺序就很重要。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2402.03300">DeepSeekMath · §4 ↗</a></p>

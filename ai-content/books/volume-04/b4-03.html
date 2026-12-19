@@ -6,11 +6,58 @@
   "vol": 4,
   "num": "03",
   "desc": "用异或样本验证一次参数更新。",
-  "full": false,
+  "full": true,
   "links": [
-    "lab-e01"
+    "lab-e01",
+    "b2-02"
   ],
-  "order": 118
+  "order": 118,
+  "story": "四行数的第一次更新"
 }
 ---
-<h2>本讲要解决的问题</h2><p>用异或样本验证一次参数更新。</p><h2>预读与练习</h2><a href="#/lab-e01">E01 练习 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>回到渡口那两盏灯。上一次有人直接告诉学徒，最后两个权重写 1 和 −2。这回擦掉答案，只留下四行灯号。第一轮训练后，双灯全亮得到的分数居然最高。</p></div>
+<h2>固定隐藏层，观察学习过程</h2>
+<p>两盏灯相加为 s，隐藏层输出 h=(max(0,s),max(0,s−1))。让最后一层的两个权重都从零开始。用四行样本的平均半平方误差，逐行累加梯度 (预测−目标)×h/4。初值全报零，只有两条单灯样本带来误差，它们的第二个隐藏值也都是零。</p>
+<div class="worked">初始损失 0.25，梯度 (−0.5,0)。走半步得到 (0.25,0)。四项分数依次为 0、0.25、0.25、0.5。</div>
+<p>为什么第二个参数还没动？双灯行是第二个隐藏值非零的唯一一行，偏偏它开始时就答对了。第一步之后它有了正误差，下一步会把第二个权重往负方向推。运行一百步，两个权重逐渐接近那组曾经手填的答案。</p>
+<p>本例手工固定了表示，只学习输出层。四个输入已经穷尽二值灯号，训练表上的正确也不代表能适应损坏的灯或新增的信号。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson03.py</code>。先在纸上写下预期，再与输出核对。</p>
+<details class="solve"><summary>展开 lesson03.py</summary><pre><code>rows = [(0,0,0), (1,0,1), (0,1,1), (1,1,0)]
+
+def evaluate(w):
+    loss, grad, scores = 0., [0., 0.], []
+    for x, y, target in rows:
+        h = [max(0, x+y), max(0, x+y-1)]
+        score = sum(a*b for a,b in zip(w,h))
+        error = score - target
+        loss += error**2 / (2*len(rows))
+        for j in range(2):
+            grad[j] += error*h[j] / len(rows)
+        scores.append(score)
+    return loss, grad, scores
+
+w = [0., 0.]
+loss, grad, scores = evaluate(w)
+print(&quot;初值&quot;, loss, grad, scores)
+for step in range(100):
+    _, grad, _ = evaluate(w)
+    w = [a - 0.5*g for a,g in zip(w,grad)]
+    if step in [0, 99]:
+        loss, _, scores = evaluate(w)
+        print(step+1, &quot;权重&quot;, w, &quot;损失&quot;, loss, &quot;输出&quot;, scores)
+assert [int(s &gt; .5) for s in scores] == [0,1,1,0]</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>初值 0.25 [-0.5, 0.0] [0.0, 0.0, 0.0, 0.0]
+1 权重 [0.25, 0.0] 损失 0.171875 输出 [0.0, 0.25, 0.25, 0.5]
+100 权重 [0.9836041544722322, -1.9532590341172764] 损失 9.152872116815846e-05 输出 [0.0, 0.9836041544722322, 0.9836041544722322, 0.013949274827187885]</code></pre></details>
+<p><b>证据到哪里为止</b>　写出固定隐藏层的梯度与前后预测。追踪第二步和同一权重的差分。隐藏层固定。</p>
+<h2>把第二个权重交给旁人验</h2>
+<p>第一步后 w=(0.25,0)。小满把原来的 0 擦掉，换上一点点正数。哪一盏灯的分数会变？只看第一张 00，什么也看不出来。</p>
+<div style="max-width:100%;overflow-x:auto"><table><tr><th>灯号</th><th>隐藏值</th><th>预测减目标</th><th>给第一项的贡献</th><th>给第二项的贡献</th></tr><tr><td>00</td><td>(0,0)</td><td>0</td><td>0</td><td>0</td></tr><tr><td>10</td><td>(1,0)</td><td>−0.75</td><td>−0.75</td><td>0</td></tr><tr><td>01</td><td>(1,0)</td><td>−0.75</td><td>−0.75</td><td>0</td></tr><tr><td>11</td><td>(2,1)</td><td>0.5</td><td>1</td><td>0.5</td></tr></table></div>
+<p>每列求和再除以四，梯度得到 (−0.125,0.125)。两项都从旧点出发，步长仍为 0.5，新权重为 (0.3125,−0.0625)。这里取的是第一册所写的 e=预测减目标。真正移动时要减梯度。</p>
+<p>若先动第一项，再用变化后的分数求第二项，还会到相同的位置吗？</p>
+<details class="solve"><summary>算好再看</summary><p>只动第一项后，双灯行已报 0.625。第二项梯度变为 0.625/4=0.15625，第二项权重会到 −0.078125。更新次序已经改变。</p></details>
+<h2>换一个条件</h2>
+<p>第二步开始时，第二个权重的梯度是多少？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>双灯行贡献 0.5×1/4=0.125，其余为零，所以参数从 0 到 −0.0625。先用纸算这一项，再在循环里只打印第二步核对。</p></details>

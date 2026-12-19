@@ -10,7 +10,8 @@
     "b3-53",
     "wiki-audit-agent-framework",
     "wiki-audit-human-review",
-    "b1-03"
+    "b1-03",
+    "b4-12"
   ],
   "order": 251
 }
@@ -26,3 +27,4 @@ for revision in [2, 2, 3]:
     print("单号", submit(revision), "工单数", len(tickets))</code></pre><div class="result"><b>样例输出</b><pre>单号 31 工单数 1
 单号 31 工单数 1
 单号 32 工单数 2</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol3-ch4"><summary><small>终止条件</small><span>如果观察结果不变，换种说法再查一次应算新进展吗？</span></summary><p>把动作、规范化参数与证据版本组成可比较的记录。重复读取同一状态不能抵销预算，连续无增量时停止并给出缺少的事实。</p></details><details class="qa sideq" id="vol3-ch5"><summary><small>失败分类</small><span>为什么把所有错误改成“再试一次”会拖累服务？</span></summary><p>格式不符需要修正输入，明确拒绝需要更换授权条件，短时故障才考虑有限重试。并发请求统一重试还可能在故障后叠加负载，需共享总预算。</p></details><div class="heading" id="test12"><h3>周四验收</h3></div><p style="padding-bottom:13px">同一请求重投只生效一次，新修订仍能创建新单；未知结果先核对。</p><details class="qa defense"><summary><small>答辩 1</small><span>保留幂等记录多久？</span></summary><p>依据重试、延迟和补发窗口决定，另看业务可接受的重复代价。超出保存期的历史补发需要单独对账。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>查不到回执就一定没有执行吗？</span></summary><p>可能刚写入尚不可见，也可能查错分区。事先约定查询一致性与超时行为，结果仍未知时保留待核状态。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-49">49 工具与环境反馈</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-53">53 仓库级修复</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-audit-agent-framework">审核助手架构 ↗</a>　·　<a href="#/wiki-audit-human-review">人工复核 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/" rel="noopener noreferrer" target="_blank">AWS · 幂等接口与重试 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W12</div><h4 style="margin:.6em 0">幂等回放记录</h4><details class="qa"><summary>修订 2 被重投两次，随后出现修订 3，正确工单数是多少？</summary><p>同一操作的修订 2 只记一单，修订 3 在另行获准后另建一单。最终是两单，重试次数另计。</p></details><p>第 14 周加入回执丢失和审批过期。</p><p class="read"><a href="#/b1-03/read-03">第一季 03　没有盖章的那一页 ↗</a>　<a href="#/b3-53">译馆 53　代码生成与仓库级修复 ↗</a></p></div>
+<h2>回书里核一步</h2><p>重放一笔旧款，另收一笔合法同额款。</p><p>回读　<a href="#/b3-53">b3-53　仓库级修复</a><br>选做　<a href="#/b4-12">b4-12　设计补丁验收用例</a></p>

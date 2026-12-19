@@ -1,16 +1,69 @@
 {
   "id": "b4-11",
   "kind": "book",
-  "title": "测量缓存与推理性能",
+  "title": "缓存净字节与局部计时",
   "group": "从小模型到系统",
   "vol": 4,
   "num": "11",
-  "desc": "同时报理论占用、实测峰值和尾延迟。",
-  "full": false,
+  "desc": "核对张量净字节，报告 CPU 局部计时的中位数与 P95。",
+  "full": true,
   "links": [
-    "lab-e09"
+    "lab-e09",
+    "b3-42",
+    "w15"
   ],
-  "order": 126
+  "order": 126,
+  "story": "钟从哪一刻开始走"
 }
 ---
-<h2>本讲要解决的问题</h2><p>同时报理论占用、实测峰值和尾延迟。</p><h2>预读与练习</h2><a href="#/lab-e09">E09 练习 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>账房有两只表。一只从接到订单开始走，另一只等人把卷宗摆好才按下。两人报出的时间相差很大。小满把两只表的起点用红笔圈了出来。</p></div>
+<h2>把省掉的工作明确写进对照</h2>
+<p>给定已经到手的 n 行历史表示和一条查询。第一条路径每次重算键和值，再做一行注意力。第二条路径事先保留键和值，计时只含查询、归一化和加权求和。两条路径先比较数值是否一致。查询维度 64，缩放除以 8。每个值用单精度浮点数。</p>
+<div class="worked">一层单头的两份张量共 2×n×64×4 字节。64 行是 32 KiB，512 行为 256 KiB。</div>
+<p>脚本固定 CPU 单线程，每条路径先热身二十次，再单独计时一百零一次。排序后第 51 个是中位数，第 96 个是按向上取整约定的 P95。日志单位为微秒。重跑时比较路径和量级，不要求每一个小数相同。先测的路径可能吃到不同的温度和缓存状态，做部署选择前还需随机交替次序、多轮采样。</p>
+<p>这个测量只覆盖一次查询，复用路径没有计入最初生成缓存的费用。缓存越长，重新投影的工作越多，读旧数据的成本也会增长。若只请求一次，预先完成的工作仍由某人支付。这里没有测量整台服务的并发、排队或 GPU 显存峰值。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson11.py</code>。先在纸上写下预期，再与输出核对。</p>
+<details class="solve"><summary>展开 lesson11.py</summary><pre><code>from time import perf_counter_ns
+from statistics import median
+from math import ceil
+import torch
+torch.set_num_threads(1)
+torch.manual_seed(3)
+def bench(f):
+    for _ in range(20):
+        f()
+    times = []
+    for _ in range(101):
+        start=perf_counter_ns()
+        f()
+        times.append((perf_counter_ns()-start)/1000)
+    return round(median(times),2),round(sorted(times)[ceil(.95*len(times))-1],2)
+
+for n in [64,512]:
+    x = torch.randn(n,64)
+    wk,wv = torch.randn(2,64,64)
+    q = torch.randn(1,64)
+    k,v = x@wk, x@wv
+    def read(keys, values):
+        return torch.softmax((q@keys.T)/8, dim=-1)@values
+    def rebuild():
+        return read(x@wk,x@wv)
+    def reuse():
+        return read(k,v)
+    assert torch.allclose(rebuild(),reuse())
+    print(n, &quot;KV 字节&quot;, (k.numel()+v.numel())*k.element_size(),
+          &quot;重算/复用 μs (中位数,P95)&quot;,bench(rebuild),bench(reuse))</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>64 KV 字节 32768 重算/复用 μs (中位数,P95) (10.12, 10.75) (5.5, 6.25)
+512 KV 字节 262144 重算/复用 μs (中位数,P95) (21.71, 28.75) (8.67, 8.79)</code></pre></details>
+<p><b>证据到哪里为止</b>　核浮点张量占用，实测 CPU 局部延迟。GPU 峰值、并发和端到端延迟待测。</p>
+<h2>把两只钟调到同一条时间线上</h2>
+<p>试着把一张订单从接单一直送到最后一个字。下面的时刻是手算题，统一从接单时刻起，以毫秒计。不要和脚本里微秒级的一次查询混加。</p>
+<div style="max-width:100%;overflow-x:auto"><table><tr><th>事件</th><th>累计时刻</th><th>刚经过的阶段</th></tr><tr><td>接单</td><td>0</td><td>起点</td></tr><tr><td>取得执行位置</td><td>12</td><td>排队 12</td></tr><tr><td>读完已有输入</td><td>42</td><td>处理输入 30</td></tr><tr><td>第一个字到达</td><td>47</td><td>第一步输出及送达 5</td></tr><tr><td>最后一个字到达</td><td>67</td><td>余下输出 20</td></tr></table></div>
+<p>收件人等了 47 毫秒才看到首字，67 毫秒收到全文。即使把读输入的 30 毫秒压到一半，其余阶段不变，首字也要 32 毫秒，全文要 52 毫秒。若并发下排队增加了 15 毫秒，这一点节省会被抵消。</p>
+<p>一百零一次独立的局部计时里，第 96 个数对应的那次请求，是否一定也处在端到端的第 96 名？</p>
+<details class="solve"><summary>算好再看</summary><p>不一定。各段的尾部可能来自不同请求。要报整条路径的 P95，先按同一请求配好首尾时刻，计算每行耗时，再排序。</p></details>
+<h2>换一个条件</h2>
+<p>若每层都存同样大小的键和值，十二层、512 行需要多少空间？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>张量净大小为 12×256 KiB=3 MiB。还要另算权重、临时张量、分配器开销和其他请求。要回答用户等了多久，计时边界得退回接单时刻。</p></details>

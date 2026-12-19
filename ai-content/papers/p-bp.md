@@ -4,20 +4,20 @@
   "title": "Learning representations by back-propagating errors",
   "group": "1986",
   "short": "反向传播",
-  "url": "https://www.cs.toronto.edu/~hinton/absps/naturebp.pdf",
-  "desc": "看多层计算怎样把输出误差沿着依赖关系向前传回。",
+  "url": "https://www.nature.com/articles/323533a0",
+  "desc": "Nature · 1986 年摘要　网络一轮轮调整连接权重，使输出接近目标。隐藏单元没有逐个给定答案，也可能学到区分任务的内部特征。　看见一个单元经常亮，能断定它只代表一件事吗？要再查它和其他单元如何共同影响输出。",
   "links": [
     "b3-05"
   ],
   "order": 132
 }
 ---
-## 阅读重点
+## 回查原文
 
-看多层计算怎样把输出误差沿着依赖关系向前传回。
+### Nature · 1986 年摘要
 
-[查阅原始资料 ↗](https://www.cs.toronto.edu/~hinton/absps/naturebp.pdf)　需要联网
+网络一轮轮调整连接权重，使输出接近目标。隐藏单元没有逐个给定答案，也可能学到区分任务的内部特征。
 
-## 从讲解回到原文
+看见一个单元经常亮，能断定它只代表一件事吗？要再查它和其他单元如何共同影响输出。
 
-先找论文的任务与对照，再核对评价指标、测试集和计算预算。用下方关联讲次的例子检查结论可以推广到哪里。
+<a href="https://www.nature.com/articles/323533a0" target="_blank" rel="noopener noreferrer">反向传播 · 查原文 ↗</a>

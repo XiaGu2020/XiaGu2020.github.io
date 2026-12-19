@@ -5,19 +5,19 @@
   "group": "2018",
   "short": "GPT-1",
   "url": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf",
-  "desc": "先在通用文本上预测下一个 token，再为具体任务微调模型，检验预训练能否跨任务复用。",
+  "desc": "第 3 节 · 式 1 与微调　预训练阶段只根据前文预测下一个词。进入监督任务后，保留已有的表示，按任务组织输入，再用标签更新参数。　比较只改提示与微调时，问测试前最后一次参数写入发生在哪里。",
   "links": [
     "b3-08"
   ],
   "order": 144
 }
 ---
-## 阅读重点
+## 回查原文
 
-先在通用文本上预测下一个 token，再为具体任务微调模型，检验预训练能否跨任务复用。
+### 第 3 节 · 式 1 与微调
 
-[查阅原始资料 ↗](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf)　需要联网
+预训练阶段只根据前文预测下一个词。进入监督任务后，保留已有的表示，按任务组织输入，再用标签更新参数。
 
-## 从讲解回到原文
+比较只改提示与微调时，问测试前最后一次参数写入发生在哪里。
 
-先找论文的任务与对照，再核对评价指标、测试集和计算预算。用下方关联讲次的例子检查结论可以推广到哪里。
+<a href="https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf" target="_blank" rel="noopener noreferrer">GPT-1 · 查原文 ↗</a>

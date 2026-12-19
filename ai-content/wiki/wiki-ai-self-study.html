@@ -1,1077 +1,177 @@
 {
   "id": "wiki-ai-self-study",
   "kind": "wiki",
-  "title": "AI 自学教材、四册总目录",
+  "title": "四册知识地图 · 从第一封信到独立复核",
   "group": "01 学习路线",
   "slug": "ai-self-study",
-  "desc": "规划 130 讲＋序章，第一季开篇六讲与第三册全文可读。",
+  "desc": "21 个篇组，130 讲与序章。每组有一个问题、一项可核对的成果和下一站。",
   "tags": "自学教材 学习路径",
   "links": [
-    "wiki-ai-origins-01",
+    "desk",
     "wiki-ai-model-60-guide",
-    "wiki-ai-study-backlog",
-    "wiki-ai-2026-21week-textbooks",
-    "b1-01",
-    "b1-06",
-    "b3-00",
-    "b1-02",
-    "wiki-ai-learning-roadmap",
-    "b1-03",
-    "b1-04",
-    "b1-05",
-    "wiki-evaluation-metrics",
-    "wiki-embedding-and-encoding",
-    "wiki-visualize-ml-book4-matrix",
-    "wiki-audit-metric-denominators",
-    "wiki-visualize-ml-probability-statistics",
-    "wiki-visualize-ml-book5-statistics",
-    "wiki-backpropagation-and-gradient",
-    "wiki-visualize-ml-book3-mathematics",
-    "wiki-loss-functions",
-    "wiki-visualize-ml-book7-ml",
-    "wiki-ai-ml-basics-for-devs",
-    "wiki-neural-network-basics",
-    "wiki-transformer-architecture",
-    "wiki-multimodal-models-overview",
-    "wiki-attention-mechanism",
-    "wiki-rl-fundamentals",
-    "wiki-rlhf-engineering",
-    "wiki-dpo-grpo-alignment",
-    "b3-01",
-    "b3-02",
-    "b3-03",
-    "b3-04",
-    "b3-05",
-    "b3-06",
-    "b3-07",
-    "b3-08",
-    "b3-09",
-    "b3-10",
-    "b3-11",
-    "b3-12",
-    "b3-13",
-    "b3-14",
-    "b3-15",
-    "b3-16",
-    "b3-17",
-    "b3-18",
-    "b3-19",
-    "b3-20",
-    "b3-21",
-    "b3-22",
-    "b3-23",
-    "b3-24",
-    "b3-25",
-    "b3-26",
-    "b3-27",
-    "b3-28",
-    "b3-29",
-    "b3-30",
-    "b3-31",
-    "b3-32",
-    "b3-33",
-    "b3-34",
-    "b3-35",
-    "b3-36",
-    "b3-37",
-    "b3-38",
-    "b3-39",
-    "b3-40",
-    "b3-41",
-    "b3-42",
-    "b3-43",
-    "b3-44",
-    "b3-45",
-    "b3-46",
-    "b3-47",
-    "b3-48",
-    "b3-49",
-    "b3-50",
-    "b3-51",
-    "b3-52",
-    "b3-53",
-    "b3-54",
-    "b3-55",
-    "b3-56",
-    "b3-57",
-    "b3-58",
-    "b3-59",
-    "b3-60",
-    "wiki-python-env-setup",
-    "wiki-data-preprocessing",
-    "wiki-tokenizer-and-vocab",
-    "wiki-pretraining-pipeline",
-    "wiki-qwen3guard-lora-demo-practice",
-    "wiki-policy-conditioned-moderation",
-    "wiki-llm-inference-engines",
-    "wiki-agent-engineering-practice",
-    "wiki-ai-2026-interview-roadmap"
+    "wiki-ai-study-backlog"
   ],
   "order": 261
 }
 ---
-<h2>概述</h2>
-<p>第一季《智能的起源》已写成 01–06 讲，第三册《纸上译馆》已有 60 讲和序章。四册规划 130 讲＋序章，余下 64 讲保留提纲与预读材料。各册独立编号。第一季对应第一册，学期周数另计。</p>
-<p><a href="#/wiki">知识库首页</a> · <a href="#/books">浏览器目录</a> · <a href="#/wiki-ai-2026-21week-textbooks">21 周工程实践</a> · <a href="#/wiki-ai-study-backlog">实验记录</a></p>
-<h2>详细内容</h2>
-<table>
-<thead>
-<tr>
-<th>想做什么</th>
-<th>从这里开始</th>
-<th>交出什么</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>第一次系统读 AI</td>
-<td><a href="#/b1-01">第一季 01</a> → <a href="#/b1-06">06</a></td>
-<td>六次判断与八封独立预测</td>
-</tr>
-<tr>
-<td>先读研究论文</td>
-<td><a href="#/b3-00">译馆序章</a> → <a href="#/book3">逐讲选读</a></td>
-<td>用一组新数验证原理，指出反例</td>
-</tr>
-<tr>
-<td>以项目为目标</td>
-<td><a href="#/wiki-ai-2026-21week-textbooks/21%20%E5%91%A8%E5%BF%AB%E6%9F%A5">W01–21</a> → <a href="#/wiki-ai-study-backlog">30 项实验</a></td>
-<td>规则评测、工单回放、交接卷宗</td>
-</tr>
-</tbody>
-</table>
-<p>下列“预读”包含配套笔记、原论文和练习入口。第一册 07–30、第二册与第四册仍是提纲。</p>
-<ul>
-<li><a href="#/wiki-ai-self-study/%E7%AC%AC%E4%B8%80%E5%86%8C%20%E6%99%BA%E8%83%BD%E7%9A%84%E8%B5%B7%E6%BA%90">第一册 智能的起源</a> · 30 讲　用同一份数据比较规则和统计模型，交出一份可信的基线。</li>
-<li><a href="#/wiki-ai-self-study/%E7%AC%AC%E4%BA%8C%E5%86%8C%20%E6%9C%BA%E5%99%A8%E5%A6%82%E4%BD%95%E5%AD%A6%E4%BC%9A%E6%80%9D%E8%80%83">第二册 机器如何学会思考</a> · 25 讲　从梯度走到策略更新，解释模型为何改变判断。</li>
-<li><a href="#/wiki-ai-self-study/%E7%AC%AC%E4%B8%89%E5%86%8C%20%E7%BA%B8%E4%B8%8A%E8%AF%91%E9%A6%86">第三册 纸上译馆</a> · 60 讲＋序章　沿论文追踪大模型如何获得能力、在哪些条件下失效。</li>
-<li><a href="#/wiki-ai-self-study/%E7%AC%AC%E5%9B%9B%E5%86%8C%20%E4%BA%B2%E6%89%8B%E9%80%A0%E4%B8%80%E5%8F%B0%E6%99%BA%E8%83%BD%E6%9C%BA%E5%99%A8">第四册 亲手造一台智能机器</a> · 15 讲　把第三册中的一个结论变成别人能重做的实验。</li>
-</ul>
-<p>可以边学边做。第一册学完数据切分，接第四册 02；第二册学完注意力，接第三册序章和第四册 06；第三册读完 23、26、55，接第四册 09，最后用 13–15 写复现报告。</p>
-<h2>第一册 智能的起源</h2>
-<p><strong>第一季 · 东汐渡手记</strong>　<a href="#/book1">01–06 插图合订本</a> · <a href="files/智能的起源-第一季01至06讲.zip">阅读与练习包</a> · <a href="#/b1-01">从第一讲开始</a></p>
-<p>故事从东汐渡开始。前六讲逐步解决怎样出题、怎样表示、怎样推断和选路、怎样处理例外，最后用 24 封信比较规则与分类器。07–30 为提纲。</p>
-<p>用同一份数据比较规则和统计模型，交出一份可信的基线。</p>
+<p>从南桥的一封信出发。读完四册，你要能跟别人说清系统依据了什么，自己重算关键一步，再拿一条失败样本限定结论。</p>
+<p>每组末尾留了一道要换条件的题。先写下你会怎么做，再展开对照。故事与样本为教学虚构。第四册的实算附脚本或明细表。论文原文需联网，实验材料可下载后离线使用。</p>
+<p><a href="#/b1-07">从两封回信学向量</a>　·　<a href="#/b3-00">读注意力序章</a>　·　<a href="#/b4-01">准备复现实验</a></p>
+<h2>独立试答</h2>
+<p>每个篇组留一道新题。合上讲解，先写第一次判断。最后用一封新信完成一次交接。两份试答均不附答案。</p>
+<p><a href="files/AI自学研习录-21组独立试答.html" target="_blank" rel="noopener">21 组独立试答 ↗</a>　·　<a href="files/AI自学研习录-结课试答样张.html" target="_blank" rel="noopener">结课试答 ↗</a>　·　<a href="files/AI自学研习录-读者试答包.zip" download>下载 21 组试题与空白答卷 ↓</a></p>
+<h2>读论文时，先把数字放回原处</h2>
+<p>第三册每一讲末尾都有“回查原文”。先试着用一句话说出测的是什么、跟谁比、条件改了什么。再展开核对记录。论文馆的 108 份资料包括教材、论文和研究说明，各条只解释列明的方法或结果。原文外链需要联网。</p>
+<div class="reading-routes" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:9px 20px"><a href="#/b3-01">01　最高的那一列是谁的</a><a href="#/b3-09">09　少看一列，第一名就会换人</a><a href="#/b3-18">18　二十面小旗值多少道题</a><a href="#/b3-24">24　一句“提高了”漏了哪张票</a><a href="#/b3-40">40　同一次考试，三种交卷办法</a><a href="#/b3-47">47　一份预计工时，一份实际工时</a><a href="#/b3-57">57　报一张喜单，还是守八次班</a><a href="#/b3-59">59　两把表，究竟借了谁的时间</a></div>
+<h2>三条可以从头走到底的路线</h2>
+<p><b>门口的信该不该转交</b><br><a href="#/b1-06">看十六封旧信</a>　→　<a href="#/b1-28">算名额</a>　→　<a href="#/b1-30">冻结三种方法</a>　→　<a href="#/b4-02">拆封六张新票</a></p>
+<p><b>那个“不”字去了哪里</b><br><a href="#/b2-12">跟踪衰减</a>　→　<a href="#/b2-16">重查原文</a>　→　<a href="#/b3-00">给未来加遮罩</a>　→　<a href="#/b4-06">改掉整个词</a></p>
+<p><b>怎样让“雪”走进机器</b><br><a href="#/b3-01">从字符学合并</a>　→　<a href="#/b4-05">冻结十三行</a>　→　<a href="#/b4-07">亲算第一步</a>　→　<a href="#/b4-14">找到最贵的一格</a></p>
+<h2>第一册　智能的起源</h2>
 <h3>机器能否遵循规则</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>01 雨夜里，谁在回信</td>
-<td>图灵的问题。怎样为“机器会思考”设计可观察的判断？</td>
-<td><a href="#/b1-01">正文</a> · <a href="#/b1-01">图解</a></td>
-</tr>
-<tr>
-<td>02 一间只收纸条的工场</td>
-<td>从达特茅斯到符号主义。用三个历史节点解释研究目标如何变化。</td>
-<td><a href="#/b1-02">正文</a> · <a href="#/b1-02">图解</a> · B01 练习 · <a href="#/wiki-ai-learning-roadmap">笔记</a></td>
-</tr>
-<tr>
-<td>03 没有盖章的那一页</td>
-<td>逻辑与知识表示。把一条例外写成可以推理的条件。</td>
-<td><a href="#/b1-03">正文</a> · <a href="#/b1-03">图解</a></td>
-</tr>
-<tr>
-<td>04 五条路和一只走慢的钟</td>
-<td>搜索与规划。同一张图上比较广度优先和启发式搜索。</td>
-<td><a href="#/b1-04">正文</a> · <a href="#/b1-04">图解</a></td>
-</tr>
-<tr>
-<td>05 两位老师傅都没说谎</td>
-<td>专家系统与知识瓶颈。两条规则冲突时应该修改哪一条？</td>
-<td><a href="#/b1-05">正文</a> · <a href="#/b1-05">图解</a></td>
-</tr>
-<tr>
-<td>06 师傅没写完的口诀</td>
-<td>从手写规则到统计学习。在一组新文本上比较规则与分类器。</td>
-<td><a href="#/b1-06">正文</a> · <a href="#/b1-06">图解</a> · <a href="#/wiki-evaluation-metrics">指标定义</a></td>
-</tr>
-</tbody>
-</table>
+<p>从一封该不该送柜台的信开始，规则解释到哪里失效？</p>
+<p><b>动手检验</b>　封存八封新信，分别写下预测、理由与代价。</p>
+<details class="solve"><summary>篇末练习　没有落款的请柬</summary><p>一张便条写“我还记得那年收到的请柬”。另一张写“天亮来东桥替我留座”。先用第六讲的模型和 0.5 门槛处理，再读原文独立判断。错在了哪里？</p>
+<p><a href="#/b1-06">到本组末讲核对 →</a></p></details><small>已有六讲与东汐渡练习。把第六讲的两颗豆子带到第七讲。</small><div class="linklist"><a href="#/b1-01">01　雨夜里，谁在回信</a><a href="#/b1-02">02　一间只收纸条的工场</a><a href="#/b1-03">03　没有盖章的那一页</a><a href="#/b1-04">04　五条路和一只走慢的钟</a><a href="#/b1-05">05　两位老师傅都没说谎</a><a href="#/b1-06">06　师傅没写完的口诀</a></div>
 <h3>从数字到学习目标</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>07 向量与相似度</td>
-<td>内积和余弦为何会给出相反排序？</td>
-<td><a href="#/wiki-embedding-and-encoding">预读笔记</a></td>
-</tr>
-<tr>
-<td>08 矩阵与线性变换</td>
-<td>画出一次投影前后的坐标和维度。</td>
-<td>A01 练习 · <a href="#/wiki-visualize-ml-book4-matrix">笔记</a></td>
-</tr>
-<tr>
-<td>09 秩与奇异值分解</td>
-<td>降低一阶后丢了哪部分信息？</td>
-<td><a href="#/wiki-visualize-ml-book4-matrix">预读笔记</a></td>
-</tr>
-<tr>
-<td>10 条件概率与贝叶斯</td>
-<td>同样的证据在不同先验下怎样改变结论？</td>
-<td>A02 练习 · <a href="#/wiki-audit-metric-denominators">笔记</a></td>
-</tr>
-<tr>
-<td>11 随机变量与分布</td>
-<td>相同均值为何对应不同风险？</td>
-<td><a href="#/wiki-visualize-ml-probability-statistics">预读笔记</a></td>
-</tr>
-<tr>
-<td>12 抽样与置信区间</td>
-<td>按章节或按作品抽样，误差如何变化？</td>
-<td>A05 练习 · <a href="#/wiki-visualize-ml-book5-statistics">笔记</a></td>
-</tr>
-<tr>
-<td>13 导数与梯度</td>
-<td>沿两个方向试探同一张曲面。</td>
-<td><a href="#/wiki-backpropagation-and-gradient">预读笔记</a></td>
-</tr>
-<tr>
-<td>14 优化与步长</td>
-<td>手算一次越过最低点的更新。</td>
-<td>A04 练习 · <a href="#/wiki-visualize-ml-book3-mathematics">笔记</a></td>
-</tr>
-<tr>
-<td>15 熵与交叉熵</td>
-<td>比较两个都猜对的概率分布。</td>
-<td>A03 练习 · <a href="#/wiki-loss-functions">笔记</a></td>
-</tr>
-</tbody>
-</table>
+<p>同一句话换了表示，邻居、概率和损失怎样跟着变？</p>
+<p><b>动手检验</b>　做一张两列特征表，亲算相似度、条件概率和一次参数更新。</p>
+<details class="solve"><summary>篇末练习　贴了两遍的船票</summary><p>查询 (1,0)，甲 (2,2)，乙 (1,0)。只把乙整段重复三遍。排名改变了吗？若原来给真值 0.8、现在只给 0.4，损失多了多少？</p>
+<p><a href="#/b1-15">到本组末讲核对 →</a></p></details><small>先弄懂分母和单位，再比较模型。连到第三册第 02、04、06 讲。</small><div class="linklist"><a href="#/b1-07">07　向量与相似度</a><a href="#/b1-08">08　矩阵与线性变换</a><a href="#/b1-09">09　秩与奇异值分解</a><a href="#/b1-10">10　条件概率与贝叶斯</a><a href="#/b1-11">11　随机变量与分布</a><a href="#/b1-12">12　抽样与置信区间</a><a href="#/b1-13">13　导数与梯度</a><a href="#/b1-14">14　优化与步长</a><a href="#/b1-15">15　熵与交叉熵</a></div>
 <h3>训练第一个可靠的模型</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>16 特征与标签</td>
-<td>找出一列只有事后才能知道的特征。</td>
-<td><a href="#/b1-06">特征与标签练习</a></td>
-</tr>
-<tr>
-<td>17 训练、验证与测试</td>
-<td>怎样证明同一本书没有跨组？</td>
-<td>作品分组</td>
-</tr>
-<tr>
-<td>18 线性回归</td>
-<td>画出残差，解释一个异常点的影响。</td>
-<td><a href="#/wiki-visualize-ml-book7-ml">预读笔记</a></td>
-</tr>
-<tr>
-<td>19 逻辑回归</td>
-<td>从分数算出概率，再选决策阈值。</td>
-<td>线性分类练习</td>
-</tr>
-<tr>
-<td>20 泛化与正则化</td>
-<td>为什么训练误差变小，验证误差反而增大？</td>
-<td><a href="#/wiki-ai-ml-basics-for-devs">预读笔记</a></td>
-</tr>
-<tr>
-<td>21 最近邻与朴素贝叶斯</td>
-<td>距离和条件独立分别做了什么假设？</td>
-<td><a href="#/wiki-visualize-ml-book7-ml">同章对读</a> · <a href="#/b1-06">两类信的计算</a></td>
-</tr>
-<tr>
-<td>22 支持向量机与核方法</td>
-<td>指出哪些点决定了分类边界。</td>
-<td>B04 练习 · <a href="#/wiki-visualize-ml-book7-ml">笔记</a></td>
-</tr>
-<tr>
-<td>23 决策树与信息增益</td>
-<td>手算第一次分裂选哪个特征。</td>
-<td><a href="#/wiki-visualize-ml-book7-ml">预读笔记</a></td>
-</tr>
-<tr>
-<td>24 随机森林与提升方法</td>
-<td>并行投票和逐轮纠错各怕什么？</td>
-<td><a href="https://scikit-learn.org/stable/modules/ensemble.html" rel="noopener noreferrer" target="_blank">随机森林与提升 ↗</a></td>
-</tr>
-<tr>
-<td>25 主成分分析</td>
-<td>最大方差方向一定适合分类吗？</td>
-<td><a href="#/wiki-visualize-ml-book7-ml">PCA 原章</a></td>
-</tr>
-<tr>
-<td>26 聚类与异常发现</td>
-<td>更换初始中心后哪些分组仍稳定？</td>
-<td>B05 练习 · <a href="#/wiki-visualize-ml-book7-ml">笔记</a></td>
-</tr>
-<tr>
-<td>27 类别失衡与混淆矩阵</td>
-<td>用同一批错单重算三个比例。</td>
-<td><a href="#/wiki-audit-metric-denominators">四格表</a></td>
-</tr>
-<tr>
-<td>28 阈值、校准与成本</td>
-<td>漏判代价翻倍后是否应改阈值？</td>
-<td><a href="#/b1-06">阈值和成本</a> · <a href="#/wiki-evaluation-metrics">指标定义</a></td>
-</tr>
-<tr>
-<td>29 交叉验证与模型选择</td>
-<td>怎样隔离选模型和报告分数的样本？</td>
-<td><a href="https://scikit-learn.org/stable/auto_examples/model_selection/plot_nested_cross_validation_iris.html" rel="noopener noreferrer" target="_blank">嵌套交叉验证 ↗</a> · <a href="https://scikit-learn.org/stable/modules/cross_validation.html#cross-validation-iterators-for-grouped-data" rel="noopener noreferrer" target="_blank">分组验证 ↗</a></td>
-</tr>
-<tr>
-<td>30 结课：一份可信的基线</td>
-<td>交出切分清单、三种方法和失败样本。</td>
-<td><a href="#/b1-06">三条基线</a> · 分组切分</td>
-</tr>
-</tbody>
-</table>
-<p><a href="#/wiki-ai-self-study/%E8%AF%A6%E7%BB%86%E5%86%85%E5%AE%B9">↑ 四册总目</a> · <a href="#/wiki-ai-self-study/%E7%AC%AC%E4%BA%8C%E5%86%8C%20%E6%9C%BA%E5%99%A8%E5%A6%82%E4%BD%95%E5%AD%A6%E4%BC%9A%E6%80%9D%E8%80%83">下一册</a></p>
-<h2>第二册 机器如何学会思考</h2>
-<p>从梯度走到策略更新，解释模型为何改变判断。</p>
+<p>怎样让一份分数经得起换书、换人和换代价？</p>
+<p><b>动手检验</b>　按作品隔离数据，冻结阈值，交出三种方法的同表对照。</p>
+<details class="solve"><summary>篇末练习　被临时抽走的座位</summary><p>一班还剩两席，甲、乙、丙的校准概率分别为 0.9、0.6、0.5。误转罚 1，漏转分别罚 1、1、5。还能按概率从大到小取吗？</p>
+<p><a href="#/b1-30">到本组末讲核对 →</a></p></details><small>把无法用直线解决的四个点交给第二册。配 W02、B02–B05。</small><div class="linklist"><a href="#/b1-16">16　特征与标签</a><a href="#/b1-17">17　训练、验证与测试</a><a href="#/b1-18">18　线性回归</a><a href="#/b1-19">19　逻辑回归</a><a href="#/b1-20">20　泛化与正则化</a><a href="#/b1-21">21　最近邻与朴素贝叶斯</a><a href="#/b1-22">22　支持向量机与核方法</a><a href="#/b1-23">23　决策树与信息增益</a><a href="#/b1-24">24　随机森林与提升方法</a><a href="#/b1-25">25　主成分分析</a><a href="#/b1-26">26　聚类与异常发现</a><a href="#/b1-27">27　类别失衡与混淆矩阵</a><a href="#/b1-28">28　阈值、校准与成本</a><a href="#/b1-29">29　交叉验证与模型选择</a><a href="#/b1-30">30　结课：一份可信的基线</a></div>
+<h2>第二册　机器如何学会思考</h2>
 <h3>表示如何被学出来</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>01 感知机与异或</td>
-<td>画出单条直线无法分开的四个点。</td>
-<td>C01 练习 · <a href="#/wiki-neural-network-basics">笔记</a></td>
-</tr>
-<tr>
-<td>02 多层网络与激活函数</td>
-<td>去掉非线性后两层会变成什么？</td>
-<td><a href="#/wiki-neural-network-basics">非线性与网络</a></td>
-</tr>
-<tr>
-<td>03 计算图与链式法则</td>
-<td>手算两条路径汇合后的梯度。</td>
-<td><a href="#/wiki-backpropagation-and-gradient">反向传播</a></td>
-</tr>
-<tr>
-<td>04 输出层与损失</td>
-<td>多标签分类和互斥分类应怎样区分？</td>
-<td><a href="#/wiki-loss-functions">损失函数</a></td>
-</tr>
-<tr>
-<td>05 小批量与优化器</td>
-<td>沿同一损失曲线对比两种更新轨迹。</td>
-<td><a href="#/wiki-backpropagation-and-gradient">优化器</a></td>
-</tr>
-<tr>
-<td>06 初始化与梯度传播</td>
-<td>追踪五层信号的大小变化。</td>
-<td><a href="https://d2l.ai/chapter_multilayer-perceptrons/numerical-stability-and-init.html" rel="noopener noreferrer" target="_blank">数值稳定与初始化 ↗</a></td>
-</tr>
-<tr>
-<td>07 归一化与残差</td>
-<td>只移除捷径，观察训练稳定性。</td>
-<td>C05 练习 · <a href="#/wiki-transformer-architecture">笔记</a></td>
-</tr>
-</tbody>
-</table>
+<p>中间那层做了什么，错误又怎样一路传回去？</p>
+<p><b>动手检验</b>　四行异或预测、一张梯度图和一次独立差分核验。</p>
+<details class="solve"><summary>篇末练习　同一刻的两台账房</summary><p>两台机器都在 x=2 时输出 4，甲报 x²，乙报 2x。损失为输出与 3 的半平方误差。把 x 当成可调参数，分别以 0.1 更新一次。</p>
+<p><a href="#/b2-07">到本组末讲核对 →</a></p></details><small>回接第一册 13–15，动手接第四册 03–04。</small><div class="linklist"><a href="#/b2-01">01　感知机与异或</a><a href="#/b2-02">02　多层网络与激活函数</a><a href="#/b2-03">03　计算图与链式法则</a><a href="#/b2-04">04　输出层与损失</a><a href="#/b2-05">05　小批量与优化器</a><a href="#/b2-06">06　初始化与梯度传播</a><a href="#/b2-07">07　归一化与残差</a></div>
 <h3>从空间到时间</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>08 卷积与权重共享</td>
-<td>手算卷积核扫过图像的第一行。</td>
-<td>C02 练习 · <a href="#/wiki-multimodal-models-overview">笔记</a></td>
-</tr>
-<tr>
-<td>09 步幅、池化与感受野</td>
-<td>追踪一个输出像素能看到多大区域。</td>
-<td><a href="https://d2l.ai/chapter_convolutional-neural-networks/padding-and-strides.html" rel="noopener noreferrer" target="_blank">步幅与填充 ↗</a> · <a href="https://d2l.ai/chapter_convolutional-neural-networks/pooling.html" rel="noopener noreferrer" target="_blank">池化 ↗</a></td>
-</tr>
-<tr>
-<td>10 从卷积网络到残差网络</td>
-<td>增加深度后怎样区分优化问题和过拟合？</td>
-<td><a href="https://arxiv.org/abs/1512.03385" rel="noopener noreferrer" target="_blank">ResNet 原文 ↗</a></td>
-</tr>
-<tr>
-<td>11 迁移学习与视觉表征</td>
-<td>冻结不同层时分别学到了什么？</td>
-<td><a href="https://d2l.ai/chapter_computer-vision/fine-tuning.html" rel="noopener noreferrer" target="_blank">迁移与微调 ↗</a></td>
-</tr>
-<tr>
-<td>12 循环网络与隐藏状态</td>
-<td>逐词更新一份有限容量的记忆。</td>
-<td>C03 练习 · <a href="#/wiki-neural-network-basics">笔记</a></td>
-</tr>
-<tr>
-<td>13 时间反向传播</td>
-<td>拉长序列后，早期信号为何变弱？</td>
-<td><a href="https://d2l.ai/chapter_recurrent-neural-networks/bptt.html" rel="noopener noreferrer" target="_blank">时间反向传播 ↗</a></td>
-</tr>
-<tr>
-<td>14 LSTM 与 GRU</td>
-<td>追踪一条否定信息被保留或遗忘的过程。</td>
-<td>C03 练习 · <a href="#/wiki-neural-network-basics">笔记</a></td>
-</tr>
-<tr>
-<td>15 编码器与解码器</td>
-<td>固定长度的摘要会漏掉哪些细节？</td>
-<td><a href="https://d2l.ai/chapter_recurrent-modern/encoder-decoder.html" rel="noopener noreferrer" target="_blank">序列到序列 ↗</a></td>
-</tr>
-<tr>
-<td>16 从序列对齐到注意力</td>
-<td>画一张翻译对齐图，接读第三册序章。</td>
-<td>C04 练习 · <a href="#/wiki-attention-mechanism">笔记</a></td>
-</tr>
-</tbody>
-</table>
+<p>窗口、记忆和对齐如何改变能看到的证据？</p>
+<p><b>动手检验</b>　用同一条否定句对照固定摘要和逐位置读取，画一张可见性表。</p>
+<details class="solve"><summary>篇末练习　谁删了那个不字</summary><p>输入 (−1,0,0,1)，旧状态每步减半。把第一个数改成零，再比较两种终态。若只保存到整数，还能把原话分开吗？</p>
+<p><a href="#/b2-16">到本组末讲核对 →</a></p></details><small>接第三册序章与第四册 06，视觉支线接第三册 29。</small><div class="linklist"><a href="#/b2-08">08　卷积与权重共享</a><a href="#/b2-09">09　步幅、池化与感受野</a><a href="#/b2-10">10　从卷积网络到残差网络</a><a href="#/b2-11">11　迁移学习与视觉表征</a><a href="#/b2-12">12　循环网络与隐藏状态</a><a href="#/b2-13">13　时间反向传播</a><a href="#/b2-14">14　LSTM 与 GRU</a><a href="#/b2-15">15　编码器与解码器</a><a href="#/b2-16">16　从序列对齐到注意力</a></div>
 <h3>从预测到行动</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>17 马尔可夫决策过程</td>
-<td>将转人工写成状态、动作和代价。</td>
-<td>D01 练习 · <a href="#/wiki-rl-fundamentals">笔记</a></td>
-</tr>
-<tr>
-<td>18 回报与贝尔曼方程</td>
-<td>手算两步决策的长期价值。</td>
-<td>D02 练习 · <a href="#/wiki-rl-fundamentals">笔记</a></td>
-</tr>
-<tr>
-<td>19 探索与利用</td>
-<td>什么时候值得试一条不熟悉的路？</td>
-<td><a href="#/wiki-rl-fundamentals">探索与利用</a></td>
-</tr>
-<tr>
-<td>20 从 Q 学习到 DQN</td>
-<td>比较表格估计与网络近似的误差。</td>
-<td><a href="#/wiki-rl-fundamentals">Q-Learning 与 DQN</a></td>
-</tr>
-<tr>
-<td>21 策略梯度</td>
-<td>奖励提高时哪些动作的概率会增加？</td>
-<td>D02 练习 · <a href="#/wiki-rl-fundamentals">笔记</a></td>
-</tr>
-<tr>
-<td>22 Actor–Critic 与优势</td>
-<td>为什么要先减去一个基准？</td>
-<td><a href="#/wiki-rl-fundamentals">Actor–Critic</a></td>
-</tr>
-<tr>
-<td>23 PPO 与奖励模型</td>
-<td>画出正负优势下的裁剪边界。</td>
-<td>D03 练习 · <a href="#/wiki-rlhf-engineering">笔记</a></td>
-</tr>
-<tr>
-<td>24 偏好对与 DPO</td>
-<td>交换两条回答后，训练目标怎样改变？</td>
-<td>D04 练习 · <a href="#/wiki-dpo-grpo-alignment">笔记</a></td>
-</tr>
-<tr>
-<td>25 结课：组内奖励与推理</td>
-<td>手算同分组，解释验证器可能误奖的情形。</td>
-<td>D05 练习 · <a href="#/wiki-rl-fundamentals">笔记</a></td>
-</tr>
-</tbody>
-</table>
-<p><a href="#/wiki-ai-self-study/%E8%AF%A6%E7%BB%86%E5%86%85%E5%AE%B9">↑ 四册总目</a> · <a href="#/wiki-ai-self-study/%E7%AC%AC%E4%B8%89%E5%86%8C%20%E7%BA%B8%E4%B8%8A%E8%AF%91%E9%A6%86">下一册</a></p>
-<h2>第三册 纸上译馆</h2>
-<p>沿论文追踪大模型如何获得能力、在哪些条件下失效。</p>
+<p>动作会改变下一步时，怎样估值、探索、更新并防止误奖？</p>
+<p><b>动手检验</b>　算一个两步决策，对比同一偏好对和同组奖励。</p>
+<details class="solve"><summary>篇末练习　一盏迟到的灯</summary><p>马上检查花 4，等待花 1，下一步有一半概率再花 8。折扣从 1 换到 0.5，哪项选择会翻转？若评分器只奖励“立刻结束”，该记录什么？</p>
+<p><a href="#/b2-25">到本组末讲核对 →</a></p></details><small>接第三册 19、20、38、39 与第四册 10。</small><div class="linklist"><a href="#/b2-17">17　马尔可夫决策过程</a><a href="#/b2-18">18　回报与贝尔曼方程</a><a href="#/b2-19">19　探索与利用</a><a href="#/b2-20">20　从 Q 学习到 DQN</a><a href="#/b2-21">21　策略梯度</a><a href="#/b2-22">22　Actor–Critic 与优势</a><a href="#/b2-23">23　PPO 与奖励模型</a><a href="#/b2-24">24　偏好对与 DPO</a><a href="#/b2-25">25　结课：组内奖励与推理</a></div>
+<h2>第三册　纸上译馆</h2>
 <h3>序章</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>序章 注意力机制</td>
-<td>画出四个词的注意力矩阵，标出译文生成时不能看的格子。</td>
-<td><a href="#/b3-00">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>两张纸、一把剪刀，词怎样找到彼此？</p>
+<p><b>动手检验</b>　重画一行注意力和未来遮罩。</p>
+<details class="solve"><summary>篇末练习　剪刀落在哪六格</summary><p>生成四个位置，行 i 只能读到位置 i。请列出禁看的坐标。改成四个目标位置查询完整的三个来源位置，还要剪掉相同的六格吗？</p>
+<p><a href="#/b3-00">到本组末讲核对 →</a></p></details><small>从这里先读故事，公式卡住可回第一册 07–08、第二册 16。</small><div class="linklist"><a href="#/b3-00">序章　注意力机制</a></div>
 <h3>把文字变成可学习的数字</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>01 分词与 BPE</td>
-<td>让两套词表切同一条书名，哪套先用完上下文预算？</td>
-<td><a href="#/b3-01">读正文</a></td>
-</tr>
-<tr>
-<td>02 词向量</td>
-<td>换一个邻居语境，怎样检验“相近”和“同义”有没有被混淆？</td>
-<td><a href="#/b3-02">读正文</a></td>
-</tr>
-<tr>
-<td>03 非线性</td>
-<td>连续两层都去掉激活函数，能否合成一层？写出合并后的偏置。</td>
-<td><a href="#/b3-03">读正文</a></td>
-</tr>
-<tr>
-<td>04 损失与学习率</td>
-<td>用同一个起点试三个步长，哪一步跨过最低点后损失反而更高？</td>
-<td><a href="#/b3-04">读正文</a></td>
-</tr>
-<tr>
-<td>05 反向传播</td>
-<td>同一个参数经两条路径影响输出，漏掉一条会让梯度差多少？</td>
-<td><a href="#/b3-05">读正文</a></td>
-</tr>
-<tr>
-<td>06 下一个词与交叉熵</td>
-<td>两次预测都猜对了，正确词的概率分别为 0.51 和 0.99，损失怎么变？</td>
-<td><a href="#/b3-06">读正文</a></td>
-</tr>
-<tr>
-<td>07 训练与验证</td>
-<td>把同一本书的相邻章节分进两组，验证分数可能被什么抬高？</td>
-<td><a href="#/b3-07">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>怎样从一串字符得到可训练的目标？</p>
+<p><b>动手检验</b>　复算一次切分与预测损失。</p>
+<details class="solve"><summary>篇末练习　让合并规则走进考场</summary><p>只学到把 AB 合成一块。A、B、AB、未知的编号分别是 1、2、3、0。新句 ABAC 该产生哪两个目标？若各给正确目标 1/4 和 1/2，平均损失是多少？</p>
+<p><a href="#/b3-07">到本组末讲核对 →</a></p></details><small>配第四册 05–07。</small><div class="linklist"><a href="#/b3-01">01　分词与 BPE</a><a href="#/b3-02">02　词向量</a><a href="#/b3-03">03　非线性</a><a href="#/b3-04">04　损失与学习率</a><a href="#/b3-05">05　反向传播</a><a href="#/b3-06">06　下一个词与交叉熵</a><a href="#/b3-07">07　训练与验证</a></div>
 <h3>从会续写到临场学会新规矩</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>08 GPT 与 BERT</td>
-<td>把决定词义的线索移到句尾，哪个位置的表示可以利用它？</td>
-<td><a href="#/b3-08">读正文</a></td>
-</tr>
-<tr>
-<td>09 统一任务接口</td>
-<td>为分类和摘要各写一对输入输出，哪些格式能共享，评分规则呢？</td>
-<td><a href="#/b3-09">读正文</a></td>
-</tr>
-<tr>
-<td>10 贪心与采样</td>
-<td>分布换得更平坦，固定 top-k 和固定 top-p 各会保留多少候选？</td>
-<td><a href="#/b3-10">读正文</a></td>
-</tr>
-<tr>
-<td>11 上下文学习</td>
-<td>把类别改成随机代号，再调换示例顺序，结果是否跟着变？</td>
-<td><a href="#/b3-11">读正文</a></td>
-</tr>
-<tr>
-<td>12 归纳头与消融</td>
-<td>屏蔽候选注意力头后，怎样排除全局性能下降这个解释？</td>
-<td><a href="#/b3-12">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>训练任务与临场示例各改变了什么？</p>
+<p><b>动手检验</b>　画可见位置，撤掉一个示例检验猜想。</p>
+<details class="solve"><summary>篇末练习　一张改了暗号的告示</summary><p>同一段文本依次作填空、翻译、续写。把最末的词换掉，哪些位置有机会提前感知？再把示范中的两枚标签互换，怎样查模型是否跟着改？</p>
+<p><a href="#/b3-12">到本组末讲核对 →</a></p></details><small>接 C04。</small><div class="linklist"><a href="#/b3-08">08　GPT 与 BERT</a><a href="#/b3-09">09　统一任务接口</a><a href="#/b3-10">10　贪心与采样</a><a href="#/b3-11">11　上下文学习</a><a href="#/b3-12">12　归纳头与消融</a></div>
 <h3>大模型怎样长成今天的样子？</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>13 规模定律</td>
-<td>总训练预算固定，扩大参数后要从哪里省回计算量？</td>
-<td><a href="#/b3-13">读正文</a></td>
-</tr>
-<tr>
-<td>14 语料去重</td>
-<td>把书中仅差一个否定词的两段当成重复，会丢掉什么监督信号？</td>
-<td><a href="#/b3-14">读正文</a></td>
-</tr>
-<tr>
-<td>15 开放权重与复现</td>
-<td>拿到权重后，要复现实验曲线，还缺哪几份数据和配置记录？</td>
-<td><a href="#/b3-15">读正文</a></td>
-</tr>
-<tr>
-<td>16 现代模型架构</td>
-<td>对照两张计算图，标出归一化与门控位置，如何一次只替换一处？</td>
-<td><a href="#/b3-16">读正文</a></td>
-</tr>
-<tr>
-<td>17 LoRA 与 QLoRA</td>
-<td>固定矩阵尺寸把秩加倍，哪些可训练参数随之增加？哪些保持冻结？</td>
-<td><a href="#/b3-17">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>算力、数据和参数怎样相互制约？</p>
+<p><b>动手检验</b>　比较训练预算与可训练参数。</p>
+<details class="solve"><summary>篇末练习　算盘换了单位</summary><p>固定算力近似 6ND，N 翻倍。若还保持训练词数不变，会违反什么？一张 8×8 的权重表加秩 2 的适配器，需要多存多少个参数？</p>
+<p><a href="#/b3-17">到本组末讲核对 →</a></p></details><small>接第四册 08。</small><div class="linklist"><a href="#/b3-13">13　规模定律</a><a href="#/b3-14">14　语料去重</a><a href="#/b3-15">15　开放权重与复现</a><a href="#/b3-16">16　现代模型架构</a><a href="#/b3-17">17　LoRA 与 QLoRA</a></div>
 <h3>从续写者到助手</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>18 指令微调</td>
-<td>留出一种任务与留出同一任务的十条输入，检验的泛化有何差别？</td>
-<td><a href="#/b3-18">读正文</a></td>
-</tr>
-<tr>
-<td>19 人类反馈与 PPO</td>
-<td>把示范、偏好对和新采样回答分给三个训练步骤，谁提供学习信号？</td>
-<td><a href="#/b3-19">读正文</a></td>
-</tr>
-<tr>
-<td>20 直接偏好优化</td>
-<td>同一偏好对换了参考模型，比较的相对概率会怎样变？</td>
-<td><a href="#/b3-20">读正文</a></td>
-</tr>
-<tr>
-<td>21 多轮对话</td>
-<td>拼接两轮对话，圈出参与回答损失的词，检查角色边界。</td>
-<td><a href="#/b3-21">读正文</a></td>
-</tr>
-<tr>
-<td>22 幻觉与核实</td>
-<td>五个回答措辞各异却引用同一个错误出处，如何独立核验？</td>
-<td><a href="#/b3-22">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>示范、偏好和核验分别能教会什么？</p>
+<p><b>动手检验</b>　给同一对回答写出三个不同的学习信号。</p>
+<details class="solve"><summary>篇末练习　两封都客气的回信</summary><p>两封信都礼貌，只有甲有已到港的回执。格式评委给两封都打满分，学徒想据此更新组内优势。还能得到方向吗？换作一对偏好票应保留什么？</p>
+<p><a href="#/b3-22">到本组末讲核对 →</a></p></details><small>接第二册 23–25。</small><div class="linklist"><a href="#/b3-18">18　指令微调</a><a href="#/b3-19">19　人类反馈与 PPO</a><a href="#/b3-20">20　直接偏好优化</a><a href="#/b3-21">21　多轮对话</a><a href="#/b3-22">22　幻觉与核实</a></div>
 <h3>查得到、读得完，也要用得上</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>23 检索增强生成</td>
-<td>分别设计“没召回新规”和“已召回却引用旧规”的对照样本。</td>
-<td><a href="#/b3-23">读正文</a></td>
-</tr>
-<tr>
-<td>24 旋转位置编码</td>
-<td>同时平移查询和键的位置，再只移动其中一个，比较两个点积。</td>
-<td><a href="#/b3-24">读正文</a></td>
-</tr>
-<tr>
-<td>25 上下文扩展</td>
-<td>窗口扩大后，用什么短文对照检验近距离区分能力？</td>
-<td><a href="#/b3-25">读正文</a></td>
-</tr>
-<tr>
-<td>26 长文证据位置</td>
-<td>同一例外条款分别放在首、中、尾，怎样保持其余输入可比？</td>
-<td><a href="#/b3-26">读正文</a></td>
-</tr>
-<tr>
-<td>27 选择性状态空间</td>
-<td>只允许递推状态保留过去，哪种精确回查任务值得单独测试？</td>
-<td><a href="#/b3-27">读正文</a></td>
-</tr>
-<tr>
-<td>28 长期记忆</td>
-<td>用户先搬家再撤回更改，如何区分“曾经成立”和“当前有效”？</td>
-<td><a href="#/b3-28">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>依据在哪一步丢失？</p>
+<p><b>动手检验</b>　区分没召回、没读到和用错版本。</p>
+<details class="solve"><summary>篇末练习　没被引用的新规</summary><p>新规今天生效。检索前两条已有新规，摘要中却只留下旧规。换成只给新规后，动作仍错。能只修检索吗？</p>
+<p><a href="#/b3-28">到本组末讲核对 →</a></p></details><small>配 W07–10 与第四册 09。</small><div class="linklist"><a href="#/b3-23">23　检索增强生成</a><a href="#/b3-24">24　旋转位置编码</a><a href="#/b3-25">25　上下文扩展</a><a href="#/b3-26">26　长文证据位置</a><a href="#/b3-27">27　选择性状态空间</a><a href="#/b3-28">28　长期记忆</a></div>
 <h3>打开译馆的眼睛和耳朵</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>29 ViT 与 CLIP</td>
-<td>固定图像尺寸，把图块边长减半，图块数与两两注意力项各变几倍？</td>
-<td><a href="#/b3-29">读正文</a></td>
-</tr>
-<tr>
-<td>30 视觉指令</td>
-<td>遮住图片中唯一的日期，怎样检验模型是在看图还是猜日期？</td>
-<td><a href="#/b3-30">读正文</a></td>
-</tr>
-<tr>
-<td>31 语音识别</td>
-<td>转写只错了一个否定词，如何同时报告字错率和判定变化？</td>
-<td><a href="#/b3-31">读正文</a></td>
-</tr>
-<tr>
-<td>32 流式多模态</td>
-<td>把一条字幕错移两秒，哪段画面会被错误地当作证据？</td>
-<td><a href="#/b3-32">读正文</a></td>
-</tr>
-<tr>
-<td>33 扩散与去噪</td>
-<td>训练时给原图加噪和生成时从噪声出发，分别已知哪些量？</td>
-<td><a href="#/b3-33">读正文</a></td>
-</tr>
-<tr>
-<td>34 潜空间扩散</td>
-<td>只做编码和解码就丢掉的小字，能否归因于去噪模型？</td>
-<td><a href="#/b3-34">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>不同模态怎样表达、对齐和生成？</p>
+<p><b>动手检验</b>　分清识别、配对和生成的证据。</p>
+<details class="solve"><summary>篇末练习　一张票配了两幅图</summary><p>图文分数两行均为 [0,ln3]，第一幅图选第二条题签的概率是多少？第二条题签选第一幅图又是多少？若两幅图都符合第二条题签怎么办？</p>
+<p><a href="#/b3-34">到本组末讲核对 →</a></p></details><small>配 W21、C02。</small><div class="linklist"><a href="#/b3-29">29　ViT 与 CLIP</a><a href="#/b3-30">30　视觉指令</a><a href="#/b3-31">31　语音识别</a><a href="#/b3-32">32　流式多模态</a><a href="#/b3-33">33　扩散与去噪</a><a href="#/b3-34">34　潜空间扩散</a></div>
 <h3>给难题更多时间</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>35 多路径投票</td>
-<td>三条推理路径共享同一错误前提，投票为什么仍会输？</td>
-<td><a href="#/b3-35">读正文</a></td>
-</tr>
-<tr>
-<td>36 过程验证</td>
-<td>给两份结论相同的解答，怎样标出第一处错误的中间步骤？</td>
-<td><a href="#/b3-36">读正文</a></td>
-</tr>
-<tr>
-<td>37 推理预算</td>
-<td>训练多花一次的钱要靠多少次请求摊平？把验证成本也计入。</td>
-<td><a href="#/b3-37">读正文</a></td>
-</tr>
-<tr>
-<td>38 组相对策略优化</td>
-<td>手算四个奖励的中心化值与标准化值。四个同分时如何处理分母？</td>
-<td><a href="#/b3-38">读正文</a></td>
-</tr>
-<tr>
-<td>39 可验证奖励</td>
-<td>构造一个格式正确、结论错误的回答，哪个评分项会误奖？</td>
-<td><a href="#/b3-39">读正文</a></td>
-</tr>
-<tr>
-<td>40 蒸馏</td>
-<td>教师只给最终答案时，学生无法直接看到哪些候选之间的差距？</td>
-<td><a href="#/b3-40">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>重复作答和验证各自买到了什么？</p>
+<p><b>动手检验</b>　比较投票、验证与额外预算的代价。</p>
+<details class="solve"><summary>篇末练习　把难题再做三遍</summary><p>十题中八题的候选含正确答案，最后选对六题。加一轮采样后九题有正确候选，还是选对六题。下一次先测谁？</p>
+<p><a href="#/b3-40">到本组末讲核对 →</a></p></details><small>接 E08。</small><div class="linklist"><a href="#/b3-35">35　多路径投票</a><a href="#/b3-36">36　过程验证</a><a href="#/b3-37">37　推理预算</a><a href="#/b3-38">38　组相对策略优化</a><a href="#/b3-39">39　可验证奖励</a><a href="#/b3-40">40　蒸馏</a></div>
 <h3>让大模型跑得动、用得起</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>41 分布式训练</td>
-<td>把参数、梯度和优化器状态分开算，哪一项被分片，哪一项仍复制？</td>
-<td><a href="#/b3-41">读正文</a></td>
-</tr>
-<tr>
-<td>42 KV Cache</td>
-<td>固定层数与精度，把 KV 头数从 8 改成 2，每个词占用多少缓存？</td>
-<td><a href="#/b3-42">读正文</a></td>
-</tr>
-<tr>
-<td>43 FlashAttention</td>
-<td>分块读取后如何保持同一行的归一化结果？列出需要跨块保留的量。</td>
-<td><a href="#/b3-43">读正文</a></td>
-</tr>
-<tr>
-<td>44 分页管理</td>
-<td>页长 16，三个请求分别占 1、16、17 个位置，末页一共空多少格？</td>
-<td><a href="#/b3-44">读正文</a></td>
-</tr>
-<tr>
-<td>45 稀疏专家</td>
-<td>两个模型激活参数相同，路由集中在一个专家时，还要测哪些等待？</td>
-<td><a href="#/b3-45">读正文</a></td>
-</tr>
-<tr>
-<td>46 键值压缩</td>
-<td>比较共享 KV 头与缓存压缩表示，列出各自存什么、临时还原什么。</td>
-<td><a href="#/b3-46">读正文</a></td>
-</tr>
-<tr>
-<td>47 推测解码</td>
-<td>加上草稿和校验开销，接受率降到什么程度就没有速度收益？</td>
-<td><a href="#/b3-47">读正文</a></td>
-</tr>
-<tr>
-<td>48 批处理与预填充</td>
-<td>一个超长请求混进短请求队列，首字延迟和生成间隔分别怎样测？</td>
-<td><a href="#/b3-48">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>计算、显存与排队谁先限制服务？</p>
+<p><b>动手检验</b>　写一份含单位的 KV 预算和计时口径。</p>
+<details class="solve"><summary>篇末练习　谁在等第一行</summary><p>单层 K 和 V 各有 128 个位置、每位置 64 个数，每数两字节。再给同一请求加 9 毫秒排队与 21 毫秒读入，首个输出再过 3 毫秒到达。两张表该怎样填？</p>
+<p><a href="#/b3-48">到本组末讲核对 →</a></p></details><small>配 W15–18。</small><div class="linklist"><a href="#/b3-41">41　分布式训练</a><a href="#/b3-42">42　KV Cache</a><a href="#/b3-43">43　FlashAttention</a><a href="#/b3-44">44　分页管理</a><a href="#/b3-45">45　稀疏专家</a><a href="#/b3-46">46　键值压缩</a><a href="#/b3-47">47　推测解码</a><a href="#/b3-48">48　批处理与预填充</a></div>
 <h3>让译馆走出纸面</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>49 工具与环境反馈</td>
-<td>把模型提出的操作和工具实际返回的结果分开，哪个能证明成功？</td>
-<td><a href="#/b3-49">读正文</a></td>
-</tr>
-<tr>
-<td>50 研究与证据压缩</td>
-<td>三篇报道引用同一份公告，怎样标明只有一条独立证据？</td>
-<td><a href="#/b3-50">读正文</a></td>
-</tr>
-<tr>
-<td>51 界面定位</td>
-<td>界面位置改变后，凭什么确认选中的是原来的记录？</td>
-<td><a href="#/b3-51">读正文</a></td>
-</tr>
-<tr>
-<td>52 并行协作</td>
-<td>给各子任务标耗时和先后依赖，哪一条路径决定最早完成时间？</td>
-<td><a href="#/b3-52">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>怎样区分提出动作和动作完成？</p>
+<p><b>动手检验</b>　保留回执与授权记录。</p>
+<details class="solve"><summary>篇末练习　邮差只说收到了</summary><p>工具返回受理号 R7 随后断线。另一个助手准备重发。若查到 R7 已完成，却没有收到回信，应怎样结束？</p>
+<p><a href="#/b3-52">到本组末讲核对 →</a></p></details><small>配 W11–14。</small><div class="linklist"><a href="#/b3-49">49　工具与环境反馈</a><a href="#/b3-50">50　研究与证据压缩</a><a href="#/b3-51">51　界面定位</a><a href="#/b3-52">52　并行协作</a></div>
 <h3>从专业任务到公平考试</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>53 仓库级修复</td>
-<td>修复重复计费后，怎样验证合法的第二笔费用仍能正常入账？</td>
-<td><a href="#/b3-53">读正文</a></td>
-</tr>
-<tr>
-<td>54 科研假说与搜索</td>
-<td>候选方案已反复按一套成绩筛选，最终结论应该再用什么检验？</td>
-<td><a href="#/b3-54">读正文</a></td>
-</tr>
-<tr>
-<td>55 综合评测</td>
-<td>总分相同但错误类别不同，两套模型在哪个场景会交换排名？</td>
-<td><a href="#/b3-55">读正文</a></td>
-</tr>
-<tr>
-<td>56 评测泄漏</td>
-<td>把同一本书的近重复章节移出测试集，如何估计对分数的影响？</td>
-<td><a href="#/b3-56">读正文</a></td>
-</tr>
-</tbody>
-</table>
+<p>修补一个例子后，还能拿什么作证？</p>
+<p><b>动手检验</b>　封存隐藏测试，对报告分数做泄漏检查。</p>
+<details class="solve"><summary>篇末练习　谁偷看过考卷</summary><p>原卷按两道短题、两道长题排。学生看过其中一题的失败记录并据此调参。现在既要检验长度效应又要估计泛化，能用一份卷子吗？</p>
+<p><a href="#/b3-56">到本组末讲核对 →</a></p></details><small>接第四册 12–14。</small><div class="linklist"><a href="#/b3-53">53　仓库级修复</a><a href="#/b3-54">54　科研假说与搜索</a><a href="#/b3-55">55　综合评测</a><a href="#/b3-56">56　评测泄漏</a></div>
 <h3>敢不敢把钥匙交给它？</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>57 权限与可靠性</td>
-<td>把用户授权、材料里的话和工具回执列成三栏，哪一栏决定能做什么？</td>
-<td><a href="#/b3-57">读正文</a></td>
-</tr>
-<tr>
-<td>58 经验迁移</td>
-<td>旧策略能节省时间，也会引入过期结论。怎样估算二者的净影响？</td>
-<td><a href="#/b3-58">读正文</a></td>
-</tr>
-<tr>
-<td>59 人类参考工时</td>
-<td>人类解题时长、系统运行时长和人工接管时长应如何分别统计？</td>
-<td><a href="#/b3-59">读正文</a></td>
-</tr>
-<tr>
-<td>60 隐藏测试与交付</td>
-<td>留出新规、临界时间和重复事件三组样本，哪组最容易暴露交付缺口？</td>
-<td><a href="#/b3-60">读正文</a></td>
-</tr>
-</tbody>
-</table>
-<p><a href="#/wiki-ai-self-study/%E8%AF%A6%E7%BB%86%E5%86%85%E5%AE%B9">↑ 四册总目</a> · <a href="#/wiki-ai-self-study/%E7%AC%AC%E5%9B%9B%E5%86%8C%20%E4%BA%B2%E6%89%8B%E9%80%A0%E4%B8%80%E5%8F%B0%E6%99%BA%E8%83%BD%E6%9C%BA%E5%99%A8">下一册</a></p>
-<h2>第四册 亲手造一台智能机器</h2>
-<p>把第三册中的一个结论变成别人能重做的实验。</p>
+<p>一次成功能支持多大范围的委托？</p>
+<p><b>动手检验</b>　写交付条件、人工接管点和失效范围。</p>
+<details class="solve"><summary>篇末练习　敢不敢交钥匙</summary><p>助手预计自己能得 91 分，公开题得 88，隐藏题得 73。又发现一次未经许可的改写。分别报告两种差值并给出交接决定。</p>
+<p><a href="#/b3-60">到本组末讲核对 →</a></p></details><small>配 W20–21。</small><div class="linklist"><a href="#/b3-57">57　权限与可靠性</a><a href="#/b3-58">58　经验迁移</a><a href="#/b3-59">59　人类参考工时</a><a href="#/b3-60">60　隐藏测试与交付</a></div>
+<h2>第四册　亲手造一台智能机器</h2>
 <h3>搭建与检验</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>01 让实验可重复</td>
-<td>记录环境、随机种子和一次干净运行。</td>
-<td><a href="#/wiki-python-env-setup">环境准备</a></td>
-</tr>
-<tr>
-<td>02 构造不泄漏的数据集</td>
-<td>交付按作品隔离的切分与基线。</td>
-<td>B02 练习 · <a href="#/wiki-data-preprocessing">笔记</a></td>
-</tr>
-<tr>
-<td>03 手写一个神经网络</td>
-<td>用异或样本验证一次参数更新。</td>
-<td>E01 练习 · <a href="#/wiki-neural-network-basics">笔记</a></td>
-</tr>
-<tr>
-<td>04 梯度检查</td>
-<td>故意漏掉一条路径，保存差分误差。</td>
-<td>E02 练习 · <a href="#/wiki-backpropagation-and-gradient">笔记</a></td>
-</tr>
-<tr>
-<td>05 训练 BPE 词表</td>
-<td>保存合并顺序和未见字符的往返测试。</td>
-<td>E03 练习 · <a href="#/wiki-tokenizer-and-vocab">笔记</a></td>
-</tr>
-<tr>
-<td>06 实现因果注意力</td>
-<td>修改未来词，验证早先输出不变。</td>
-<td>E04 练习 · <a href="#/wiki-attention-mechanism">笔记</a></td>
-</tr>
-</tbody>
-</table>
+<p>如何让另一个人复算同一行输出？</p>
+<p><b>动手检验</b>　固定环境、切分与初值，交出梯度、词表和遮罩的对照。</p>
+<details class="solve"><summary>篇末练习　一条总是返回五的程序</summary><p>有罩时第二行两次都为 5。设计一次检查能排除常数函数，再设计一次区分“根本没遮”与“遮错位置”。</p>
+<p><a href="#/b4-06">到本组末讲核对 →</a></p></details><small>先做纸笔题，再运行脚本，错一位就回查对应机制。</small><div class="linklist"><a href="#/b4-01">01　让实验可重复</a><a href="#/b4-02">02　构造不泄漏的数据集</a><a href="#/b4-03">03　手写一个神经网络</a><a href="#/b4-04">04　梯度检查</a><a href="#/b4-05">05　训练 BPE 词表</a><a href="#/b4-06">06　实现因果注意力</a></div>
 <h3>从小模型到系统</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>07 训练小型 GPT</td>
-<td>提交训练曲线、验证集与固定提示输出。</td>
-<td>E05 练习 · <a href="#/wiki-pretraining-pipeline">笔记</a></td>
-</tr>
-<tr>
-<td>08 复现 LoRA 微调</td>
-<td>比较两档秩、显存与留出集错误。</td>
-<td>E06 练习 · <a href="#/wiki-qwen3guard-lora-demo-practice">笔记</a></td>
-</tr>
-<tr>
-<td>09 构建规则检索系统</td>
-<td>分开测召回、引用和两版改判。</td>
-<td>E07 练习 · <a href="#/wiki-policy-conditioned-moderation">笔记</a></td>
-</tr>
-<tr>
-<td>10 简化对齐实验</td>
-<td>留存一次更新前后的概率与同分组。</td>
-<td>E08 练习 · <a href="#/wiki-dpo-grpo-alignment">笔记</a></td>
-</tr>
-<tr>
-<td>11 测量缓存与推理性能</td>
-<td>同时报理论占用、实测峰值和尾延迟。</td>
-<td>E09 练习 · <a href="#/wiki-llm-inference-engines">笔记</a></td>
-</tr>
-<tr>
-<td>12 验收代码智能体</td>
-<td>封存隐藏用例，核对补丁和回归。</td>
-<td>E10 练习 · <a href="#/wiki-agent-engineering-practice">笔记</a></td>
-</tr>
-</tbody>
-</table>
+<p>训练、改权重、检索和调度分别能改变什么？</p>
+<p><b>动手检验</b>　训练微型模型，分开报告质量、开销和行为回归。</p>
+<details class="solve"><summary>篇末练习　一笔收了两次的钱</summary><p>同一作品收到甲 300 分、甲重发 300 分、乙 300 分。再加入不同作品的丙 300 分。分别按金额、作品和事件去重，两个阶段的总额怎样变？</p>
+<p><a href="#/b4-12">到本组末讲核对 →</a></p></details><small>第三册原理在此接受小规模检验。</small><div class="linklist"><a href="#/b4-07">07　训练小型 GPT</a><a href="#/b4-08">08　LoRA 的低秩更新实验</a><a href="#/b4-09">09　构建规则检索系统</a><a href="#/b4-10">10　简化对齐实验</a><a href="#/b4-11">11　缓存净字节与局部计时</a><a href="#/b4-12">12　设计补丁验收用例</a></div>
 <h3>独立研究</h3>
-<table>
-<thead>
-<tr>
-<th>讲次</th>
-<th>学完能回答或交付什么</th>
-<th>材料</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>13 选论文与提出假设</td>
-<td>选一张表，写出可证伪的问题和比较条件。</td>
-<td><a href="#/wiki-ai-model-60-guide">先选原文</a></td>
-</tr>
-<tr>
-<td>14 消融与不确定性</td>
-<td>一次只改一个条件，报告重复试验的波动。</td>
-<td>A05 练习 · <a href="#/wiki-visualize-ml-book5-statistics">笔记</a></td>
-</tr>
-<tr>
-<td>15 结课：复现报告与答辩</td>
-<td>交付原始记录、未复现部分及下一步实验。</td>
-<td><a href="#/wiki-ai-2026-interview-roadmap">项目答辩</a></td>
-</tr>
-</tbody>
-</table>
-<p><a href="#/wiki-ai-self-study/%E8%AF%A6%E7%BB%86%E5%86%85%E5%AE%B9">↑ 四册总目</a></p>
-<h2>关键要点</h2>
-<p>四册按知识依赖组织，21 周课按项目交付安排。已有实验沿用原编号和勾选记录。预读材料可用于准备，正式讲稿将单独标出正文入口。</p>
-<h2>相关概念</h2>
-<p><a href="#/wiki-ai-model-60-guide">论文导读</a> · <a href="#/wiki-ai-study-backlog">五大模块</a> · <a href="#/wiki-ai-2026-21week-textbooks">按周学习</a></p>
-<h2>来源</h2>
-<p>以下资料支撑已收录课程与练习。其余讲题为拟定的学习目标。</p>
+<p>哪些结论经得起别人重做，哪些仍须保留？</p>
+<p><b>动手检验</b>　预先写假设，按相同条件做配对实验，交一份限定范围的复核报告。</p>
+<details class="solve"><summary>篇末练习　接手人只收到九行</summary><p>五个种子两种模型，应收十行。九行都与旧结果一致，另有一行缺失。原来平均多答对 3.6 道题还可以怎么写？</p>
+<p><a href="#/b4-15">到本组末讲核对 →</a></p></details><small>把失败样本送回第一册，下一轮重定问题。</small><div class="linklist"><a href="#/b4-13">13　选论文与提出假设</a><a href="#/b4-14">14　消融与不确定性</a><a href="#/b4-15">15　结课：复现报告与答辩</a></div>
+<h2>边界与深化方向</h2>
+<details class="solve"><summary>数学符号与公式阅读</summary><p>一 07、10、13、15。已穿插读法。一 08、13、19 有形状、导数和符号对读。</p></details>
+<details class="solve"><summary>张量、维度与广播</summary><p>一 08，二 04、07，四 06、07。已画到批、头、位置和通道。一 08 可用两张票查错轴。</p></details>
+<details class="solve"><summary>最大似然与最大后验</summary><p>一 10、15、20。已有后验与似然入口。一 20 用同一读数推到高斯先验下的二次罚项。</p></details>
+<details class="solve"><summary>数值稳定性</summary><p>一 15，二 04，四 04、06。有限差分有实测。二 04 对照双精度溢出与稳定写法，半精度另验。</p></details>
+<details class="solve"><summary>实验设计与统计推断</summary><p>一 12、29，四 13–15。已分清独立单位和重复种子。正式假设检验与样本量估计留待进阶。</p></details>
+<details class="solve"><summary>距离度量与检索</summary><p>一 07、21、25–26，三 23，W08。已比较方向与长度。近邻索引的召回和延迟仍需规模测试。</p></details>
+<details class="solve"><summary>从分词到一次完整训练</summary><p>三 01–07，四 05–07。四 05–07 有文字输出层的一步更新与独立灯号训练。整网的语料训练仍待做。</p></details>
+<details class="solve"><summary>一次请求的完整生命期</summary><p>三 42–48，W03、W15–18。四 11 用同一请求手算首字和末字。真实系统跟踪保留给周课。</p></details>
+<details class="solve"><summary>预训练数据工程</summary><p>一 16–17，三 13–15，四 02。已有泄漏、去重和切分。配比与质量取样需单独对照。</p></details>
+<details class="solve"><summary>训练故障定位</summary><p>二 05–07、10，四 03–04。有梯度错误和小样本拟合。断点恢复与非有限数排查待做。</p></details>
+<details class="solve"><summary>量化与误差</summary><p>一 09，三 17，W17。低秩与低精度是两条路线。量化校准实验待做。</p></details>
+<details class="solve"><summary>硬件、缓存与性能</summary><p>三 41–48，四 11。有 CPU 子过程计时。GPU 峰值、批处理和并发不是这次实测范围。</p></details>
+<details class="solve"><summary>检索模型与重排</summary><p>三 02、23、26，四 09，W08。有规则版本对照。学习式重排的训练和相关性标注待做。</p></details>
+<details class="solve"><summary>结构化输出与解码</summary><p>三 10、49，W03。有格式核验。解码时如何逐步约束输出仍可加深。</p></details>
+<details class="solve"><summary>上下文组织</summary><p>三 23–28、50、58，W13。可沿证据位置、记忆更新和压缩推进。长程对照待补。</p></details>
+<details class="solve"><summary>工具协议与运行时</summary><p>三 49–53、57，四 12，W11–14。有动作、授权、回执和重试。跨服务协议联调待做。</p></details>
+<details class="solve"><summary>模型可观测性</summary><p>三 55–60，W19–21。已有评测和回放任务。持续漂移监测和线上指标不在本稿内。</p></details>
+<details class="solve"><summary>世界模型与具身智能</summary><p>后续选修。本轮不承诺覆盖。先建立环境、观测和规划的区分。</p></details>
+<details class="solve"><summary>图神经网络</summary><p>后续选修。图上的消息传递需要独立例子；第一册的图搜索不能替代。</p></details>
+<details class="solve"><summary>自监督与对比学习</summary><p>三 06、08、29。已有语言和跨模态入口。负样本设计及对比损失推导可加深。</p></details>
+<h2>第四册实验的边界</h2>
+<details class="solve"><summary>01　让实验可重复</summary><p>相同种子重建样本，并改变种子作对照。跨硬件、跨版本的一致性另验。</p></details>
+<details class="solve"><summary>02　构造不泄漏的数据集</summary><p>查作品交集，再对三组给定预测计分。附 T、V、H 按作品分组的拟合与验证纸笔题。仍需用独立作品验证泛化。</p></details>
+<details class="solve"><summary>03　手写一个神经网络</summary><p>写出固定隐藏层的梯度与前后预测。追踪第二步和同一权重的差分。隐藏层固定。</p></details>
+<details class="solve"><summary>04　梯度检查</summary><p>用差分识别漏掉的一条路径。回到第 03 讲两项权重另作核验。高维与不可导点另验。</p></details>
+<details class="solve"><summary>05　训练 BPE 词表</summary><p>十行语料学习三轮字符合并。另附冻结编号与未知字碰撞。若需无损往返，须换基础编码。</p></details>
+<details class="solve"><summary>06　实现因果注意力</summary><p>三列输入复算 W04，检查有无遮挡。另用 A01 三个二维词投影作对照。缓存偏移另验。</p></details>
+<details class="solve"><summary>07　训练小型 GPT</summary><p>训练一层解码器，记录四个训练检查点与留出预测。另做一次中文输出层更新。两组实验均不足以证明陌生长度上的泛化。</p></details>
+<details class="solve"><summary>08　LoRA 的低秩更新实验</summary><p>CPU 上比较秩一、秩二与冻结底座，核训练参数字节。真实语言模型和 GPU 峰值待测。</p></details>
+<details class="solve"><summary>09　构建规则检索系统</summary><p>用日期做确定性检索与执行对照。另有四行人工诊断样本。真实检索与独立生成另做。</p></details>
+<details class="solve"><summary>10　简化对齐实验</summary><p>一次组相对策略更新和同分边界。完整策略训练、裁剪与 KL 约束待做。</p></details>
+<details class="solve"><summary>11　缓存净字节与局部计时</summary><p>核浮点张量占用，实测 CPU 局部延迟。GPU 峰值、并发和端到端延迟待测。</p></details>
+<details class="solve"><summary>12　设计补丁验收用例</summary><p>用五组样本比较三种预先给出的修法。另核每格预期。真实修补与独立封存题另做。</p></details>
+<details class="solve"><summary>13　选论文与提出假设</summary><p>核原表，写局部实验假设并核初值一致。另核五对初值及单点扰动。没有重训原翻译模型。</p></details>
+<details class="solve"><summary>14　消融与不确定性</summary><p>五种种子成对比较，报告波动与不同指标下的反例。另附逐位置损失。新任务与正式推断未测。</p></details>
+<details class="solve"><summary>15　结课：复现报告与答辩</summary><p>两个空目录下分别启动新进程，核对打印结果。附同机数值对照与文件摘要。独立机器与第三方复跑仍待验证。</p></details>
+<h2>按项目走</h2>
+<p><a href="#/weeks">21 周工程实践</a> · <a href="#/labs">30 项实验</a>　<a download="智能的起源-第一季01至06讲.zip" href="files/智能的起源-第一季01至06讲.zip">第一册前六讲练习包</a></p>

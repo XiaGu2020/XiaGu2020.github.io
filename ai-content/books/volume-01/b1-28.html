@@ -6,12 +6,26 @@
   "vol": 1,
   "num": "28",
   "desc": "漏判代价翻倍后是否应改阈值？",
-  "full": false,
+  "full": true,
   "links": [
     "b1-06",
-    "wiki-evaluation-metrics"
+    "wiki-evaluation-metrics",
+    "b1-19",
+    "b1-27"
   ],
-  "order": 27
+  "order": 27,
+  "story": "第四个名额"
 }
 ---
-<h2>本讲要解决的问题</h2><p>漏判代价翻倍后是否应改阈值？</p><h2>预读与练习</h2><a href="#/b1-06">阈值和成本</a> · <a href="#/wiki-evaluation-metrics">指标定义</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book1">本册目录</a></div>
+<div class="story"><p>第四个名额迟迟没批。顾师傅把四封信按分数排成一行，0.8、0.6、0.3、0.2。最后两封都有人等。该送几封，先要知道把人白叫来和让人白等各损失多少。</p></div>
+<h2>先查八成这句话靠不靠谱</h2>
+<p>找另一批类似的信。若报 0.8 的一百封里只有五十封真该转，这一组的分数明显偏高。校准关心同档预测与实际频率是否相符。分组太粗会掩盖差异，样本太少则起伏太大。调校用验证材料，验收另留一批。</p>
+<p>现在暂且假定四个数能当概率。误转罚 1，漏转罚 3，正确无罚。转交的期望代价为 1−p，放行为 3p。比较两者可知，p&gt;1/4 时转交更划算。</p>
+<div class="worked">四封转交带来的期望节省为 4p−1，依次是 2.2、1.4、0.2、−0.2。</div>
+<p>只有两个名额时先取前两封。若漏转代价翻倍到 6，门槛降为 1/7，四封都值得送，但两个名额依然只能给两封。概率、单件成本和总容量共同决定动作。</p>
+<h2>换一个条件</h2>
+<p>第三封其实是限时急件，漏掉罚 10，其余照旧。它该排第几？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>节省 10×0.3−0.7=2.3，超过第一封的 2.2。只按概率排会错过它。这里假定每封占用相同资源，若查验时长不同还需重新分配。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/ml.html">Deep Learning · 第 5 章 学习基础 ↗</a>　·　<a target="_blank" rel="noopener" href="https://scikit-learn.org/stable/user_guide.html">scikit-learn · 方法索引 ↗</a></p>

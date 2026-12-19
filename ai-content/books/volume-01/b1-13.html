@@ -6,11 +6,30 @@
   "vol": 1,
   "num": "13",
   "desc": "沿两个方向试探同一张曲面。",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-backpropagation-and-gradient"
+    "wiki-backpropagation-and-gradient",
+    "b1-08",
+    "b4-04"
   ],
-  "order": 12
+  "order": 12,
+  "story": "账房里的两只旋钮"
 }
 ---
-<h2>本讲要解决的问题</h2><p>沿两个方向试探同一张曲面。</p><h2>预读与练习</h2><a href="#/wiki-backpropagation-and-gradient">预读笔记 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book1">本册目录</a></div>
+<div class="story"><p>柜台有两只旋钮，一只管发出几份回执，一只管多留多少余量。学徒一口气转动两只，刻度盘上的误差从一格跳到九格。他想把两只都拆了。阿灯请他先把左手收起来。</p></div>
+<h2>暂时固定一只手</h2>
+<p>把连续的两项参数记为 a、b。预测值为 2a+b，目标为 5，损失 L=(2a+b−5)²。取 a=1、b=2，预测为 4。把预测减去目标记为误差 e，也就是本册约定的残差。此处 e=−1，损失为 1。</p>
+<p>现在只让 a 增加 h。新损失是 (−1+2h)²=1−4h+4h²。把增量除以 h，得到 −4+4h。当 h 趋近零，这个斜率趋近 −4。这就是对 a 的偏导。对 b 做同样的事，得到 −2。</p>
+<div class="worked">梯度 ∇L=(−4,−2)。两项都加 0.01，线性估计损失少 0.06；实际剩下 0.97²=0.9409。</div>
+<p>梯度把两条局部斜率装在一起。给它一小段位移，做一次第七讲的内积，就得到损失的一阶变化。变化大了，二次项也会说话。学徒原先把两只都加了 4/3，残差从 −1 变到 3，正好落在九格。</p>
+<h2>把斜率拆成三个能单独检查的数</h2>
+<p>只挪动 a。柜台先变预测 ŷ=2a+b，再记误差 e=ŷ−5，最后算 L=e²。读 dL/de 时，先看下方的 e，问它动一点，上方的 L 会怎样动。</p>
+<div style="max-width:100%;overflow-x:auto"><table><tr><th>经过哪一步</th><th>局部变化率</th><th>在原点位的值</th></tr><tr><td>a 到 ŷ</td><td>∂ŷ/∂a</td><td>2</td></tr><tr><td>ŷ 到 e</td><td>de/dŷ</td><td>1</td></tr><tr><td>e 到 L</td><td>dL/de=2e</td><td>−2</td></tr></table></div>
+<div class="worked">连起来是 (−2)×1×2=−4。把最左边的旋钮换成 b，只有最后乘的 2 变为 1，结果是 −2。</div>
+<p>这就是链式法则在单条路径上的样子。∂ 提醒我们，账上还有别的旋钮，此时把它们固定。若同一个旋钮经两条路影响损失，每条路先乘，走完再加。第二册第三讲会故意剪断其中一条。</p>
+<h2>换一个条件</h2>
+<p>只把 a 增加 0.1，b 减少 0.2，损失怎样变？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>预测增量 2×0.1−0.2=0，所以损失严格不变。这个方向与梯度垂直，而且本例预测是线性的。换成曲面，一阶变化为零仍可能有二阶变化。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/numerical.html">Deep Learning · 第 4 章 数值计算 ↗</a></p>

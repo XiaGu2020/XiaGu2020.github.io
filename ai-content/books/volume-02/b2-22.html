@@ -6,11 +6,24 @@
   "vol": 2,
   "num": "22",
   "desc": "为什么要先减去一个基准？",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-rl-fundamentals"
+    "wiki-rl-fundamentals",
+    "b2-21"
   ],
-  "order": 51
+  "order": 51,
+  "story": "这趟船本来就顺风"
 }
 ---
-<h2>本讲要解决的问题</h2><p>为什么要先减去一个基准？</p><h2>预读与练习</h2><a href="#/wiki-rl-fundamentals">Actor–Critic</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book2">本册目录</a></div>
+<div class="story"><p>那天所有船都顺风，连绕路的也提前到了。账房准备给每位船长加奖。小满问，“同一阵风下，这一趟比通常能走到的地方还多走了多少？”</p></div>
+<h2>先估这一天值多少</h2>
+<p>沿用红白两签，奖励为 103 和 101，概率各半。这个状态下的平均回报 V=102。动作价值减去状态价值，叫优势。红签优势为 1，白签为 −1。把上一讲的回报换成优势，红签梯度为 1×0.5，白签为 −1×(−0.5)，两次都等于 0.5。</p>
+<div class="worked">扣去同一个基线 b，期望变化为 −b×[0.5×0.5+0.5×(−0.5)]=0。</div>
+<p>这个例子恰好把采样波动全部消掉。通常基线只能估计，甚至可能让波动更大。Actor 负责给出动作概率，Critic 估计价值。一种单步估计用 r+γV(下一状态)−V(当前状态) 作反馈。若价值估计偏得厉害，这个近似也会影响更新。</p>
+<p>这里把基线当成固定数，不让策略损失沿它回传。若抽到红签就扣 103，白签就扣 101，两个反馈都变成零。随动作随意变的基线已经把要学的差别抹掉了。</p>
+<h2>换一个条件</h2>
+<p>把共同基线换成 100 呢？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>两个估计为 1.5 和 −0.5，平均仍为 0.5。判断基线时要同时看均值和波动。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html">Spinning Up · 策略梯度 ↗</a></p>

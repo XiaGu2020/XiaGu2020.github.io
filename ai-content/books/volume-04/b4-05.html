@@ -5,12 +5,73 @@
   "group": "搭建与检验",
   "vol": 4,
   "num": "05",
-  "desc": "保存合并顺序和未见字符的往返测试。",
-  "full": false,
+  "desc": "冻结合并顺序和符号编号，解释未知字符的去向。",
+  "full": true,
   "links": [
-    "lab-e03"
+    "lab-e03",
+    "b3-01",
+    "b4-07"
   ],
-  "order": 120
+  "order": 120,
+  "story": "字典外来了新客"
 }
 ---
-<h2>本讲要解决的问题</h2><p>保存合并顺序和未见字符的往返测试。</p><h2>预读与练习</h2><a href="#/lab-e03">E03 练习 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>字典刻到第三块时，南桥下了雪。小满把“南桥东风雪”递给学徒。前四字能省成两块，剩下那片雪却从来没在十行旧话里出现过。</p></div>
+<h2>合并表比最终词表多保存了什么</h2>
+<p>从单个字符开始。只统计同一行内相邻的符号对，选次数最多的一对；同频取字符元组字典序最小的。替换时从左到右，不允许同一位置参加两次。每合并一轮就重新统计，旧邻居可能已经消失。</p>
+<div class="worked">十行里“东 风”出现 4 次，“南 桥”出现 3 次。先合前者，再合后者。第三轮多个候选同频，按约定取“东 岸”。</div>
+<p>新句编码时按训练得到的先后次序应用规则，结果为“南桥｜东风｜雪”。连接后能还原输入，是因为这份教学实现允许任意单字符直接留下。若下游模型只有固定个数的嵌入行，留下来的“雪”仍可能没有编号。可用更小的基础单位或明确的未知符号策略处理。</p>
+<p>这里学到的是字符级相邻合并。第 07 讲专门用四个固定编号隔离模型训练，避免分词选择干扰比较。把两件事真正接通，还需冻结符号到 ID 的映射、未见字符策略和边界符。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson05.py</code>。先在纸上写下预期，再与输出核对。</p>
+<details class="solve"><summary>展开 lesson05.py</summary><pre><code>from collections import Counter
+
+lines = [&quot;东风&quot;, &quot;东风来&quot;, &quot;东风到&quot;, &quot;东风&quot;, &quot;南桥&quot;, &quot;南桥灯&quot;, &quot;南桥&quot;, &quot;东岸&quot;, &quot;西岸&quot;, &quot;西风&quot;]
+def pairs(tokens):
+    return zip(tokens, tokens[1:])
+
+def merge(tokens, pair):
+    out, i = [], 0
+    while i &lt; len(tokens):
+        if tuple(tokens[i:i+2]) == pair:
+            out.append(&quot;&quot;.join(pair))
+            i += 2
+        else:
+            out.append(tokens[i])
+            i += 1
+    return out
+
+corpus = list(map(list, lines))
+rules = []
+for step in range(3):
+    freq = Counter(p for row in corpus for p in pairs(row))
+    best = min(freq, key=lambda p: (-freq[p], p))
+    rules.append(best)
+    corpus = [merge(row, best) for row in corpus]
+    print(best, freq[best])
+text = &quot;南桥东风雪&quot;
+tokens = list(text)
+for pair in rules:
+    tokens = merge(tokens, pair)
+print(tokens)
+assert &quot;&quot;.join(tokens) == text
+assert &quot;雪&quot; not in &quot;&quot;.join(lines)</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>(&#x27;东&#x27;, &#x27;风&#x27;) 4
+(&#x27;南&#x27;, &#x27;桥&#x27;) 3
+(&#x27;东&#x27;, &#x27;岸&#x27;) 1
+[&#x27;南桥&#x27;, &#x27;东风&#x27;, &#x27;雪&#x27;]</code></pre></details>
+<p><b>证据到哪里为止</b>　十行语料学习三轮字符合并。另附冻结编号与未知字碰撞。若需无损往返，须换基础编码。</p>
+<h2>给那片雪留一个位置</h2>
+<p>刻字师傅把词表放在门口。学徒举着“雪”回来了。“我能拼回去。”师傅只问，“那你要打开第几个抽屉？”学徒低头看了看，钥匙串上没有这一把。</p>
+<p>只从这十行构造基础字符集，并按下表冻结顺序。已有字符九个，三次合并再添三个符号。另给所有未知字符共用第零行。为了讲清代价，这里不保留原字旁路。</p>
+<div style="max-width:100%;overflow-x:auto"><table><tr><th>编号</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr><tr><td>符号</td><td>未知</td><td>东</td><td>风</td><td>来</td><td>到</td><td>南</td><td>桥</td></tr><tr><td>编号</td><td>7</td><td>8</td><td>9</td><td>10</td><td>11</td><td>12</td><td>—</td></tr><tr><td>符号</td><td>灯</td><td>岸</td><td>西</td><td>东风</td><td>南桥</td><td>东岸</td><td>—</td></tr></table></div>
+<p>按原先顺序合并，再查表。“南桥灯”成为 [11,7]。“南桥东风雪”成为 [11,10,0]，三个数都小于 13。训练中只用旧语料，不能为了留出句临时给模型添第十四行。</p>
+<p>解码 [11,10,0] 时可以笃定最后一个字是雪吗？</p>
+<details class="solve"><summary>算好再看</summary><p>不行。“南桥东风霜”也落在同一行，解码只能写出未知标记。前面拼接字符能无损还原，是因为保留了未见字本身。若任务要求逐字还原，应先设计覆盖输入的基础编码，再训练词表。</p></details>
+<p><a href="#/b4-07">带着 11 和 7 走进下一次预测 →</a></p>
+<h2>换一个条件</h2>
+<p>把“东”和“风”放在相邻两行的末尾与开头，这一对该计入吗？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>这份实验规定不跨行，因此不计。把输入先拼接再统计会悄悄更改训练语料的边界。请在十行样本外另加这两行再核对。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/1508.07909">Sennrich 等 · 子词切分 ↗</a></p>

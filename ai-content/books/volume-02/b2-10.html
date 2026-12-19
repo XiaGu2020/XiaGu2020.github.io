@@ -6,9 +6,24 @@
   "vol": 2,
   "num": "10",
   "desc": "增加深度后怎样区分优化问题和过拟合？",
-  "full": false,
-  "links": [],
-  "order": 39
+  "full": true,
+  "links": [
+    "b2-07",
+    "b2-09"
+  ],
+  "order": 39,
+  "story": "加盖一层后更难学"
 }
 ---
-<h2>本讲要解决的问题</h2><p>增加深度后怎样区分优化问题和过拟合？</p><h2>预读与练习</h2><a href="https://arxiv.org/abs/1512.03385" rel="noopener noreferrer" target="_blank">ResNet 原文 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book2">本册目录</a></div>
+<div class="story"><p>新验票楼比旧楼多了两层。开业第三天，连练过的旧票也认错了一批。管事张口就说“背得太熟”。小满请他先把练习册和考卷分开放。</p></div>
+<h2>同时看两张成绩单</h2>
+<p>同一数据切分、同一损失定义，评估时关闭随机增强和训练专用扰动。把浅网、深网和带捷径的深网分别记作甲乙丙。下面是用来练诊断的虚构读数。</p>
+<div class="worked">训练 / 验证损失　甲 0.18 / 0.24　乙 0.32 / 0.37　丙 0.09 / 0.29。</div>
+<p>乙连训练集也拟合得差，先查步长、归一化、梯度和更新预算。丙的训练损失更低，验证反而比甲差，值得查过拟合、分布变化和验证样本量。这三行还不能证明某一种结构必然好或坏。</p>
+<p>在形状相同的残差块里，把新增分支学成接近零就能接近原函数。普通深层堆叠若要保留旧计算，往往得让新层共同学会传递原值。这是引入捷径的一个动机。改变通道数或降低分辨率时，捷径也可能需要投影。</p>
+<h2>换一个条件</h2>
+<p>乙每轮比甲慢一倍。给两者各跑一小时，能把差距全归到深度吗？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>不能。先查各自看过的样本和更新次数。固定时间回答预算下谁好，固定更新次数更适合追查每一步学得怎样，两张表都值得留。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a href="https://arxiv.org/abs/1512.03385" rel="noopener noreferrer" target="_blank">ResNet 原文 ↗</a>　·　<a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/convnets.html">Deep Learning · 第 9 章 卷积网络 ↗</a></p>

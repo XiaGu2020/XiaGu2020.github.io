@@ -10,7 +10,8 @@
     "b3-46",
     "wiki-attention-variants",
     "wiki-observability-llm-systems",
-    "b1-02"
+    "b1-02",
+    "b4-11"
   ],
   "order": 254
 }
@@ -25,3 +26,4 @@ for timestamps in [[120], [120,140,155,175,200]]:
     print("首字", timestamps[0], "平均间隔", tpot)</code></pre><div class="result"><b>样例输出</b><pre>512.0 128.0 MiB
 首字 120 平均间隔 None
 首字 120 平均间隔 20.0</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol4-ch1"><summary><small>预填充与解码</small><span>相同总长度的两条请求为什么延迟不同？</span></summary><p>长输入短输出主要消耗预填充，短输入长输出需要更多逐步解码。对照实验分别固定输入和输出，比较首字时间与后续间隔。</p></details><details class="qa sideq" id="vol4-ch2"><summary><small>性能统计</small><span>平均每个请求的生成速度能代替整机吞吐吗？</span></summary><p>不能。并行请求的时间互相重叠，整机吞吐用同一窗口的总生成量除以窗口时长。单请求速度则按各自有效时段计算，并注明是否包含首字。</p></details><details class="qa sideq" id="vol4-ch3"><summary><small>缓存预算</small><span>有 10 GiB 空闲，能承载多少条每条 512 MiB 的序列？</span></summary><p>纯容量上限为 20 条。分配碎片、保留区和后续生成增长都会压低可承载量。以实测峰值和操作余量决定并发，不能把 20 当作承诺。</p></details><div class="heading" id="test15"><h3>周四验收</h3></div><p style="padding-bottom:13px">从时间戳计算 TTFT、TPOT，按 KV 头数和元素字节数复算显存。</p><details class="qa defense"><summary><small>答辩 1</small><span>为什么整机吞吐变高，单个读者仍会觉得更慢？</span></summary><p>更大的批次可能让硬件更忙，却延长排队与轮转等待。对照相同到达流量下的首字和生成间隔分布。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>要看长文归纳慢在哪里，先改哪个变量？</span></summary><p>固定输出和并发，只改变输入长度。记录排队和首字时间，再固定输入、增加输出长度，分别观察两个阶段。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-42">42 KV Cache</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-46">46 键值压缩</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-attention-variants">注意力效率优化 ↗</a>　·　<a href="#/wiki-observability-llm-systems">模型服务观测 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2305.13245" rel="noopener noreferrer" target="_blank">GQA · 键值共享 ↗</a>　·　<a href="https://arxiv.org/abs/2309.06180" rel="noopener noreferrer" target="_blank">PagedAttention · 缓存管理 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W15</div><h4 style="margin:.6em 0">时延和 KV 预算</h4><details class="qa"><summary>两个模型的参数量不同，理论 KV 缓存一定不同吗？</summary><p>还取决于层数、位置、KV 头数、头维和精度。按相同单位重算，并把权重与临时张量分项记录。</p></details><p>作为第 16 周分页估算的连续存储基线。</p><p class="read"><a href="#/b1-02/read-02">第一季 02　一间只收纸条的工场 ↗</a>　<a href="#/b3-42">译馆 42　因果解码、KV Cache 与 GQA ↗</a></p></div>
+<h2>回书里核一步</h2><p>先报缓存净字节，再从接单时刻开始量首字。</p><p>回读　<a href="#/b3-42">b3-42　KV Cache</a><br>选做　<a href="#/b4-11">b4-11　缓存净字节与局部计时</a></p>

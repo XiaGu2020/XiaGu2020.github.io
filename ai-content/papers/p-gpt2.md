@@ -5,7 +5,7 @@
   "group": "2019",
   "short": "GPT-2",
   "url": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf",
-  "desc": "研究顺着文本续写时，模型能否在没有针对该任务微调的情况下表现出翻译、摘要等能力。",
+  "desc": "语言建模实验 · 零样本结果　报告在 8 个语言建模数据集中的 7 个取得了当时的领先结果。计数单位是数据集，限定在当时的评测条件。　7/8 不能换算成写摘要、翻译或回答每个问题的正确率。",
   "links": [
     "b3-06",
     "b3-09",
@@ -14,12 +14,12 @@
   "order": 146
 }
 ---
-## 阅读重点
+## 回查原文
 
-研究顺着文本续写时，模型能否在没有针对该任务微调的情况下表现出翻译、摘要等能力。
+### 语言建模实验 · 零样本结果
 
-[查阅原始资料 ↗](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf)　需要联网
+报告在 8 个语言建模数据集中的 7 个取得了当时的领先结果。计数单位是数据集，限定在当时的评测条件。
 
-## 从讲解回到原文
+7/8 不能换算成写摘要、翻译或回答每个问题的正确率。
 
-先找论文的任务与对照，再核对评价指标、测试集和计算预算。用下方关联讲次的例子检查结论可以推广到哪里。
+<a href="https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf" target="_blank" rel="noopener noreferrer">GPT-2 · 查原文 ↗</a>

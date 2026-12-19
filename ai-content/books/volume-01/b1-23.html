@@ -6,11 +6,24 @@
   "vol": 1,
   "num": "23",
   "desc": "手算第一次分裂选哪个特征。",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-visualize-ml-book7-ml"
+    "wiki-visualize-ml-book7-ml",
+    "b1-15"
   ],
-  "order": 22
+  "order": 22,
+  "story": "第一刀切在哪里"
 }
 ---
-<h2>本讲要解决的问题</h2><p>手算第一次分裂选哪个特征。</p><h2>预读与练习</h2><a href="#/wiki-visualize-ml-book7-ml">预读笔记 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book1">本册目录</a></div>
+<div class="story"><p>“先问有没有红印。” “先问是不是今天寄的。” 两个柜员都能指着一摞分类整齐的信证明自己。阿灯看了一眼桌下剩下的那一大筐，让他们也搬上来。</p></div>
+<h2>一刀要算两边</h2>
+<p>八封信，四封应转四封应收。把第十五讲的对数底换成 2，二元熵 H(p)=−p log₂p−(1−p)log₂(1−p)，纯堆的熵为零，平分时为一比特。</p>
+<p>问红印，得到两堆各四封，各自是三比一和一比三。每堆熵约 0.811，加权仍为 0.811。问日期，能单挑出两封应转信，剩下六封有两封应转、四封应收，熵约 0.918。</p>
+<div class="worked">红印增益 1−0.811≈0.189；日期增益 1−(2/8×0+6/8×0.918)≈0.311。</div>
+<p>这棵按信息增益贪心生长的树会先问日期。下一刀只在落入该分支的信里比较。局部每次选得好，也可能错过两条线索合用才显出价值的分法。</p>
+<h2>换一个条件</h2>
+<p>若允许按唯一编号一次分成八堆，增益多大？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>八堆都纯，增益达到 1。下一封的编号却从未见过。限制叶子最小样本量、限制深度，并在独立作品上选树，才有机会识别这种记忆。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/ml.html">Deep Learning · 第 5 章 学习基础 ↗</a>　·　<a target="_blank" rel="noopener" href="https://scikit-learn.org/stable/user_guide.html">scikit-learn · 方法索引 ↗</a></p>

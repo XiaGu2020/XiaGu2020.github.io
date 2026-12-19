@@ -11,7 +11,9 @@
     "wiki-vector-databases",
     "lab-b04",
     "b1-04",
-    "b3-23"
+    "b3-23",
+    "b1-07",
+    "b1-21"
   ],
   "order": 247
 }
@@ -27,3 +29,4 @@ def fuse(lists, k=10):
 print(fuse(["ABC", "DBE"]))
 print(fuse(["ABC", "DFE"]))</code></pre><div class="result"><b>样例输出</b><pre>[('B', 0.1667), ('A', 0.0909), ('D', 0.0909)]
 [('A', 0.0909), ('D', 0.0909), ('B', 0.0833)]</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol2-ch4"><summary><small>近似搜索</small><span>如何把检索失败拆成模型误差和索引误差？</span></summary><p>先对同一套向量做全量精确排序，再与带标签的相关集合比较。精确排序已经遗漏时检查表示；近似排名额外丢失时再改索引参数。</p></details><details class="qa sideq" id="vol2-ch5"><summary><small>融合参数</small><span>平滑常数增大会怎样改变排名贡献？</span></summary><p>首位与第十位的贡献比为 (k＋10)/(k＋1)。k＝1 时是 5.5，k＝10 时约 1.82。常数越大，头部名次的相对优势越小。</p></details><details class="qa sideq" id="vol2-ch6"><summary><small>重排代价</small><span>重排前 100 条而非前 20 条能改善什么？</span></summary><p>先看正确文档有多少次落在第 21 至 100 位。若几乎没有，多做 80 次配对评分大概率只有成本。要同步测候选池召回、重排后正确率和延迟。</p></details><details class="qa sideq" id="vol2-ch7"><summary><small>查询改写</small><span>用假设答案扩展查询时，哪种错误最隐蔽？</span></summary><p>假设答案可能捏造一个条款号，让检索向错误文档偏移。把扩展文字只作为找资料的线索，保留原查询及其候选，并且只让真实文档进入最终引用。</p></details><div class="heading" id="test8"><h3>周四验收</h3></div><p style="padding-bottom:13px">同一查询能重算融合排名，判断正确条款究竟在哪一步消失。</p><details class="qa defense"><summary><small>答辩 1</small><span>前五条里至少一条正确，能把这个比例叫作完整召回率吗？</span></summary><p>如果每题需要多条证据，这只是题级命中率。另算每题找回的必需证据数除以总必需证据数，再说明按题还是按证据汇总。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>没有训练重排模型时怎么诊断？</span></summary><p>先让人把候选中的正确项移到最前，测下游能改善多少。若没有改善，继续追查截断和答案生成。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-22">22 幻觉与核实</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-ann-algorithms">ANN 近似最近邻算法 ↗</a>　·　<a href="#/wiki-vector-databases">向量数据库选型与工程实践 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-b04">B04 分类边界与集成 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://research.google/pubs/reciprocal-rank-fusion-outperforms-condorcet-and-individual-rank-learning-methods/" rel="noopener noreferrer" target="_blank">RRF · 倒数排名融合 ↗</a>　·　<a href="https://arxiv.org/abs/2005.11401" rel="noopener noreferrer" target="_blank">RAG · 检索与生成 ↗</a>　·　<a href="https://arxiv.org/abs/1603.09320" rel="noopener noreferrer" target="_blank">HNSW · 近邻检索 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W08</div><h4 style="margin:.6em 0">分阶段召回表</h4><details class="qa"><summary>两路检索都命中同一条旧规，融合排名第一，有何问题？</summary><p>相关不等于有效。先查版本过滤，再看有效条款在候选与重排列表中的位置。</p></details><p>第 9 周只移动已确认有效的证据。</p><p class="read"><a href="#/b1-04/read-04">第一季 04　五条路和一只走慢的钟 ↗</a>　<a href="#/b3-23">译馆 23　检索增强生成 RAG ↗</a></p></div>
+<h2>回书里核一步</h2><p>改用另一把相似度尺，记录第一名第一次改变的地方。</p><p>回读　<a href="#/b1-07">b1-07　向量与相似度</a><br>选做　<a href="#/b1-21">b1-21　最近邻与朴素贝叶斯</a></p>

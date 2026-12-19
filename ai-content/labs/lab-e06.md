@@ -9,7 +9,8 @@
   "links": [
     "wiki-qwen3guard-lora-demo-practice",
     "b3-17",
-    "b3-56"
+    "b3-56",
+    "b4-08"
   ],
   "order": 492
 }
@@ -23,4 +24,6 @@
 
 - 已有材料　<a href="#/wiki-qwen3guard-lora-demo-practice">LoRA 微调示例</a> · <a href="#/b3-17">17</a>、<a href="#/b3-56">56</a>
 - 待补成果　可训练参数量、峰值显存、留出集误判与原始运行记录。
-- 个人记录　待填
+- 个人记录　见下方「我的记录」
+
+可以从这里开始　<a href="#/b4-08">先用低秩矩阵说明方向限制，真实模型微调留给独立练习 →</a>

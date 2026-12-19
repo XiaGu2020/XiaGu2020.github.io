@@ -6,11 +6,44 @@
   "vol": 4,
   "num": "01",
   "desc": "记录环境、随机种子和一次干净运行。",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-python-env-setup"
+    "wiki-python-env-setup",
+    "w01"
   ],
-  "order": 116
+  "order": 116,
+  "story": "第二张工作台"
 }
 ---
-<h2>本讲要解决的问题</h2><p>记录环境、随机种子和一次干净运行。</p><h2>预读与练习</h2><a href="#/wiki-python-env-setup">环境准备</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<p><a download="第四册-精修实验与算表.zip" href="files/第四册-精修实验与算表.zip">下载第四册 15 讲实验、运行记录与配套算表 ↓</a></p>
+<p>实验包把原脚本与配套算表分开放。先独立做一遍，再开对应的表。原脚本的终端输出只覆盖讲内标为脚本实验的部分。额外的文字首步、旁路对照和逐格记录附有输入与计算口径，可在纸上或另用工具复核。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>小满把一叠结果送去南桥，第二天原封退了回来。纸上只有一行批语。“我照你写的做了，第一封信就不一样。”她先前以为，只要最后的分数相同，两边就算对上了。</p></div>
+<h2>先让第一行相同</h2>
+<p>从本册开始，每讲有一份同号脚本。可在随书实验包里直接运行，也可展开本页代码另存。示例使用 Python 3.12。第 01–05、09、10、12 讲只用标准库。其余使用 PyTorch 2.8.0 的 CPU 计算，复核环境另装 NumPy 2.2.6。第 13–15 讲会导入前面的文件，请保持文件名和同一目录。用隔离环境安装依赖后，从脚本目录执行 python lesson01.py。</p>
+<p>这里先造八条记录。把编号留成三位文本，单独创建一个随机数发生器，固定种子 19。对同一份有序记录做相同 JSON 序列化，再对这些字节求摘要。两次输入完全相同，摘要应相同。另用种子 20 作对照，本次样本发生改变。</p>
+<div class="worked">第一条编号是 000。两个工作台先比版本、样本数和摘要，再比输出。</div>
+<p>即使只有空格不同，字节摘要也可能不同。反过来，输入相同仍可能因软件版本、并行运算顺序或设备不同而产生数值差。记录随机种子、数据顺序、代码版本和运行环境各有各的用处。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson01.py</code>。先在纸上写下预期，再与输出核对。</p>
+<details class="solve"><summary>展开 lesson01.py</summary><pre><code>import random
+import hashlib
+import json
+
+def manifest(seed):
+    rng = random.Random(seed)
+    return [(f&quot;{i:03}&quot;, rng.randrange(10)) for i in range(8)]
+
+rows = manifest(19)
+assert rows == manifest(19)
+assert rows != manifest(20)
+print(rows)
+print(hashlib.sha256(json.dumps(rows).encode()).hexdigest())</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>[(&#x27;000&#x27;, 0), (&#x27;001&#x27;, 8), (&#x27;002&#x27;, 1), (&#x27;003&#x27;, 8), (&#x27;004&#x27;, 3), (&#x27;005&#x27;, 6), (&#x27;006&#x27;, 5), (&#x27;007&#x27;, 8)]
+7e5914aea9e057a18b36b7d3e334f32f5c0d2dda255bcfd578f4fbf0b0780ffb</code></pre></details>
+<p><b>证据到哪里为止</b>　相同种子重建样本，并改变种子作对照。跨硬件、跨版本的一致性另验。</p>
+<h2>换一个条件</h2>
+<p>把记录按数值从大到小排序，编号和数值都没改，为什么还可能影响训练？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>摘要会变，按批更新的先后也会变。先决定顺序是否属于实验条件。只有比较无序集合时，才应先约定共同的排序再求摘要。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://docs.pytorch.org/docs/stable/notes/randomness.html">PyTorch · 可复现性 ↗</a></p>

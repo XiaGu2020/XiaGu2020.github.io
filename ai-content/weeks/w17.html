@@ -12,7 +12,9 @@
     "wiki-lora-and-peft",
     "wiki-qwen3guard-lora-demo-practice",
     "lab-e06",
-    "b1-06"
+    "b1-06",
+    "b1-09",
+    "b4-08"
   ],
   "order": 256
 }
@@ -26,3 +28,4 @@ for n in [3,2]:
 16 131072 0.781%
 速度比 1.125
 速度比 0.75</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol4-ch7"><summary><small>草稿与验证</small><span>单纯保留目标模型最喜欢的草稿能保持原采样分布吗？</span></summary><p>一般不能。精确推测采样需要考虑目标与提议概率，拒绝时用相应修正分布。演示速度比与证明采样分布正确是两项独立工作。</p></details><details class="qa sideq" id="vol4-ch8"><summary><small>量化误差</small><span>为什么同样是四比特，实际表现会不一样？</span></summary><p>量化分组、缩放范围、异常值处理、校准数据和算子支持都可能不同。在固定硬件上比较质量与速度，对边界样本单独复查。</p></details><details class="qa sideq" id="vol4-ch9"><summary><small>适配器管理</small><span>给两个投影同时挂同一秩的适配器，参数量怎样变？</span></summary><p>若两投影尺寸相同且不共享适配器，新增参数翻倍。发布时把底座、目标层、秩、缩放和适配器文件作为一组，避免加载到形状相同但语义不同的底座。</p></details><div class="heading" id="test17"><h3>周四验收</h3></div><p style="padding-bottom:13px">能算清可训练参数与额外开销，按同一留出集比较代价和退化。</p><details class="qa defense"><summary><small>答辩 1</small><span>草稿加验证每轮用 48 毫秒，平均提交 3 个 token，原来每个 18 毫秒，理论收益是多少？</span></summary><p>原来 3 个需 54 毫秒，速度比为 54/48＝1.125。若平均只能提交 2 个，原来只需 36 毫秒，反而更慢。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>如何排除收益来自更容易的测试集？</span></summary><p>冻结测试样本与标签版本，记录各模型的逐项差异和缺失输出。尤其保留从正确退化为错误的样本。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-17">17 LoRA 与 QLoRA</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-45">45 稀疏专家</a>　·　<a href="#/b3-47">47 推测解码</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-lora-and-peft">LoRA/QLoRA 与参数高效微调 ↗</a>　·　<a href="#/wiki-qwen3guard-lora-demo-practice">LoRA 本地演示 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-e06">E06 LoRA 微调复现 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2106.09685" rel="noopener noreferrer" target="_blank">LoRA · 低秩适配 ↗</a>　·　<a href="https://arxiv.org/abs/2305.14314" rel="noopener noreferrer" target="_blank">QLoRA · 量化微调 ↗</a>　·　<a href="https://arxiv.org/abs/2211.17192" rel="noopener noreferrer" target="_blank">推测解码 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W17</div><h4 style="margin:.6em 0">适配对照表</h4><details class="qa"><summary>秩翻倍，新增参数、峰值内存和任务收益都翻倍吗？</summary><p>同一矩阵的新增参数随秩成正比。底座、激活、优化器状态和质量收益要另外核对，不能按同一倍数估算。</p></details><p>第 18 周先核对权重、分词器与模板版本。</p><p class="read"><a href="#/b1-06/read-06">第一季 06　师傅没写完的口诀 ↗</a>　<a href="#/b3-17">译馆 17　低秩适配与量化微调 ↗</a></p></div>
+<h2>回书里核一步</h2><p>把秩、参数个数和每个参数的字节数写成三列。</p><p>回读　<a href="#/b1-09">b1-09　秩与奇异值分解</a><br>选做　<a href="#/b4-08">b4-08　LoRA 的低秩更新实验</a></p>

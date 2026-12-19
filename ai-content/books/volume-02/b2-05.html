@@ -6,11 +6,25 @@
   "vol": 2,
   "num": "05",
   "desc": "沿同一损失曲线对比两种更新轨迹。",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-backpropagation-and-gradient"
+    "wiki-backpropagation-and-gradient",
+    "b1-14",
+    "b3-07"
   ],
-  "order": 34
+  "order": 34,
+  "story": "分批到港"
 }
 ---
-<h2>本讲要解决的问题</h2><p>沿同一损失曲线对比两种更新轨迹。</p><h2>预读与练习</h2><a href="#/wiki-backpropagation-and-gradient">优化器</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book2">本册目录</a></div>
+<div class="story"><p>第一条船捎来一张更正单，第二条船捎来另一张。阿灯说等齐再改。学徒怕忘，来一张改一张。收工时，两人用过的纸一样多，秤上的读数却不同。</p></div>
+<h2>两个梯度在哪儿计算</h2>
+<p>每张单的损失为 (w−y)²/2，目标依次为 2 和 4。初值 w=0，学习率 0.5。一起算时梯度为 −2、−4，平均 −3，更新一次到 1.5。逐张算时先到 1，再按新位置算出 −3，第二步到 2.5。倒过来，先到 2，再来一张目标 2 的单，最后仍是 2。</p>
+<div class="worked">同一批数据，平均后更新一次、依次更新两次，比较时既要数样本也要数更新步。</div>
+<p>小批量用部分样本估计平均梯度。批量大小会影响噪声、显存和每轮步数。再给优化器留一本旧账，设 mₜ=0.9mₜ₋₁+0.1gₜ。初值为零，连续两次读到 −2、2，得到 −0.2 和 0.02。过去的方向还在影响现在。这是指数平均的一个约定。</p>
+<p>Adam 还跟踪梯度平方的平均并作初期偏差修正，用它调节各坐标步幅。AdamW 将权重衰减从自适应梯度更新中分开。恢复训练时，旧账与步数也是状态。</p>
+<h2>换一个条件</h2>
+<p>只把前两张单的梯度求和，步长仍取 0.5，一次会到哪里？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>到 3。若想与均值版一致，这次求和的步长要改为 0.25。遇到损失突然放大，先查是否换了求和口径。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/optimization.html">Deep Learning · 第 8 章 优化 ↗</a></p>

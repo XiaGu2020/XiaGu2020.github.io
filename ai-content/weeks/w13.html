@@ -11,7 +11,8 @@
     "b3-58",
     "wiki-ms-aafb-13-agent-memory",
     "wiki-ms-aafb-12-context-engineering",
-    "b1-03"
+    "b1-03",
+    "b2-12"
   ],
   "order": 252
 }
@@ -27,3 +28,4 @@ for version in ["R1", "R2"]:
 print("剩余位置", 4096 - 600 - 900 - 800 - 1200 - 300)</code></pre><div class="result"><b>样例输出</b><pre>R1 ['旧规']
 R2 ['新规', '核验回执']
 剩余位置 296</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol3-ch6"><summary><small>记忆分层</small><span>会话摘要和事实库为什么要分开？</span></summary><p>摘要用于恢复上下文，允许省略不重要的对话。事实库需要主体、来源、有效期与更新历史。由摘要提取的事实在核验前只作为候选。</p></details><details class="qa sideq" id="vol3-ch7"><summary><small>上下文预算</small><span>历史对话每轮都把全部旧内容送回，累计成本怎样增长？</span></summary><p>每轮新增 m 个位置，n 轮总计约 m×n(n＋1)/2 个历史相关位置。实际费用还受缓存、计费与裁剪方式影响。先记录真实输入长度分布。</p></details><details class="qa sideq" id="vol3-ch8"><summary><small>固定步骤与动态分支</small><span>怎样保证多个子任务看到的是同一本规则？</span></summary><p>主流程创建一次不可变证据快照，给每个分支同一版本号。合并时核对所有返回版本。不一致时重新读取，避免将旧规判断与新规事实混合。</p></details><details class="qa sideq" id="vol3-ch9"><summary><small>自我复核</small><span>让同一个模型重读自己的答案，为什么可能越改越偏？</span></summary><p>没有新证据或外部校验时，改写可能放大原偏差。记录改对与改错的配对数，引入独立证据，限制修订次数并保留原始版本。</p></details><details class="qa sideq" id="vol3-sup-mem7"><summary><small>记忆设计</small><span>如何选择要长期保存的经验？</span></summary><p>先判断状态会不会随新版本失效、出错的代价多大、以后能不能重新查到。区分工作、事件、实体、偏好与规则等用途。为重要记录设置复核触发条件。</p></details><div class="heading" id="test13"><h3>周四验收</h3></div><p style="padding-bottom:13px">旧版批注不能覆盖新版决策，跨作品和过期记录都要排除。</p><details class="qa defense"><summary><small>答辩 1</small><span>如何验证长期记忆真的有帮助？</span></summary><p>比较有无记忆的相同任务，计量省下的查找时间、错误复用次数和维护成本。特别保留已更新的事实。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>多轮对话中用户更正了信息，能否覆盖审核规则？</span></summary><p>更正属于用户事实的候选更新，规则来自独立的权威来源。先核验更正的字段，再决定是否需要重新处理。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-28">28 长期记忆</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-50">50 研究与证据压缩</a>　·　<a href="#/b3-58">58 经验迁移</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-ms-aafb-13-agent-memory">智能体记忆 ↗</a>　·　<a href="#/wiki-ms-aafb-12-context-engineering">上下文工程 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2307.03172" rel="noopener noreferrer" target="_blank">Lost in the Middle ↗</a>　·　<a href="https://arxiv.org/abs/2210.03629" rel="noopener noreferrer" target="_blank">ReAct · 观察与动作 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W13</div><h4 style="margin:.6em 0">记忆与证据清单</h4><details class="qa"><summary>同一本书的旧核验记录相关度更高，能否优先送入决策？</summary><p>先用作品、修订、权限和生效范围筛掉不适用证据，再谈语义相关度与预算。</p></details><p>第 14 周用过期记录验证审批范围。</p><p class="read"><a href="#/b1-03/read-03">第一季 03　没有盖章的那一页 ↗</a>　<a href="#/b3-28">译馆 28　外部记忆与时间更新 ↗</a></p></div>
+<h2>回书里核一步</h2><p>区分记忆衰减与规则失效，给每条记录写有效期。</p><p>回读　<a href="#/b2-12">b2-12　循环网络与隐藏状态</a><br>选做　<a href="#/b3-28">b3-28　长期记忆</a></p>

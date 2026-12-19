@@ -10,7 +10,8 @@
     "b3-51",
     "wiki-function-calling-tool-use",
     "wiki-agent-engineering-practice",
-    "b1-04"
+    "b1-04",
+    "b2-17"
   ],
   "order": 250
 }
@@ -28,3 +29,4 @@ for k, r in [("q1",2), ("q2",2), ("q3",2), ("q1",3)]:
 q2 2 accepted
 q3 2 unknown
 q1 3 unknown</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol3-ch1"><summary><small>助手的边界</small><span>哪些步骤值得交给模型选择？</span></summary><p>只有需要解释开放文本、且后续分支取决于新信息的部分，才值得比较动态选择。权限、金额、终态和写入次数应交给能独立检查的规则。</p></details><details class="qa sideq" id="vol3-ch2"><summary><small>规划与执行</small><span>计划里第一个步骤失败，后续任务还能执行吗？</span></summary><p>给每一步列依赖和需要的产物。独立的只读工作可以继续，依赖失败结果的动作停下，向调用方明确报告哪一项待补。</p></details><details class="qa sideq" id="vol3-ch3"><summary><small>工具参数</small><span>调用方同时给出书号与章节号，为什么还要检查两者的关系？</span></summary><p>字段各自合法并不保证章节属于该作品。先用受信任的数据核对所属关系和当前修订，再允许读取或创建该对象的复核请求。</p></details><div class="heading" id="test11"><h3>周四验收</h3></div><p style="padding-bottom:13px">区分模型提议、工具受理和最终状态，模拟失败时不能宣布完成。</p><details class="qa defense"><summary><small>答辩 1</small><span>怎样减少无用的工具调用？</span></summary><p>把每个工具的适用条件、必需字段和不能做什么写清楚。缺参数先返回明确的缺失项，重复命中相同结果时触发停止条件。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>工作流做对了但最终文字写错，应该记谁的问题？</span></summary><p>独立计入动作正确率和回答忠实度。回执证明实际状态，最终文字要再依据回执校验。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-49">49 工具与环境反馈</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-51">51 界面定位</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-function-calling-tool-use">工具调用 ↗</a>　·　<a href="#/wiki-agent-engineering-practice">智能体工程 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2210.03629" rel="noopener noreferrer" target="_blank">ReAct · 观察与动作 ↗</a>　·　<a href="https://modelcontextprotocol.io/specification/2025-11-25/server/tools" rel="noopener noreferrer" target="_blank">MCP 工具规范 · 2025-11-25 版 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W11</div><h4 style="margin:.6em 0">工具回执</h4><details class="qa"><summary>拿到工单号，哪一项证据仍可能缺失？</summary><p>工单号能证明受理，却不能保证业务已完成。继续取最终状态与对应修订，未知状态不得写成成功。</p></details><p>第 12 周用原请求号演练超时重试。</p><p class="read"><a href="#/b1-04/read-04">第一季 04　五条路和一只走慢的钟 ↗</a>　<a href="#/b3-49">译馆 49　工具调用与 ReAct ↗</a></p></div>
+<h2>回书里核一步</h2><p>把受理与执行完成分为两个状态，写出允许接手的条件。</p><p>回读　<a href="#/b2-17">b2-17　马尔可夫决策过程</a><br>选做　<a href="#/b3-49">b3-49　工具与环境反馈</a></p>

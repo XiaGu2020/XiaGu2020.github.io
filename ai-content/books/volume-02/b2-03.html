@@ -6,11 +6,26 @@
   "vol": 2,
   "num": "03",
   "desc": "手算两条路径汇合后的梯度。",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-backpropagation-and-gradient"
+    "wiki-backpropagation-and-gradient",
+    "b1-13",
+    "b3-05",
+    "b4-04"
   ],
-  "order": 32
+  "order": 32,
+  "story": "一根绳带动两只铃"
 }
 ---
-<h2>本讲要解决的问题</h2><p>手算两条路径汇合后的梯度。</p><h2>预读与练习</h2><a href="#/wiki-backpropagation-and-gradient">反向传播</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book2">本册目录</a></div>
+<div class="story"><p>铃绳从梁上分成两股，一股直接扯铃，另一股绕过滑轮再扯同一只铃。学徒算绳头该往回收多少，先记了一股，又看见另一股，犹豫了一下，把前一个数擦掉了。</p></div>
+<h2>沿每条路各算一遍</h2>
+<p>让参数 w 先产生 h=2w。右路输出 h²，左路输出 3h。两路相加为 y，目标是 6，损失 L=(y−6)²/2。w=1 时，h=2，y=4+6=10，损失为 8。把这几个中间值留在纸上，回程要用。</p>
+<p>损失对 y 的导数为 4。平方那一路，h 增加一小点，平方增加约 2h 倍，于是这一路传回 4×4=16。另一路传回 4×3=12。同一处 h 的微小变化会同时改变两项，贡献相加得 28。最后 h 对 w 的导数为 2。</p>
+<div class="worked">∂L/∂w=(10−6)×(2×2+3)×2=56。漏掉直达路径只剩 32。</div>
+<p>反向传播把复合函数的链式法则按图反着执行。沿单条路径相乘，在共享节点相加。若损失本身定义成两项的平均，除二的系数自然来自那个平均节点，不能在每个岔口随意除二。</p>
+<h2>换一个条件</h2>
+<p>若把 3h 改成一个常数 6，当前输出仍是 10，梯度呢？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>常数没有回到 h 的路径，梯度为 32。前向数字一模一样，下一步更新却不同。第四册第 04 讲用差分让这两条路显形。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/mlp.html">Deep Learning · 第 6 章 前馈网络 ↗</a></p>

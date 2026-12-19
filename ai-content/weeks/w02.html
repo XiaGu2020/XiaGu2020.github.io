@@ -15,7 +15,9 @@
     "lab-b02",
     "lab-b03",
     "b1-01",
-    "b3-55"
+    "b3-55",
+    "b1-27",
+    "b1-30"
   ],
   "order": 241
 }
@@ -30,3 +32,4 @@ test = [("7", 1)]
 overlap = {b for b, _ in train} &amp; {b for b, _ in test}
 print("共有作品", len(overlap))</code></pre><div class="result"><b>样例输出</b><pre>20.00% 2.29% 64.00% 无分母
 共有作品 0</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol0-ch3"><summary><small>NumPy 与 Pandas</small><span>两张表各有同一作品的两条记录，按书号连接会得到几行？</span></summary><p>若两边各有两条匹配，普通等值连接产生四行。先确定一对一还是一对多，把章节、修订补入连接键。汇总前对照去重事件数、未匹配数和膨胀倍数。</p></details><div class="heading" id="test2"><h3>周四验收</h3></div><p style="padding-bottom:13px">区分漏审率与放行池风险，能证明测试作品没有出现在训练集。</p><details class="qa defense"><summary><small>答辩 1</small><span>全放行也有 90% 准确率，为什么不能直接采用？</span></summary><p>这个例子中它会漏掉全部 100 条应转样本。必须同时看错误类型、成本和人审容量。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>一批样本中没有正例，召回率怎么显示？</span></summary><p>分母为零，显示无可评估正例并附样本量。把它记作满分会在后续汇总时掩盖缺口。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-05">05 反向传播</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-03">03 非线性</a>　·　<a href="#/b3-04">04 损失与学习率</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-audit-metric-denominators">审核指标的分母 ↗</a>　·　<a href="#/wiki-ml-basics-learning-doc">机器学习基础 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-a02">A02 条件概率与分母 ↗</a>　·　<a href="#/lab-b02">B02 样本切分与数据泄漏 ↗</a>　·　<a href="#/lab-b03">B03 线性模型与正则化 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall" rel="noopener noreferrer" target="_blank">Google · 分类指标与分母 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W02</div><h4 style="margin:.6em 0">作品切分与四格表</h4><details class="qa"><summary>系统少漏掉 20 条，和漏转率下降 20 个百分点含义相同吗？</summary><p>要知道真实应转总数，以及两次评测是否使用同一批真值。先交四格表，再分别标上应转总数和实际放行总数。</p></details><p>冻结一份按作品隔离的测试清单，第 10 周再拿出来。</p><p class="read"><a href="#/b1-01/read-01">第一季 01　雨夜里，谁在回信 ↗</a>　<a href="#/b3-55">译馆 55　知识、真实性和综合评测 ↗</a></p></div>
+<h2>回书里核一步</h2><p>把三个分母还原成件数，换名额重排一次。</p><p>回读　<a href="#/b1-27">b1-27　类别失衡与混淆矩阵</a><br>选做　<a href="#/b1-30">b1-30　结课：一份可信的基线</a></p>

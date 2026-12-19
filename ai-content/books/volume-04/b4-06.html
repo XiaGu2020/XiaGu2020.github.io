@@ -6,11 +6,60 @@
   "vol": 4,
   "num": "06",
   "desc": "修改未来词，验证早先输出不变。",
-  "full": false,
+  "full": true,
   "links": [
-    "lab-e04"
+    "lab-e04",
+    "lab-a01",
+    "w04"
   ],
-  "order": 121
+  "order": 121,
+  "story": "给未来换个数"
 }
 ---
-<h2>本讲要解决的问题</h2><p>修改未来词，验证早先输出不变。</p><h2>预读与练习</h2><a href="#/lab-e04">E04 练习 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book4">本册目录</a></div>
+<div class="story"><p>小满故意把第三张纸上的数从 1 改成 900。前两位抄写员报出的数一丝不动。她没有马上签字。若两个人压根没看那三张纸，结果也会一丝不动。</p></div>
+<h2>约定一份能重算的输入</h2>
+<p>这是周课 W04 的三列版本。每行已经列出查询、键、值。查询都是 1，键依次为 0、ln 3、ln 3，值为 2、6、未来值。每头键维为 1，缩放因子也是 1。代码把每一列整理为四维，依次是批、头、位置、特征，形状 (1,1,3,1)。A01 的两维原始词向量可作为另一份投影练习。</p>
+<div class="worked">第二行只看前两项，权重 (1/4,3/4,0)，输出 5。放开遮罩，输出变成 (2+18+3×未来值)/7。</div>
+<p>未来值为 1 时，无遮罩输出约 3.28571；改成 900 时约 388.57143。用框架再做一遍，检查有遮罩时前两行相同、末行确实改变，撤掉遮罩后第二行也改变。这三个结果合在一起，比孤零零一个 5 更有说服力。</p>
+<p>本例的 900 只进入值列。若直接改原始词向量，键也可能改变。使用缓存且查询和键的长度不同，还需核对位置对齐，不能把这里的方阵遮罩照搬。</p>
+<h2>自己跑一次</h2>
+<p>在实验包目录执行 <code>python lesson06.py</code>。先在纸上写下预期，再与输出核对。</p>
+<details class="solve"><summary>展开 lesson06.py</summary><pre><code>import math
+import torch
+from torch.nn.functional import scaled_dot_product_attention
+
+def read(future, causal):
+    x = torch.tensor([[1, 0, 2], [1, math.log(3), 6],
+                      [1, math.log(3), future]], dtype=torch.float64)
+    q, k, v = [col.reshape(1,1,3,1) for col in x.T]
+    return scaled_dot_product_attention(q,k,v,is_causal=causal).flatten()
+
+for mask in [True, False]:
+    a, b = read(1,mask), read(900,mask)
+    print(mask, [round(x,5) for x in a.tolist()], [round(x,5) for x in b.tolist()])
+    assert torch.allclose(a[:2], b[:2]) == mask
+    assert not torch.isclose(a[-1], b[-1])
+    if mask:
+        assert abs(a[1].item()-5)&lt;1e-10</code></pre></details>
+<details class="solve"><summary>核对本次 CPU 运行记录</summary><pre><code>True [2.0, 5.0, 3.28571] [2.0, 5.0, 388.57143]
+False [3.28571, 3.28571, 3.28571] [388.57143, 388.57143, 388.57143]</code></pre></details>
+<p><b>证据到哪里为止</b>　三列输入复算 W04，检查有无遮挡。另用 A01 三个二维词投影作对照。缓存偏移另验。</p>
+<h2>换掉整个词，再比较一次</h2>
+<p>第三张纸上单改 V，和换一个词，是两个不同的实验。要交 A01 与 E04，先留下面这张原始输入表。三个词各有两个分量，最后一个词由 (1,0) 改成 (1,2)。前两个词仍是 (1,0)、(1,1)。</p>
+<p>令每个词为行向量 (a,b)。三个投影列分别为 (1,0)ᵀ、(0,ln3)ᵀ、(2,4)ᵀ。因此 q=a，k=b ln3，v=2a+4b。输入 3×2，三个投影结果各 3×1，分数与遮罩都是 3×3，输出 3×1。</p>
+<div style="max-width:100%;overflow-x:auto"><table><tr><th>第三个词</th><th>第三处 K、V</th><th>有遮罩前三行输出</th><th>撤去遮罩的第二行</th></tr><tr><td>(1,0)</td><td>0，2</td><td>2，5，4.4</td><td>22/5</td></tr><tr><td>(1,2)</td><td>2ln3，10</td><td>2，5，约 8.46154</td><td>110/13</td></tr></table></div>
+<p>改动后，无罩第二行的权重比为 1∶3∶9。把三项值相乘相加再除以 13，得到 (2+18+90)/13。遮住未来后分母也要把 9 去掉，恢复为 5。两版与双精度框架结果逐格核对，保留小数只为展示。</p>
+<p>为什么不能拿这张二维票去硬凑上文的三列固定数？</p>
+<details class="solve"><summary>算好再看</summary><p>本例没有偏置，拼在一起的三列都是 X 两列的线性组合，秩最多为二。上文三列组成的方阵行列式为 (未来值−6)ln3，未来值取 1 或 900 都不为零。那两份数用于不同对照。</p></details>
+<h2>换一个条件</h2>
+<p>只看第一行有没有变化，能证明第二行也没有偷看第三行吗？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>不能。构造一张仅第二行漏掉限制的遮罩，第一行仍能通过。把“每个前缀都与单独计算一致”写成更强的回归条件。</p></details>
+<h2>篇末回望 · 检验也要接受检验</h2>
+<p>怎样让一个返回常数 5 的坏实现败露？</p>
+<details class="solve"><summary>对照这一组的关键分歧</summary><p>同时验首行、第二行、末行和撤去遮罩的结果。单验第二行两次相等，常数函数也能通过。</p></details>
+<h2>篇末练习 · 19　一条总是返回五的程序</h2>
+<p>有罩时第二行两次都为 5。设计一次检查能排除常数函数，再设计一次区分“根本没遮”与“遮错位置”。</p>
+<details class="solve"><summary>写下你的判断，再看核对</summary><p>先要求首行等于 2、末行随未来改变。再撤罩看第二行从 23/7 变到 2720/7。有罩时既要屏蔽未来也要保留合法的两格，核对权重 1/4、3/4。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/1706.03762">Attention Is All You Need · §3.2 ↗</a></p>

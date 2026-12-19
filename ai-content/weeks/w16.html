@@ -12,7 +12,8 @@
     "wiki-llm-inference-engines",
     "wiki-gpu-and-distributed-training",
     "lab-e09",
-    "b1-04"
+    "b1-04",
+    "b1-08"
   ],
   "order": 255
 }
@@ -26,3 +27,4 @@ for lengths in ([1,16,17], [1,16,17,32]):
 页长 8 页数 6 空格 14
 页长 16 页数 6 空格 30
 页长 8 页数 10 空格 14</pre></div></div></details><div class="heading"><h3>技术追问</h3><span class="muted">按需展开，带着反例读</span></div><details class="qa sideq" id="vol4-ch4"><summary><small>分页与共享</small><span>两个请求有完全相同的前缀时，可以省掉哪些页？</span></summary><p>只有实际实现支持共享且模型、分词、位置和可见范围一致的已计算前缀才可复用。分叉后的变化需要独立缓存。容量计算应扣掉真实共享的物理页数。</p></details><details class="qa sideq" id="vol4-ch5"><summary><small>连续批处理</small><span>一个长任务与许多短任务竞争，怎样发现饥饿？</span></summary><p>分别统计两类的排队年龄、完成比例和截止时间。若短请求不断插队使长任务长期不推进，应设置进度保障并对照整体达标率。</p></details><details class="qa sideq" id="vol4-ch6"><summary><small>精确分块注意力</small><span>分块后复杂度自动变成线性吗？</span></summary><p>标准稠密注意力仍涉及位置对的交互。分块重点减少中间矩阵的显存读写与存储。比较时固定输入长度、精度和硬件，分别报告内存与耗时。</p></details><div class="heading" id="test16"><h3>周四验收</h3></div><p style="padding-bottom:13px">区分缓存容量、分配碎片与读写流量，同时报告短请求的等待。</p><details class="qa defense"><summary><small>答辩 1</small><span>分块归一化如何避免把几个局部概率直接相加？</span></summary><p>合并前先统一最大值参照，再按指数比例调整旧分子和分母。例如新最大值增大 Δ，旧累积量要乘 exp(−Δ)。</p></details><details class="qa defense"><summary><small>答辩 2</small><span>为什么纸面页数减少仍可能变慢？</span></summary><p>更多寻址、调度与内存访问可能抵消收益。将页长作为唯一改动，测同一请求序列下的达标吞吐再下结论。</p></details><p class="read"><b>先读一讲</b><a href="#/b3-44">44 分页管理</a></p><p class="read"><b>延伸阅读</b><a href="#/b3-43">43 FlashAttention</a>　·　<a href="#/b3-48">48 批处理与预填充</a></p><p class="read"><b>库内笔记</b><a href="#/wiki-llm-inference-engines">推理引擎 ↗</a>　·　<a href="#/wiki-gpu-and-distributed-training">GPU 与分布式训练 ↗</a></p><p class="read"><b>可选练习</b><a href="#/lab-e09">E09 缓存与推理延迟 ↗</a></p><p class="refs"><b>资料依据</b><a href="https://arxiv.org/abs/2309.06180" rel="noopener noreferrer" target="_blank">PagedAttention · 缓存管理 ↗</a>　·　<a href="https://arxiv.org/abs/2205.14135" rel="noopener noreferrer" target="_blank">FlashAttention · 读写优化 ↗</a></p><div class="takeaway" style="padding:1.15em 0;border-top:1px solid #a1ada1;margin-top:1.4em"><div class="eyebrow">交接检查　/　W16</div><h4 style="margin:.6em 0">分页与排队表</h4><details class="qa"><summary>尾部空格减少就一定能让短请求更早开始吗？</summary><p>还要看调度与释放时点。用同一到达序列比较入队、开始服务、首字可见与完成时间。</p></details><p>第 18 周用相同请求序列做回退演练。</p><p class="read"><a href="#/b1-04/read-04">第一季 04　五条路和一只走慢的钟 ↗</a>　<a href="#/b3-44">译馆 44　PagedAttention 与并发服务 ↗</a></p></div>
+<h2>回书里核一步</h2><p>给每一维写单位，标出共享前缀真正可复用的页。</p><p>回读　<a href="#/b1-08">b1-08　矩阵与线性变换</a><br>选做　<a href="#/b3-44">b3-44　分页管理</a></p>

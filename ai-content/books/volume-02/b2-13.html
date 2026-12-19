@@ -6,9 +6,27 @@
   "vol": 2,
   "num": "13",
   "desc": "拉长序列后，早期信号为何变弱？",
-  "full": false,
-  "links": [],
-  "order": 42
+  "full": true,
+  "links": [
+    "b2-03",
+    "b2-12"
+  ],
+  "order": 42,
+  "story": "隔了十站的口信"
 }
 ---
-<h2>本讲要解决的问题</h2><p>拉长序列后，早期信号为何变弱？</p><h2>预读与练习</h2><a href="https://d2l.ai/chapter_recurrent-neural-networks/bptt.html" rel="noopener noreferrer" target="_blank">时间反向传播 ↗</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book2">本册目录</a></div>
+<div class="story"><p>最后一站才发现口信传错。每位传话人都照同一本规程办。究竟是第一站该负责，还是规程里那个反复出现的数该改？小满把同一本规程抄了三份，摊开在桌上。</p></div>
+<h2>把时间展开，最后把账合并</h2>
+<p>设 hₜ=whₜ₋₁+xₜ，h₀=0，输入 (1,1,0)，w=0.5。三个状态为 1、1.5、0.75。若只问末状态对第一个输入有多敏感，经过两次乘 w，答案是 0.25。若问末状态对共享的 w 有多敏感，每次使用它的贡献都要加。</p>
+<div class="worked">h₃=w²+w。直接求导为 2w+1=2。沿图回传，末步贡献 h₂=1.5，前一步贡献 wh₁=0.5，首步贡献 w²h₀=0。</div>
+<p>若损失为 h₃²/2，再乘上末端传来的 0.75，参数梯度得到 1.5。把循环展开后按第三讲的规则计算，再累加同一参数各处的贡献，便是通过时间反向传播。</p>
+<p>十次连续乘 0.5 只剩约 0.00098。真实网络还要乘非线性导数和矩阵。截断反传可省下长链的内存和计算，也会切断部分远处的归因。</p>
+<h2>同一个参数为什么要抄三遍</h2>
+<p>把三次 w 暂写成 w₁、w₂、w₃。对这组输入，h₁=1，h₂=w₂+1，h₃=w₃(w₂+1)。从这个式子看，第一处 w₁ 乘的是零，第二处影响还得过第三道门，最后一处影响直接到达。</p>
+<p>再把三只旋钮用一根杆拴回去。每只都同时增加同样的微量，三条一阶变化就要相加。只把最后一个 w 加一点做差分，查到的是 1.5。让全部位置一起动，才会得到 2。若纸上写的是损失对 w 的导数，还要经过末端的损失函数。</p>
+<h2>换一个条件</h2>
+<p>让 h₂ 的数值照常传到最后一步，但在这里停止回传。损失对 w 还剩多少梯度？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>末步保留 0.75×1.5=1.125。前向输出仍是 0.75。停止梯度与清空状态会得到不同结果。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a href="https://d2l.ai/chapter_recurrent-neural-networks/bptt.html" rel="noopener noreferrer" target="_blank">时间反向传播 ↗</a>　·　<a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/rnn.html">Deep Learning · 第 10 章 序列建模 ↗</a></p>

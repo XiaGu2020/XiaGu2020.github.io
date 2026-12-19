@@ -6,11 +6,25 @@
   "vol": 1,
   "num": "25",
   "desc": "最大方差方向一定适合分类吗？",
-  "full": false,
+  "full": true,
   "links": [
-    "wiki-visualize-ml-book7-ml"
+    "wiki-visualize-ml-book7-ml",
+    "b1-09",
+    "lab-b05"
   ],
-  "order": 24
+  "order": 24,
+  "story": "被折进纸缝的红线"
 }
 ---
-<h2>本讲要解决的问题</h2><p>最大方差方向一定适合分类吗？</p><h2>预读与练习</h2><a href="#/wiki-visualize-ml-book7-ml">PCA 原章</a><p>本讲完整讲稿待编写。先用上述材料写下一项判断，再给出一个能让判断失效的条件。</p>
+<div class="journey"><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="#/book1">本册目录</a></div>
+<div class="story"><p>制图师想把一张图压成一条窄纸带。东西十里，南北一里，他沿东西方向铺开。阿灯把两张急票叠起来，背后的红线正好被折进纸缝。</p></div>
+<h2>最分散的方向</h2>
+<p>四点 (−10,−1)、(−10,1)、(10,−1)、(10,1)，中心在原点。以四为分母，横向平方偏差平均 100，纵向为 1。横纵乘积的平均为零。取单位方向 (a,b)，投影值 ax+by 的方差便是 100a²+b²。因为 a²+b²=1，取横轴能达到最大值 100。</p>
+<p>主成分分析先中心化，再找依次正交、投影方差尽量大的方向。这里第一主成分保住 100/101 的总方差。第九讲若对中心化后的数据矩阵做奇异值分解，右奇异向量就给出这些特征方向。</p>
+<div class="worked">只留横轴后，四个点变成 −10、−10、10、10。</div>
+<p>若急票由纵坐标为正定义，投影后每个位置都有一张急票和一张普通票。只凭这一个坐标，四张里至多猜对两张。无监督压缩没有见过“急”这个标签。</p>
+<h2>换一个条件</h2>
+<p>若把急票定义改为横坐标为正呢？</p>
+<details class="solve"><summary>写好判断，再展开核对</summary><p>同一条窄纸带可以全分对。保留方差是几何目标，能不能完成任务要另外测。在训练集上确定方向后，再把相同变换交给验证集。</p></details>
+<h3>原理与延伸阅读</h3>
+<p><a target="_blank" rel="noopener" href="https://www.deeplearningbook.org/contents/ml.html">Deep Learning · 第 5 章 学习基础 ↗</a>　·　<a target="_blank" rel="noopener" href="https://scikit-learn.org/stable/user_guide.html">scikit-learn · 方法索引 ↗</a></p>

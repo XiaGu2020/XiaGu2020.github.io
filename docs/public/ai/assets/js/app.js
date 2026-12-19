@@ -330,7 +330,7 @@ function cards() {
             '<div><small>第' +
             numbers[j] +
             '册　/　' +
-            (j === 2 ? count + ' 讲＋序章' : done + ' / ' + count + ' 讲正文') +
+            (j === 2 ? count + ' 讲＋序章' : done + ' / ' + count + ' 讲') +
             '</small><h3>' +
             n +
             '</h3><p>' +
@@ -371,7 +371,7 @@ function home() {
       .join('') +
     '</div>'
   out +=
-    '<div class="sec"><h2>四册教材</h2><span>横条表示正文编写进度</span></div>' +
+    '<div class="sec"><h2>四册教材</h2><span><a href="#/wiki-ai-self-study">全书地图</a>　·　<a href="files/AI自学研习录-21组独立试答.html" target="_blank" rel="noopener">21 组独立试答 ↗</a></span></div>' +
     cards()
   out +=
     '<h2>知识演进地图</h2><div class="road">' +
@@ -459,7 +459,7 @@ function listing() {
   if (id === 'home') return home()
   if (id === 'books')
     return (
-      '<div class="eyeline">总目录</div><h1>四册教材</h1><p>标有“预读”的章节提供学习问题与材料，完整讲稿仍在编写。编写进度与个人学习记录分开统计。</p>' +
+      '<div class="eyeline">总目录</div><h1>四册教材</h1><p>从第一封信读起，或按<a href="#/wiki-ai-self-study">全书地图</a>选择路线。读完每一组，可以用<a href="files/AI自学研习录-21组独立试答.html" target="_blank" rel="noopener">21 组独立试答 ↗</a>检验自己的判断。</p>' +
       cards()
     )
   if (id === 'mine') {
